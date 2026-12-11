@@ -14,6 +14,11 @@ from comsol_mcp.guardrails.registry import (
     validate_physics_tag,
 )
 from comsol_mcp.guardrails.selections import normalize_selection_kind, normalize_selection_params
+from comsol_mcp.knowledge import (
+    get_best_practices_markdown,
+    get_physics_guides_markdown,
+    get_troubleshooting_markdown,
+)
 from comsol_mcp.spatial import classify_boundaries, synthesize_mock_boundaries
 
 
@@ -159,4 +164,22 @@ def test_expanded_material_presets_and_comsol_port_config(
     cfg = ComsolMcpConfig.from_env()
     assert cfg.comsol_host == "192.168.1.50"
     assert cfg.comsol_port == 2036
+
+
+def test_expanded_physics_boundaries_and_knowledge_docs() -> None:
+    pde_tag, _, pde_err = validate_physics_tag("pde")
+    assert pde_tag == "CoefficientFormPDE" and not pde_err
+
+    bat_tag, _, bat_err = validate_physics_tag("battery")
+    assert bat_tag == "LithiumIonBatteryMPH" and not bat_err
+
+    ht_conv, ht_w = validate_boundary_tag("HeatTransfer", "convection")
+    assert ht_conv == "ConvectiveHeatFlux" and len(ht_w) == 1
+
+    ac_wall, ac_w = validate_boundary_tag("PressureAcoustics", "hardwall")
+    assert ac_wall == "SoundHard" and len(ac_w) == 1
+
+    assert "HeatTransfer" in get_physics_guides_markdown()
+    assert "ASHRAE" in get_troubleshooting_markdown()
+    assert "model_preflight_check" in get_best_practices_markdown()
 

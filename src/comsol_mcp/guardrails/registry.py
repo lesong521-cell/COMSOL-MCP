@@ -40,6 +40,31 @@ VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
         "verified_in": "6.2",
         "primary_field": "acpr.p_t",
     },
+    "CoefficientFormPDE": {
+        "description": "Coefficient Form PDE (general custom PDE)",
+        "verified_in": "6.2, 6.3",
+        "primary_field": "u",
+    },
+    "GeneralFormPDE": {
+        "description": "General Form PDE (conservative flux form)",
+        "verified_in": "6.2, 6.3",
+        "primary_field": "u",
+    },
+    "WeakFormPDE": {
+        "description": "Weak Form PDE (variational formulation)",
+        "verified_in": "6.2, 6.3",
+        "primary_field": "u",
+    },
+    "LithiumIonBatteryMPH": {
+        "description": "Lithium-Ion Battery (electrochemistry)",
+        "verified_in": "6.3",
+        "primary_field": "phil",
+    },
+    "LumpedBattery": {
+        "description": "Lumped Battery (reduced-order electrochemistry)",
+        "verified_in": "6.3",
+        "primary_field": "lb.V_cell",
+    },
 }
 
 PHYSICS_ALIASES: dict[str, str] = {
@@ -59,12 +84,22 @@ PHYSICS_ALIASES: dict[str, str] = {
     "ec": "ElectricCurrents",
     "mf": "MagneticFields",
     "acoustics": "PressureAcoustics",
+    "pressure_acoustics": "PressureAcoustics",
+    "pde": "CoefficientFormPDE",
+    "coefficient_form_pde": "CoefficientFormPDE",
+    "general_form_pde": "GeneralFormPDE",
+    "weak_form_pde": "WeakFormPDE",
+    "battery": "LithiumIonBatteryMPH",
+    "liion": "LithiumIonBatteryMPH",
+    "lumped_battery": "LumpedBattery",
 }
 
 VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
     "HeatTransfer": {
         "TemperatureBoundary": "Fixed boundary temperature (property: T0)",
         "BoundaryHeatSource": "Surface / laser heat flux (property: Qb)",
+        "HeatFluxBoundary": "Surface heat flux boundary (property: q0)",
+        "ConvectiveHeatFlux": "Convective cooling boundary (properties: h, Text)",
         "HeatSource": "Volumetric heat source (dim=3, property: Q0)",
         "ThermalInsulation": "Default insulating boundary",
         "HeatFlux": "Convective/general boundary heat flux (check COMSOL 6.4 properties)",
@@ -90,6 +125,34 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
         "Wall": "No-slip or slip wall boundary",
         "VolumeForce": "Volumetric body force (dim=3)",
     },
+    "PressureAcoustics": {
+        "SoundHard": "Rigid reflective wall boundary",
+        "SoundSoft": "Zero-pressure acoustic soft boundary",
+        "Pressure": "Prescribed acoustic pressure (property: p0)",
+        "Impedance": "Acoustic boundary impedance (property: Zn)",
+        "NormalVelocity": "Normal acoustic velocity (property: nvel)",
+        "NormalAcceleration": "Normal acoustic acceleration (property: nacc)",
+        "PlaneWaveRadiation": "Plane-wave non-reflecting radiation boundary",
+        "SphericalWaveRadiation": "Spherical-wave radiation boundary",
+    },
+    "CoefficientFormPDE": {
+        "DirichletBoundary": "Prescribed field value u=r (property: r)",
+        "FluxBoundary": "Neumann/Robin flux boundary (properties: g, q)",
+        "ZeroFluxBoundary": "Homogeneous Neumann boundary",
+        "WeakContribution": "Weak-form boundary contribution (property: weak)",
+        "PeriodicCondition": "Periodic boundary condition",
+    },
+    "ElectricCurrents": {
+        "ElectricPotential": "Fixed electric potential (property: V0)",
+        "Ground": "Zero-potential ground boundary",
+        "NormalCurrentDensity": "Normal current density (property: Jn)",
+        "ElectricInsulation": "Insulating boundary",
+    },
+    "MagneticFields": {
+        "MagneticInsulation": "Default tangential magnetic insulation",
+        "ExternalCurrentDensity": "Volumetric external current density (property: Je)",
+        "MagneticField": "Prescribed tangential magnetic field (property: H0)",
+    },
 }
 
 BOUNDARY_ALIASES: dict[str, dict[str, str]] = {
@@ -97,6 +160,8 @@ BOUNDARY_ALIASES: dict[str, dict[str, str]] = {
         "temperature": "TemperatureBoundary",
         "inwardheatflux": "BoundaryHeatSource",
         "boundaryheatflux": "BoundaryHeatSource",
+        "heatfluxboundary": "HeatFluxBoundary",
+        "convection": "ConvectiveHeatFlux",
     },
     "SolidMechanics": {
         "fixedconstraint": "Fixed",
@@ -109,6 +174,11 @@ BOUNDARY_ALIASES: dict[str, dict[str, str]] = {
         "voltage": "ElectricPotential",
         "potential": "ElectricPotential",
         "gnd": "Ground",
+    },
+    "PressureAcoustics": {
+        "hardwall": "SoundHard",
+        "softwall": "SoundSoft",
+        "radiation": "PlaneWaveRadiation",
     },
 }
 

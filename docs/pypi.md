@@ -2,12 +2,12 @@
 
 <!-- mcp-name: io.github.lesong521-cell/comsol-mcp -->
 
-Build, solve, and inspect COMSOL Multiphysics models from Codex, Claude Code, Cursor, or another MCP client. Try the complete workflow without COMSOL using the Mock backend, which produces synthetic fields.
+Build, solve, and inspect COMSOL Multiphysics models from Codex, Claude Code, Claude Desktop, Cursor, or OpenCode. Try the complete workflow without COMSOL using the Mock backend (`uvx comsol-mcp serve --backend mock` or Docker `ghcr.io/lesong521-cell/comsol-mcp`), inspect `.mph` archives offline (`comsol-mcp inspect model.mph`), or attach to a live COMSOL Desktop session (`--comsol-port 2036`).
 
 ```bash
 python -m pip install comsol-mcp
 comsol-mcp doctor --backend mock
-codex mcp add comsol-mock -- comsol-mcp serve --backend mock
+codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 ```
 
 On a workstation with a licensed COMSOL installation, install `comsol-mcp[comsol]` and run `comsol-mcp doctor --check-live`.

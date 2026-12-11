@@ -1,0 +1,17 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "comsol-mock": {
+      "type": "local",
+      "command": ["uvx", "comsol-mcp", "serve", "--backend", "mock"],
+      "enabled": true,
+      "timeout": 30000
+    },
+    "comsol": {
+      "type": "local",
+      "command": ["comsol-mcp", "serve", "--session", "client-server", "--cores", "4"],
+      "enabled": false,
+      "timeout": 300000
+    }
+  }
+}

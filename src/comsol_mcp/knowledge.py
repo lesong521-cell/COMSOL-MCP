@@ -1,0 +1,88 @@
+"""Embedded COMSOL Multiphysics 6.0-6.4 knowledge guides and troubleshooting references."""
+
+from __future__ import annotations
+
+
+def get_physics_guides_markdown() -> str:
+    """Return concise physics setup recipes verified against COMSOL 6.0-6.4."""
+    return """# COMSOL Physics Quick Guides (6.0–6.4)
+
+## 1. Heat Transfer (`HeatTransfer`)
+- **Session requirement (6.4)**: Always use `--session client-server` (default). `stand-alone` triggers an ASHRAE SQLite/SLF4J crash in the embedded JVM.
+- **Required material properties**: `thermalconductivity` (and `density`, `heatcapacity` for transient solves).
+- **Verified boundaries**:
+  - `TemperatureBoundary` (`T0`, e.g. `"300 [K]"`)
+  - `BoundaryHeatSource` (`Qb`, surface flux e.g. `"1e6 [W/m^2]"`)
+  - `HeatFluxBoundary` (`q0`) / `ConvectiveHeatFlux` (`h`, `Text`)
+  - `HeatSource` (`dim=3`, `Q0`)
+
+## 2. Solid Mechanics (`SolidMechanics`)
+- **Required material properties**: `youngsmodulus`, `poissonsratio`, `density`.
+- **Verified boundaries**:
+  - `Fixed` (note: tag is `Fixed`, not `FixedConstraint`)
+  - `BoundaryLoad` (`forceType`, `forceReferenceArea` — accepts vector/array values via JPype `JArray`, `pressure`)
+- **Thermal Expansion coupling**: Call `multiphysics_add(..., coupling="ThermalExpansion", options={"solid_tag": "solid", "Tref": "293.15 [K]", "temp_expr": "T"})`. Automatically uses COMSOL 6.4 `lemm1` `editModelInputs` under the hood.
+
+## 3. Electrostatics (`Electrostatics`)
+- **Required material properties**: `relativepermittivity`.
+- **Verified boundaries**: `ElectricPotential` (`V0`), `Ground`, `SurfaceChargeDensity` (`rhoqs`).
+
+## 4. Laminar Flow (`LaminarFlow`)
+- **Required material properties**: `density`, `dynamicviscosity`.
+- **Verified boundaries**: `InletBoundary` (`U0in`), `OutletBoundary` (`p0`), `Wall`.
+
+## 5. Pressure Acoustics (`PressureAcoustics`) & PDE Interfaces
+- **Acoustics**: `SoundHard`, `SoundSoft`, `Pressure` (`p0`), `Impedance` (`Zn`), `NormalVelocity` (`nvel`), `PlaneWaveRadiation`, `SphericalWaveRadiation`.
+- **PDE interfaces**: `CoefficientFormPDE`, `GeneralFormPDE`, `WeakFormPDE` with `DirichletBoundary` (`r`), `FluxBoundary` (`g`, `q`), `ZeroFluxBoundary`.
+"""
+
+
+def get_troubleshooting_markdown() -> str:
+    """Return top COMSOL + MPh + JPype failure modes and exact remediations."""
+    return """# COMSOL MCP Troubleshooting Guide
+
+1. **COMSOL 6.4 `HeatTransfer` crashes immediately in Python**
+   - *Cause*: Embedded JVM in `stand-alone` mode fails initializing ASHRAE SQLite/SLF4J.
+   - *Fix*: Run with `--session client-server` (already the `comsol-mcp` default).
+
+2. **Model edits fail with "Unknown boundary entity ID"**
+   - *Cause*: Guessing face indices `1..6` blindly on transformed or boolean geometries.
+   - *Fix*: Call `geom_build` first and read the returned spatial catalog (`x_min`, `x_max`, `centroid`, `bbox`), or use `selection_create` and check `matched_entities`.
+
+3. **`material.set(...)` throws a Java property error**
+   - *Cause*: COMSOL stores physical properties under `mat.propertyGroup('def')`.
+   - *Fix*: Use `material_define` (supports 12 built-in presets: `aluminum`, `copper`, `steel`, `silicon`, `water`, `air`, `titanium`, `gold`, `silver`, `glass`, `fr4`, `pdms`).
+
+4. **`BallSelection` radius ignored or `entitydim` rejected**
+   - *Cause*: COMSOL Java API uses `Ball` (no `Selection` suffix), `r` instead of `radius`, and string `entitydim` set before coordinates.
+   - *Fix*: `selection_create` auto-normalizes these and reports matched entity counts immediately.
+
+5. **`model_save` fails overwriting an already-loaded `.mph` file**
+   - *Cause*: COMSOL Desktop / Server holds a session lock on the open file handle.
+   - *Fix*: `comsol-mcp` creates a `.bak-YYYYMMDD-HHMMSS` backup before saving and falls back to a unique filename if COMSOL holds an exclusive lock.
+
+6. **Live GUI updates not visible in COMSOL Desktop**
+   - *Cause*: Server started its own private client instead of sharing one server port.
+   - *Fix*: Launch `comsol mphserver -port 2036`, attach COMSOL Desktop (`File -> Client Server -> Connect to Server`), and run `comsol-mcp serve --comsol-port 2036`.
+
+7. **Boundary `max()`, `min()`, or `if()` expression evaluates to `0`**
+   - *Cause*: Client API evaluation limitations on boundary expressions.
+   - *Fix*: Evaluate nodal fields via `field_evaluate` (computes exact NumPy stats + nearest-node probes).
+
+8. **Only one `mph.Client` allowed per Python process**
+   - *Cause*: COMSOL `ModelUtil` JVM singleton constraint.
+   - *Fix*: Reuse the single long-lived MCP server session and call `model_manage(action='close')` on finished models.
+"""
+
+
+def get_best_practices_markdown() -> str:
+    """Return the recommended verification-first simulation workflow."""
+    return """# Verification-First COMSOL Workflow Best Practices
+
+1. **Preflight your environment (`comsol_doctor`)**: Verify COMSOL version, `client-server` mode, and licensed modules before building.
+2. **Inspect existing `.mph` archives offline (`model_manage(action='inspect_file')`)**: Check parameters, physics tags, mesh/solution binaries, and SHA-256 without booting a JVM.
+3. **Parameterize with explicit units (`param_set`)**: Always attach COMSOL unit brackets such as `"0.1 [m]"` or `"400 [K]"`.
+4. **Resolve boundaries geometrically (`geom_build` + `selection_create`)**: Never hardcode boundary IDs before inspecting bounds and centroids.
+5. **Run `model_preflight_check` before every `study_solve`**: Catch missing material properties (`youngsmodulus`, `thermalconductivity`, `relativepermittivity`) and missing multiphysics couplings early.
+6. **Verify mesh convergence & provenance**: Compare coarse vs. normal/fine meshes, track `model_fingerprint` across `model_preflight_check` and `field_evaluate`, and export standalone `mph` Python scripts (`export_script`) + SHA-256 verified CSV/PNG outputs.
+"""

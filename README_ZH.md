@@ -37,6 +37,12 @@ comsol-mcp doctor --backend mock
 # 在已有 COMSOL 许可证的工作站上安装真机依赖（mph + jpype1）
 python -m pip install "comsol-mcp[comsol]"
 comsol-mcp doctor --check-live
+
+# 零许可证离线解析任意 .mph 归档信息（版本、参数、物理场与 SHA-256）
+comsol-mcp inspect path/to/model.mph
+
+# 或通过 GitHub Packages 运行免 Python 环境的 Docker Mock 容器
+docker run -i --rm ghcr.io/lesong521-cell/comsol-mcp:latest
 ```
 
 <details>
@@ -135,6 +141,26 @@ claude mcp add comsol -- comsol-mcp serve --session client-server --cores 4
 
 </details>
 
+<details>
+<summary>OpenCode 配置（<code>opencode.json</code>）</summary>
+
+将 [integrations/opencode/opencode.json](integrations/opencode/opencode.json) 放入项目根目录：
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "comsol-mock": {
+      "type": "local",
+      "command": ["uvx", "comsol-mcp", "serve", "--backend", "mock"],
+      "enabled": true
+    }
+  }
+}
+```
+
+</details>
+
 ### 3. 首句试跑提示词
 
 连接 `comsol-mock` 或真机 `comsol` 后，可以直接把下面任意一句发给 AI：
@@ -197,12 +223,13 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 - [悬臂梁弯曲](examples/02_cantilever_beam_3d.py)
 - [平行板静电场](examples/03_parallel_plate_capacitor_3d.py)
 - [已有模型参数化扫描（输出汇总 CSV 与对比曲线图）](examples/06_parametric_sweep.py)
+- [硅芯片硅通孔（TSV）三维热分析算例](examples/07_chip_tsv_thermal.py)
 
 ## 18 个核心 MCP 工具一览
 
 | 分类 | 工具列表 |
 | :--- | :--- |
-| **系统体检与模型管理** | `comsol_doctor`, `model_create`, `model_manage`（支持 `open`/`save`/`close`/`list`/`inspect`/`export_script`） |
+| **系统体检与模型管理** | `comsol_doctor`, `model_create`, `model_manage`（支持 `open`/`save`/`close`/`list`/`inspect`/`inspect_file`/`export_script`） |
 | **参数与几何** | `param_set`, `geom_add_primitive`, `geom_operation`, `geom_build` |
 | **选择集、材料与物理场** | `selection_create`, `material_define`（内置 12 种常见工程材料模板）, `physics_add`, `boundary_add`, `multiphysics_add` |
 | **网格、预检与求解** | `mesh_build`, `model_preflight_check`, `study_solve`（支持同步/异步 `job_id`）, `job_status` |
@@ -211,9 +238,12 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 ### MCP Resources & Prompts
 - `comsol://api/verified-tags/6.4` — 已验证物理场、边界、材料和研究标签注册表。
 - `comsol://guides/live-gui-session` — 共享实时 COMSOL Desktop GUI 会话操作指南（`--comsol-port`）。
+- `comsol://knowledge/physics-guides` — 内置物理场快速配置指南（传热、力学、热膨胀、静电、层流、声学、PDE）。
+- `comsol://knowledge/troubleshooting` — COMSOL 6.4 / MPh / JPype 高频报错与解决方案库。
+- `comsol://knowledge/best-practices` — 校验优先的仿真工程规范清单。
 - `comsol://model/{model_id}/tree` — 实时结构化模型树 JSON。
 - `comsol://model/{model_id}/script` — 实时可独立运行的 `mph` Python 脚本。
-- `guided_simulation_workflow` — 结构化仿真引导提示词模板。
+- `guided_simulation_workflow` / `troubleshoot_comsol_issue` — 仿真引导与故障排查提示词模板。
 
 ## COMSOL 版本兼容性与社区
 
@@ -243,6 +273,8 @@ python examples/05_live_verification_matrix.py --output-dir outputs/live-verific
 
 ---
 
-## 开源协议
+## 学术引用与开源协议
+
+如果本项目对你的科研或工程有帮助，可使用 GitHub 页面右侧的 **Cite this repository** 引用（基于 [CITATION.cff](CITATION.cff)）。
 
 本项目基于 [MIT License](LICENSE) 开源。

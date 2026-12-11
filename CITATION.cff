@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use comsol-mcp in your research or engineering workflows, please cite it using the metadata below."
+title: "comsol-mcp: Verification-First COMSOL Multiphysics MCP Server"
+type: software
+authors:
+  - name: "comsol-mcp contributors"
+version: "0.4.0"
+date-released: "2026-12-11"
+license: MIT
+repository-code: "https://github.com/lesong521-cell/COMSOL-MCP"
+url: "https://pypi.org/project/comsol-mcp/"
+keywords:
+  - comsol
+  - mcp
+  - model-context-protocol
+  - multiphysics
+  - finite-element-analysis
+  - simulation

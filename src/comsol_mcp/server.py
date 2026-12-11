@@ -24,7 +24,13 @@ from comsol_mcp.config import ComsolMcpConfig
 from comsol_mcp.guardrails.preflight import run_preflight
 from comsol_mcp.guardrails.registry import export_verified_tags_doc
 from comsol_mcp.jobs import JobManager, JobUnavailableError
+from comsol_mcp.knowledge import (
+    get_best_practices_markdown,
+    get_physics_guides_markdown,
+    get_troubleshooting_markdown,
+)
 from comsol_mcp.models import LocalSizeSpec, SelectionRef, err_response, ok_response
+from comsol_mcp.mph_inspector import inspect_mph_file
 from comsol_mcp.security import StaticBearerTokenVerifier, validate_http_security
 
 
@@ -137,17 +143,24 @@ def create_server(
     @mcp.tool(
         description=(
             "Manage open COMSOL models: open, save, close, list, inspect model tree, "
-            "or export a standalone runnable Python (mph) script."
+            "inspect_file (.mph ZIP/XML offline without COMSOL), or export a standalone "
+            "runnable Python (mph) script."
         )
     )
     def model_manage(
-        action: Literal["open", "save", "close", "list", "inspect", "export_script"],
+        action: Literal[
+            "open", "save", "close", "list", "inspect", "inspect_file", "export_script"
+        ],
         model_id: str | None = None,
         path: str | None = None,
         name: str | None = None,
     ) -> dict[str, Any]:
         if action == "list":
             return active_backend.model_list()
+        if action == "inspect_file":
+            if not path:
+                return err_response("'path' is required for action='inspect_file'.")
+            return inspect_mph_file(path=path, workspace_dir=cfg.workspace_dir)
         if action == "open":
             if not path:
                 return err_response("'path' is required for action='open'.")
@@ -509,6 +522,18 @@ def create_server(
             "   `comsol-mcp serve --comsol-port 2036 --cores 4`\n"
         )
 
+    @mcp.resource("comsol://knowledge/physics-guides", mime_type="text/markdown")
+    def knowledge_physics_guides_resource() -> str:
+        return get_physics_guides_markdown()
+
+    @mcp.resource("comsol://knowledge/troubleshooting", mime_type="text/markdown")
+    def knowledge_troubleshooting_resource() -> str:
+        return get_troubleshooting_markdown()
+
+    @mcp.resource("comsol://knowledge/best-practices", mime_type="text/markdown")
+    def knowledge_best_practices_resource() -> str:
+        return get_best_practices_markdown()
+
     @mcp.resource("comsol://model/{model_id}/tree", mime_type="application/json")
     def model_tree_resource(model_id: str) -> str:
         try:
@@ -538,6 +563,23 @@ def create_server(
             "4. Define materials via material_define and physics via physics_add/boundary_add.\n"
             "5. Build mesh via mesh_build and run model_preflight_check.\n"
             "6. Solve with study_solve, verify physical bounds via field_evaluate, and export PNG/CSV or Python script."
+        )
+
+    @mcp.prompt(
+        description="Diagnose and resolve a COMSOL Multiphysics modeling or solver failure."
+    )
+    def troubleshoot_comsol_issue(
+        error_message: str = "",
+        physics: str = "",
+    ) -> str:
+        return (
+            "Diagnose the COMSOL simulation issue using verified resources:\n"
+            f"- Reported error: {error_message or '(inspect recent tool output)'}\n"
+            f"- Physics context: {physics or '(check model tree)'}\n"
+            "1. Read `comsol://knowledge/troubleshooting` and `comsol://api/verified-tags/6.4`.\n"
+            "2. Call `comsol_doctor` to verify session mode (client-server vs stand-alone) and port.\n"
+            "3. Call `model_preflight_check` and `model_manage(action='inspect')` to check material properties, "
+            "selections, and multiphysics links before retrying `study_solve`."
         )
 
     mcp._comsol_config = replace(cfg)

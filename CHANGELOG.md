@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-11
+
+### Added
+- **Zero-License Offline `.mph` Archive Inspector** (`mph_inspector.py`): inspect `.mph` ZIP/XML metadata, parameters, physics/study/mesh tags, binary inventory, and SHA-256 via `comsol-mcp inspect <path>` or `model_manage(action="inspect_file")` without launching COMSOL.
+- **Live COMSOL Desktop GUI Session Sharing**: added `--comsol-port` / `--comsol-host` (`COMSOL_MCP_COMSOL_PORT` / `COMSOL_MCP_COMSOL_HOST`), `mph.Client(port=..., host=...)` attach support in `LiveBackend`, and `comsol://guides/live-gui-session`.
+- **Embedded Knowledge Base & Expanded Physics Registry**: added `knowledge.py` (`comsol://knowledge/physics-guides`, `comsol://knowledge/troubleshooting`, `comsol://knowledge/best-practices`), `troubleshoot_comsol_issue` prompt, 12 built-in material presets (`titanium`, `gold`, `silver`, `glass`, `fr4`, `pdms`), and Pressure Acoustics / PDE / Battery / ConvectiveHeatFlux tags.
+- **Safe Backups & Provenance Fingerprints**: automatic `.bak-YYYYMMDD-HHMMSS` overwrite backups on `model_save`, SHA-256 digests on saved/exported files, and deterministic `model_fingerprint` in `model_preflight_check` and `field_evaluate`.
+- **Examples, Integrations & Packaging**: added `examples/06_parametric_sweep.py`, `examples/07_chip_tsv_thermal.py`, Claude Desktop / Claude Code / Cursor / OpenCode configs, `CITATION.cff`, `Dockerfile` + GitHub Packages (`ghcr.io`) publishing, and Official MCP Registry OIDC workflow.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

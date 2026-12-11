@@ -10,6 +10,7 @@ from pathlib import Path
 from comsol_mcp import __version__
 from comsol_mcp.backends import create_backend
 from comsol_mcp.config import ComsolMcpConfig
+from comsol_mcp.mph_inspector import inspect_mph_file
 from comsol_mcp.security import validate_http_security
 from comsol_mcp.server import create_server
 
@@ -111,6 +112,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Workspace directory to report in diagnostics",
     )
 
+    insp_p = sub.add_parser(
+        "inspect",
+        help="Inspect a saved .mph archive offline without launching COMSOL",
+    )
+    insp_p.add_argument("path", help="Path to a .mph model file")
+    insp_p.add_argument(
+        "--workspace-dir",
+        default=None,
+        help="Optional workspace sandbox directory",
+    )
+
     return parser
 
 
@@ -132,6 +144,11 @@ def main(argv: list[str] | None = None) -> int:
         cfg.comsol_port = args.comsol_port
     if getattr(args, "workspace_dir", None):
         cfg.workspace_dir = Path(args.workspace_dir).expanduser().resolve()
+
+    if args.command == "inspect":
+        report = inspect_mph_file(args.path, workspace_dir=cfg.workspace_dir)
+        sys.stdout.write(json.dumps(report, indent=2, ensure_ascii=True) + "\n")
+        return 0 if report.get("ok") else 1
 
     if args.command == "doctor":
         backend = create_backend(cfg)

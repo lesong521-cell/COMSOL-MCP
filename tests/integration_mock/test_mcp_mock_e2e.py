@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
+from comsol_mcp.cli import main as cli_main
 from comsol_mcp.config import ComsolMcpConfig
 from comsol_mcp.server import create_server
 
@@ -58,12 +60,18 @@ def test_mcp_surface_registration() -> None:
     assert {str(r.uri) for r in resources} == {
         "comsol://api/verified-tags/6.4",
         "comsol://guides/live-gui-session",
+        "comsol://knowledge/physics-guides",
+        "comsol://knowledge/troubleshooting",
+        "comsol://knowledge/best-practices",
     }
     assert {t.uriTemplate for t in templates} == {
         "comsol://model/{model_id}/tree",
         "comsol://model/{model_id}/script",
     }
-    assert {p.name for p in prompts} == {"guided_simulation_workflow"}
+    assert {p.name for p in prompts} == {
+        "guided_simulation_workflow",
+        "troubleshoot_comsol_issue",
+    }
 
 
 def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
@@ -378,3 +386,54 @@ def test_mock_parametric_sweep_updates_temperature_field() -> None:
     asyncio.run(_run())
     mcp._comsol_job_manager.shutdown()  # type: ignore[attr-defined]
     mcp._comsol_backend.shutdown()  # type: ignore[attr-defined]
+
+
+def test_offline_mph_zip_and_placeholder_inspector(tmp_path: Path) -> None:
+    mph_path = tmp_path / "sample_chip.mph"
+    with zipfile.ZipFile(mph_path, "w") as zf:
+        zf.writestr(
+            "modelinfo.xml",
+            '<modelInfo version="6.4" title="ChipTSV" author="tester"/>',
+        )
+        zf.writestr(
+            "model.xml",
+            (
+                '<model>'
+                '<param name="W_chip"/><param name="T_amb"/>'
+                '<physics tag="ht" type="HeatTransfer"/>'
+                '<mesh tag="mesh1"/><study tag="std1"/>'
+                "</model>"
+            ),
+        )
+        zf.writestr("mesh1.mphbin", b"mesh")
+        zf.writestr("sol1.mphphb", b"sol")
+        zf.writestr("modelimage.png", b"png")
+
+    mcp = create_server(ComsolMcpConfig(backend="mock", workspace_dir=tmp_path))
+    try:
+        res = _decode_tool_result(
+            asyncio.run(
+                mcp.call_tool(
+                    "model_manage",
+                    {"action": "inspect_file", "path": str(mph_path)},
+                )
+            )
+        )
+        assert res["ok"] is True
+        data = res["data"]
+        assert data["archive_type"] == "comsol_mph_zip"
+        assert data["metadata"]["version"] == "6.4"
+        assert data["metadata"]["title"] == "ChipTSV"
+        assert data["inventory"]["mesh_binaries"] == 1
+        assert data["inventory"]["solution_binaries"] == 1
+        assert data["inventory"]["has_thumbnail"] is True
+        assert data["discovered"]["parameters"] == ["T_amb", "W_chip"]
+        assert data["discovered"]["physics"] == [{"tag": "ht", "type": "HeatTransfer"}]
+        assert data["discovered"]["study_tags"] == ["std1"]
+        assert data["discovered"]["mesh_tags"] == ["mesh1"]
+        assert len(data["sha256"]) == 64
+
+        assert cli_main(["inspect", str(mph_path), "--workspace-dir", str(tmp_path)]) == 0
+    finally:
+        mcp._comsol_job_manager.shutdown()  # type: ignore[attr-defined]
+        mcp._comsol_backend.shutdown()  # type: ignore[attr-defined]

@@ -37,6 +37,12 @@ comsol-mcp doctor --backend mock
 # On a licensed COMSOL workstation (installs mph + jpype1)
 python -m pip install "comsol-mcp[comsol]"
 comsol-mcp doctor --check-live
+
+# Inspect any saved .mph archive offline (no COMSOL license required)
+comsol-mcp inspect path/to/model.mph
+
+# Or run the zero-Python Docker Mock image via GitHub Packages
+docker run -i --rm ghcr.io/lesong521-cell/comsol-mcp:latest
 ```
 
 <details>
@@ -135,6 +141,26 @@ Copy [integrations/cursor/mcp.json](integrations/cursor/mcp.json) to `.cursor/mc
 
 </details>
 
+<details>
+<summary>OpenCode (<code>opencode.json</code>)</summary>
+
+Copy [integrations/opencode/opencode.json](integrations/opencode/opencode.json) to your project root:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "comsol-mock": {
+      "type": "local",
+      "command": ["uvx", "comsol-mcp", "serve", "--backend", "mock"],
+      "enabled": true
+    }
+  }
+}
+```
+
+</details>
+
 ### 3. Try your first prompt
 
 Once connected (either `comsol-mock` or live `comsol`), paste either prompt into your client:
@@ -197,12 +223,13 @@ More runnable examples:
 - [Cantilever bending](examples/02_cantilever_beam_3d.py)
 - [Parallel-plate electrostatics](examples/03_parallel_plate_capacitor_3d.py)
 - [Existing model parametric sweep (CSV + curve plot)](examples/06_parametric_sweep.py)
+- [3D silicon chip with Through-Silicon Via (TSV) thermal model](examples/07_chip_tsv_thermal.py)
 
 ## 18 MCP Tools Overview
 
 | Category | Tools |
 | :--- | :--- |
-| **Diagnostics & Model** | `comsol_doctor`, `model_create`, `model_manage` (`open`/`save`/`close`/`list`/`inspect`/`export_script`) |
+| **Diagnostics & Model** | `comsol_doctor`, `model_create`, `model_manage` (`open`/`save`/`close`/`list`/`inspect`/`inspect_file`/`export_script`) |
 | **Parameters & Geometry** | `param_set`, `geom_add_primitive`, `geom_operation`, `geom_build` |
 | **Physics & Materials** | `selection_create`, `material_define` (12 built-in presets), `physics_add`, `boundary_add`, `multiphysics_add` |
 | **Mesh & Solve** | `mesh_build`, `model_preflight_check`, `study_solve` (sync/async), `job_status` |
@@ -211,9 +238,12 @@ More runnable examples:
 ### MCP Resources & Prompts
 - `comsol://api/verified-tags/6.4` — Verified physics, boundary, material, and study tag registry.
 - `comsol://guides/live-gui-session` — Guide for sharing a live COMSOL Desktop GUI session (`--comsol-port`).
+- `comsol://knowledge/physics-guides` — Quick setup recipes for Heat Transfer, Solid Mechanics, Thermal Expansion, Electrostatics, Laminar Flow, Acoustics, and PDEs.
+- `comsol://knowledge/troubleshooting` — Top COMSOL 6.4 / MPh / JPype failure modes and exact fixes.
+- `comsol://knowledge/best-practices` — Verification-first simulation checklist.
 - `comsol://model/{model_id}/tree` — Live structured model tree JSON.
 - `comsol://model/{model_id}/script` — Live standalone Python (`mph`) script.
-- `guided_simulation_workflow` — Guided simulation prompt template.
+- `guided_simulation_workflow` / `troubleshoot_comsol_issue` — Guided modeling and diagnostic prompts.
 
 ## COMSOL Version Compatibility & Community
 
@@ -247,6 +277,8 @@ case in a fresh session.
 
 ---
 
-## License
+## Citation & License
+
+If `comsol-mcp` helps your research, use GitHub's **Cite this repository** button (backed by [CITATION.cff](CITATION.cff)).
 
 MIT License — see [LICENSE](LICENSE).
