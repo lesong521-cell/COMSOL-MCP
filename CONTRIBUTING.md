@@ -5,7 +5,7 @@ Thank you for helping improve `comsol-mcp`!
 ## Development Setup
 
 ```bash
-git clone https://github.com/lesong521-cell/comsol-mcp.git
+git clone https://github.com/lesong521-cell/COMSOL-MCP.git comsol-mcp
 cd comsol-mcp
 python -m pip install -e ".[dev]"
 ```

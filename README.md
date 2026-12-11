@@ -2,13 +2,13 @@
 
 Build, solve, and inspect **COMSOL Multiphysics** models from Codex, Claude Code, Cursor, or another MCP client. Run the same workflow offline in Mock mode, or use a licensed COMSOL installation for live solves.
 
-[![CI on main](https://github.com/lesong521-cell/comsol-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/comsol-mcp/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-benchmark) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
+[![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-benchmark) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
 
-[Quick start](#quick-start) · [Live verification](#live-verification-results) · [Thermal expansion example](#comsol-64-benchmark) · [中文文档](README_ZH.md)
+[Quick start](#quick-start) · [Live verification](#live-verification-results) · [Releases](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [中文文档](README_ZH.md)
 
-![COMSOL 6.4 simulation of an aluminum bar showing 300 to 400 K temperature and up to 118.139 micrometers of displacement](docs/images/comsol-thermal-expansion.png)
+![Animated Mock demo showing MCP connection, boundary selection, preflight, and temperature field export for 3D heat conduction](docs/images/mock-mcp-demo.gif)
 
-*Actual COMSOL 6.4.0.293 results for a 100 × 20 × 20 mm aluminum bar. The two panels show surface temperature and displacement magnitude on the undeformed geometry. Each field was exported at 15,191 points.*
+*An independent Python client calls the MCP server over stdio. Mock mode produces synthetic results and runs without a COMSOL installation.*
 
 ## Live verification results
 
@@ -22,17 +22,25 @@ On Windows with COMSOL 6.4.0.293, the MCP client completed **16 live cases** acr
 
 ## Quick start
 
-### 1. Install from GitHub
+### 1. Install and check the CLI
+
+For the published package, install from [PyPI](https://pypi.org/project/comsol-mcp/):
 
 ```bash
-git clone https://github.com/lesong521-cell/comsol-mcp.git
-cd comsol-mcp
-python -m pip install -e .
+python -m pip install comsol-mcp
 comsol-mcp doctor --backend mock
-python examples/01_heat_conduction_3d.py --backend mock --output-dir outputs/mock-heat
 ```
 
-Mock mode runs without COMSOL and produces synthetic results. To use the live backend, install the optional dependencies with `python -m pip install -e ".[comsol]"` and run `comsol-mcp doctor --check-live` on a machine with a licensed COMSOL installation.
+To install from source and run the animated demo locally:
+
+```bash
+git clone https://github.com/lesong521-cell/COMSOL-MCP.git comsol-mcp
+cd comsol-mcp
+python -m pip install .
+python examples/00_mock_mcp_demo.py
+```
+
+The demo writes a temperature PNG, nodal CSV, and an `mph` Python script to `outputs/mock-demo/`. For live solves on a licensed COMSOL workstation, install `comsol-mcp[comsol]` from PyPI or `.[comsol]` from source, then run `comsol-mcp doctor --check-live`.
 
 ### 2. Connect to OpenAI Codex CLI
 
@@ -73,6 +81,10 @@ Connect remotely through an HTTPS reverse proxy or an SSH tunnel. Non-loopback b
 - **Share reproducible results.** Export a runnable `mph` Python script, a nodal CSV, or a PNG field slice.
 
 ## COMSOL 6.4 benchmark
+
+![COMSOL 6.4 simulation of an aluminum bar showing 300 to 400 K temperature and up to 118.139 micrometers of displacement](docs/images/comsol-thermal-expansion.png)
+
+*COMSOL 6.4.0.293 results for a 100 × 20 × 20 mm aluminum bar. The panels show surface temperature and displacement magnitude on the undeformed geometry. Each field was exported at 15,191 points.*
 
 A stationary heat-transfer and solid-mechanics solve couples a **300 K fixed end** at `x = 0` to a **400 K free end** at `x = 100 mm`. The spatial boundary catalog resolves both faces automatically.
 

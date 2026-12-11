@@ -1,13 +1,14 @@
 [build-system]
-requires = ["hatchling>=1.25.0"]
+requires = ["hatchling>=1.27.0"]
 build-backend = "hatchling.build"
 
 [project]
 name = "comsol-mcp"
 version = "0.3.0"
 description = "COMSOL Multiphysics 6.4-verified MCP server with Java API guardrails, dual live/mock backends, and standalone Python codegen."
-readme = "README.md"
-license = { text = "MIT" }
+readme = "docs/pypi.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [
     { name = "comsol-mcp contributors" },
@@ -27,7 +28,6 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
@@ -60,12 +60,32 @@ dev = [
 comsol-mcp = "comsol_mcp.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/lesong521-cell/comsol-mcp"
-Repository = "https://github.com/lesong521-cell/comsol-mcp"
-Issues = "https://github.com/lesong521-cell/comsol-mcp/issues"
+Homepage = "https://github.com/lesong521-cell/COMSOL-MCP"
+Repository = "https://github.com/lesong521-cell/COMSOL-MCP"
+Issues = "https://github.com/lesong521-cell/COMSOL-MCP/issues"
+Changelog = "https://github.com/lesong521-cell/COMSOL-MCP/blob/main/CHANGELOG.md"
+"Live verification" = "https://github.com/lesong521-cell/COMSOL-MCP/blob/main/docs/verification/comsol-64-windows.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/comsol_mcp"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/docs",
+    "/examples",
+    "/integrations",
+    "/tests",
+    "/CHANGELOG.md",
+    "/CONTRIBUTING.md",
+    "/LICENSE",
+    "/README.md",
+    "/README_ZH.md",
+    "/SECURITY.md",
+    "/SPEC.md",
+    "/pyproject.toml",
+    "/server.json",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

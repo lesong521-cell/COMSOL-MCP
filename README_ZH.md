@@ -2,13 +2,13 @@
 
 在 Codex、Claude Code、Cursor 等 MCP 客户端中建立、求解和查看 **COMSOL Multiphysics** 模型。有 COMSOL 许可证可启用真机后端，也可以先用 Mock 模式离线试跑完整流程。
 
-[![CI on main](https://github.com/lesong521-cell/comsol-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/comsol-mcp/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-真机算例) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
+[![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-真机算例) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
 
-[快速开始](#快速开始) · [真机验证结果](#真机验证结果) · [热膨胀示例](#comsol-64-真机算例) · [English](README.md)
+[快速开始](#快速开始) · [真机验证结果](#真机验证结果) · [发行版](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [English](README.md)
 
-![COMSOL 6.4 铝棒稳态热膨胀结果，左为温度场，右为位移幅值场](docs/images/comsol-thermal-expansion.png)
+![三维稳态导热的 Mock 动态演示，包括连接 MCP、选择边界、求解前预检和导出温度场](docs/images/mock-mcp-demo.gif)
 
-*COMSOL 6.4.0.293 真机求解结果。试件尺寸为 100 × 20 × 20 mm，图中在未变形几何上显示温度和位移幅值，每个场均导出了 15,191 个数据点。*
+*独立 Python 客户端通过 stdio 调用 MCP 服务。Mock 模式无需安装 COMSOL，演示中的场值为合成结果。*
 
 ## 真机验证结果
 
@@ -22,17 +22,25 @@
 
 ## 快速开始
 
-### 1. 从 GitHub 安装
+### 1. 安装并检查命令行
+
+从 [PyPI](https://pypi.org/project/comsol-mcp/) 安装正式发布的包：
 
 ```bash
-git clone https://github.com/lesong521-cell/comsol-mcp.git
-cd comsol-mcp
-python -m pip install -e .
+python -m pip install comsol-mcp
 comsol-mcp doctor --backend mock
-python examples/01_heat_conduction_3d.py --backend mock --output-dir outputs/mock-heat
 ```
 
-Mock 模式无需 COMSOL，输出为合成结果。使用真机后端时，请在已安装并获得授权的 COMSOL 工作站运行 `python -m pip install -e ".[comsol]"` 安装可选依赖，再运行 `comsol-mcp doctor --check-live` 检查环境。
+从源码安装并复跑上方的动态演示：
+
+```bash
+git clone https://github.com/lesong521-cell/COMSOL-MCP.git comsol-mcp
+cd comsol-mcp
+python -m pip install .
+python examples/00_mock_mcp_demo.py
+```
+
+演示将温度场 PNG、节点 CSV 和 `mph` Python 脚本写入 `outputs/mock-demo/`。在已有 COMSOL 许可证的工作站上，从 PyPI 安装 `comsol-mcp[comsol]` 或从源码安装 `.[comsol]`，再运行 `comsol-mcp doctor --check-live` 检查真机环境。
 
 ### 2. 接入 OpenAI Codex CLI
 
@@ -63,6 +71,10 @@ args = ["serve", "--session", "client-server", "--cores", "4"]
 - **复现和分享结果。** 可以导出可独立运行的 `mph` Python 脚本、节点 CSV 和 PNG 场切片。
 
 ## COMSOL 6.4 真机算例
+
+![COMSOL 6.4 铝棒稳态热膨胀结果，左为温度场，右为位移幅值场](docs/images/comsol-thermal-expansion.png)
+
+*COMSOL 6.4.0.293 真机求解结果。试件尺寸为 100 × 20 × 20 mm，图中在未变形几何上显示温度和位移幅值，每个场均导出了 15,191 个数据点。*
 
 稳态热–力耦合算例中，铝棒在 `x = 0` 端固定并施加 **300 K**，在 `x = 100 mm` 端保持自由并施加 **400 K**。两端边界均由空间边界目录自动找到。
 

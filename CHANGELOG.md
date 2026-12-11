@@ -7,11 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+### Added
+- First packaged release with an offline stdio heat-conduction demo and published COMSOL 6.4.0.293 Windows verification results.
+
+### Fixed
 - Keep shared models and asynchronous jobs available across HTTP client reconnects.
 - Reject malformed Bearer tokens and bound the asynchronous solve queue.
 - Require file operations to target regular files and invalidate cached readiness after changes to the model.
-
-## [0.3.0] - 2026-12-11
+- Start the COMSOL JVM correctly when hosted by the Windows stdio MCP server.
 
 ### Security
 - **Workspace Path Sandboxing** (`--workspace-dir` / `COMSOL_MCP_WORKSPACE_DIR`) and per-operation file extension allowlists across `model_open`, `model_save`, `result_export`, and CAD `Import`.

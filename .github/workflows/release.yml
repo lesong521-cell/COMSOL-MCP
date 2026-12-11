@@ -6,8 +6,7 @@ on:
       - "v*"
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
   build:
@@ -17,19 +16,43 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Match the tag to the package version
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          tag = os.environ["GITHUB_REF_NAME"]
+          if tag != f"v{version}":
+              raise SystemExit(f"Release tag {tag} must match package version v{version}")
+          PY
       - name: Install build tools
-        run: python -m pip install --upgrade pip build
+        run: python -m pip install --upgrade pip build twine
       - name: Build distributions
         run: python -m build
+      - name: Validate distributions and smoke-test the installed wheel
+        run: |
+          test -s "docs/release/${GITHUB_REF_NAME}.md"
+          python -m twine check --strict dist/*
+          python -m pip install dist/*.whl
+          python -m pip check
+          comsol-mcp --version
+          comsol-mcp doctor --backend mock
+          python examples/00_mock_mcp_demo.py
       - name: Upload distribution artifacts
         uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist/
+          if-no-files-found: error
 
   publish-pypi:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
     environment:
       name: pypi
       url: https://pypi.org/p/comsol-mcp
@@ -43,7 +66,10 @@ jobs:
   github-release:
     needs: publish-pypi
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: dist
@@ -51,4 +77,5 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          generate_release_notes: true
+          fail_on_unmatched_files: true
+          body_path: docs/release/${{ github.ref_name }}.md
