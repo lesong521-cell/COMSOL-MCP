@@ -4,11 +4,21 @@
 
 [![CI on main](https://github.com/lesong521-cell/comsol-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/comsol-mcp/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-真机算例) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
 
-[快速开始](#快速开始) · [真机算例](#comsol-64-真机算例) · [English](README.md)
+[快速开始](#快速开始) · [真机验证结果](#真机验证结果) · [热膨胀示例](#comsol-64-真机算例) · [English](README.md)
 
 ![COMSOL 6.4 铝棒稳态热膨胀结果，左为温度场，右为位移幅值场](docs/images/comsol-thermal-expansion.png)
 
 *COMSOL 6.4.0.293 真机求解结果。试件尺寸为 100 × 20 × 20 mm，图中在未变形几何上显示温度和位移幅值，每个场均导出了 15,191 个数据点。*
+
+## 真机验证结果
+
+在 Windows 与 COMSOL 6.4.0.293 环境中，独立 MCP 客户端完成了稳态导热、静电、悬臂梁弯曲和热力耦合 **4 组共 16 个工况**，其中 **15 个达到设定容差**。
+
+- 悬臂梁粗网格的梁端位移误差为 **3.44%**，超过 3% 容差。加密到 421 个单元后，误差降至 **0.67%**。
+- 两端温差为 100 K 时，铝棒自由端平均轴向位移为 **115.069 µm**，一维参考值为 **115.000 µm**。两个独立 stdio 进程与一个本机 HTTP 进程导出的节点 CSV 完全一致。
+- **8 项 COMSOL 实机回归测试全部通过**，其中包含 Windows stdio 启动 JVM 的修复验证。4 个代表性模型重开后，场值统计与保存前一致。
+
+[实验方法与结果图](docs/verification/comsol-64-windows.md#中文说明) · [16 个工况汇总 CSV](docs/verification/cases.csv) · [复现脚本](examples/05_live_verification_matrix.py)
 
 ## 快速开始
 
@@ -90,6 +100,14 @@ pytest tests/unit tests/integration_mock -v
 # 本机 COMSOL 6.4 真机端到端求解测试（3D 传热、悬臂梁结构静力学、静电场、热-力耦合）
 pytest -m live_comsol tests/integration_live -v
 ```
+
+安装真机依赖后，可运行四类物理场的数值验证矩阵。脚本启动独立的 stdio 服务，在新目录保存解析对照、MCP 调用记录、节点 CSV 和代表性 COMSOL 模型。
+
+```bash
+python examples/05_live_verification_matrix.py --output-dir outputs/live-verification
+```
+
+矩阵保留悬臂梁粗网格对照，并逐项报告是否达到容差。任一工况超差时，脚本返回非零退出码。可用 `--case` 在新会话中复跑指定工况。
 
 ---
 

@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
+import sys
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
 from comsol_mcp.backends.live import LiveBackend
 from comsol_mcp.config import ComsolMcpConfig
@@ -29,6 +34,32 @@ def test_live_doctor_reports_64_and_modules(live_backend: LiveBackend) -> None:
     assert doc["ok"] is True
     assert str(doc["data"]["comsol_version"]).startswith("6.4")
     assert doc["data"]["licensed_modules_count"] > 0
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Regression for Windows live stdio startup")
+def test_live_windows_stdio_starts_jvm(live_backend: LiveBackend, tmp_path: Path) -> None:
+    # The fixture confirms that failures in the subprocess are specific to the stdio path.
+    server = StdioServerParameters(
+        command=sys.executable,
+        args=["-X", "utf8", "-m", "comsol_mcp.cli", "serve", "--backend", "live", "--cores", "2"],
+    )
+
+    async def check() -> None:
+        with (tmp_path / "stdio-server.log").open("w", encoding="utf-8") as log:
+            async with (
+                stdio_client(server, errlog=log) as (reader, writer),
+                ClientSession(
+                    reader, writer, read_timeout_seconds=timedelta(seconds=90)
+                ) as session,
+            ):
+                await session.initialize()
+                result = await session.call_tool("comsol_doctor", {"check_live": True})
+                assert not result.isError
+                assert result.structuredContent is not None
+                assert result.structuredContent["ok"] is True
+                assert result.structuredContent["data"]["live_connected"] is True
+
+    asyncio.run(check())
 
 
 def test_live_3d_heat_transfer_and_exports(live_backend: LiveBackend, tmp_path: Path) -> None:

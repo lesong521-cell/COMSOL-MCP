@@ -4,11 +4,21 @@ Build, solve, and inspect **COMSOL Multiphysics** models from Codex, Claude Code
 
 [![CI on main](https://github.com/lesong521-cell/comsol-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/comsol-mcp/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-benchmark) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
 
-[Quick start](#quick-start) · [Live benchmark](#comsol-64-benchmark) · [中文文档](README_ZH.md)
+[Quick start](#quick-start) · [Live verification](#live-verification-results) · [Thermal expansion example](#comsol-64-benchmark) · [中文文档](README_ZH.md)
 
 ![COMSOL 6.4 simulation of an aluminum bar showing 300 to 400 K temperature and up to 118.139 micrometers of displacement](docs/images/comsol-thermal-expansion.png)
 
 *Actual COMSOL 6.4.0.293 results for a 100 × 20 × 20 mm aluminum bar. The two panels show surface temperature and displacement magnitude on the undeformed geometry. Each field was exported at 15,191 points.*
+
+## Live verification results
+
+On Windows with COMSOL 6.4.0.293, the MCP client completed **16 live cases** across steady heat conduction, electrostatics, cantilever bending, and coupled thermal expansion. **15 met the stated tolerances.**
+
+- The coarsest cantilever mesh exceeded the 3% tolerance with a 3.44% tip-displacement error. The finest mesh reduced that error to 0.67%.
+- At a 100 K temperature difference, the aluminum bar's mean axial tip displacement was **115.069 µm** against a **115.000 µm** one-dimensional reference. Two fresh stdio runs and one local HTTP run produced byte-identical nodal CSVs.
+- Eight live regression tests passed, including a new check for the Windows stdio JVM startup fix. Four saved COMSOL models reopened with identical field statistics.
+
+[Methods and figure](docs/verification/comsol-64-windows.md) · [All 16 cases (CSV)](docs/verification/cases.csv) · [Reproduction script](examples/05_live_verification_matrix.py)
 
 ## Quick start
 
@@ -106,6 +116,18 @@ pytest tests/unit tests/integration_mock -v
 # Live COMSOL 6.4 E2E tests (Heat Transfer, Solid Mechanics, Electrostatics, Coupled Thermal Expansion)
 pytest -m live_comsol tests/integration_live -v
 ```
+
+For the end-to-end numerical verification matrix, run the following with the live dependencies
+installed. It starts a fresh stdio server and saves the analytical comparisons, solver and MCP
+records, nodal CSVs, and representative COMSOL models in a new output directory.
+
+```bash
+python examples/05_live_verification_matrix.py --output-dir outputs/live-verification
+```
+
+The matrix includes a deliberately coarse beam mesh and reports each case against its tolerance.
+It exits with a nonzero status if any case misses its tolerance. Use `--case` to repeat a selected
+case in a fresh session.
 
 ---
 

@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
+from anyio import wrap_file
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
+from mcp.server.stdio import stdio_server
 from pydantic import AnyHttpUrl
 from starlette.applications import Starlette
 
@@ -34,15 +38,30 @@ class _ComsolServer(FastMCP):
 
     async def run_stdio_async(self) -> None:
         try:
-            await super().run_stdio_async()
+            if sys.platform == "win32" and self._comsol_config.backend == "live":
+                await self._run_windows_live_stdio()
+            else:
+                await super().run_stdio_async()
         finally:
             self._shutdown()
+
+    async def _run_windows_live_stdio(self) -> None:
+        # JPype startup can inspect Python's standard streams while MCP reads stdin in a
+        # worker thread. Separate buffers prevent the blocked read from holding that lock.
+        with (
+            os.fdopen(os.dup(sys.stdin.fileno()), "r", encoding="utf-8", errors="replace") as stdin,
+            os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8") as stdout,
+        ):
+            async with stdio_server(stdin=wrap_file(stdin), stdout=wrap_file(stdout)) as (reader, writer):
+                await self._mcp_server.run(
+                    reader, writer, self._mcp_server.create_initialization_options()
+                )
 
     def streamable_http_app(self) -> Starlette:
         validate_http_security(
             replace(self._comsol_config, transport="streamable-http", host=self.settings.host)
         )
-        app = super().streamable_http_app()
+        app = cast(Starlette, super().streamable_http_app())
         # The backend and job queue are shared by all HTTP sessions.
         session_manager_lifespan = app.router.lifespan_context
 

@@ -64,13 +64,16 @@ def run_benchmark(backend_mode: str, output_dir: Path | None) -> int:
 
         ev = backend.field_evaluate(model_id, "V", unit="V", points=[[0.025, 0.025, 0.025]])
         stats = ev["data"]["stats"]
-        mid_v = ev["data"]["probes"][0]["value"]
+        probe = ev["data"]["probes"][0]
+        node_z = probe["nearest_coords"][2]
+        expected_v = 10.0 * node_z / 0.05
 
         print("=== Benchmark 03: 3D Parallel-Plate Capacitor ===")
         print(f"Backend          : {backend_mode}")
         print(f"Auto boundaries  : ground(z_min)={z_min_id}, V0(z_max)={z_max_id}")
         print(f"V min / max (V)  : {stats['min']:.4f} / {stats['max']:.4f}")
-        print(f"Midpoint V (V)   : {mid_v:.4f} (analytical=5.0000 V)")
+        print(f"Probe z (m)      : {node_z:.6f} (nearest node to requested midpoint)")
+        print(f"Probe V (V)      : {probe['value']:.6f} (analytical={expected_v:.6f})")
 
         if output_dir is not None:
             output_dir.mkdir(parents=True, exist_ok=True)

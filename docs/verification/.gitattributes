@@ -1,0 +1,2 @@
+# Preserve the exact solver export for the published SHA-256 comparison.
+thermal-expansion-100k.csv -text whitespace=cr-at-eol

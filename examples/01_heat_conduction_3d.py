@@ -65,15 +65,17 @@ def run_benchmark(backend_mode: str, output_dir: Path | None) -> int:
 
         ev = backend.field_evaluate(model_id, "T", unit="K", points=[[0.05, 0.05, 0.05]])
         stats = ev["data"]["stats"]
-        mid_t = ev["data"]["probes"][0]["value"]
-        expected_mid = 350.0
-        err_k = abs(mid_t - expected_mid)
+        probe = ev["data"]["probes"][0]
+        node_x = probe["nearest_coords"][0]
+        expected_t = 300.0 + 100.0 * node_x / 0.1
+        err_k = abs(probe["value"] - expected_t)
 
         print("=== Benchmark 01: 3D Heat Conduction ===")
         print(f"Backend          : {backend_mode}")
         print(f"Auto boundaries  : x_min={x_min_id}, x_max={x_max_id}")
         print(f"T min / max (K)  : {stats['min']:.3f} / {stats['max']:.3f}")
-        print(f"Midpoint T (K)   : {mid_t:.3f} (analytical={expected_mid:.3f}, |err|={err_k:.3f} K)")
+        print(f"Probe x (m)      : {node_x:.6f} (nearest node to requested midpoint)")
+        print(f"Probe T (K)      : {probe['value']:.6f} (analytical={expected_t:.6f}, |err|={err_k:.3g} K)")
 
         if output_dir is not None:
             output_dir.mkdir(parents=True, exist_ok=True)
