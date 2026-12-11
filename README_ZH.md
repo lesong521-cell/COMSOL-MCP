@@ -2,7 +2,7 @@
 
 在 Codex、Claude Code、Claude Desktop、Cursor 等 MCP 客户端中建立、求解和查看 **COMSOL Multiphysics** 模型。有 COMSOL 许可证可启用真机后端，也可以先用 Mock 模式零许可证离线试跑全套 18 个工具。
 
-[![PyPI](https://img.shields.io/pypi/v/comsol-mcp.svg)](https://pypi.org/project/comsol-mcp/) [![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-真机算例) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/comsol-mcp.svg)](https://pypi.org/project/comsol-mcp/) [![Glama MCP Server](https://glama.ai/mcp/servers/lesong521-cell/COMSOL-MCP/badges/score.svg)](https://glama.ai/mcp/servers/lesong521-cell/COMSOL-MCP) [![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-真机算例) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
 
 [快速开始](#快速开始) · [真机验证结果](#真机验证结果) · [版本兼容与社区](#comsol-版本兼容性与社区) · [发行版](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [English](README.md)
 
@@ -211,6 +211,7 @@ API 校验层覆盖 **COMSOL Multiphysics 6.0–6.4**，并已在 **COMSOL 6.4.0
 
 - [v0.3.0 PyPI 发布公告与真机验证摘要](https://github.com/lesong521-cell/COMSOL-MCP/discussions/1)
 - [COMSOL 6.0–6.4 版本兼容打卡与路线图投票](https://github.com/lesong521-cell/COMSOL-MCP/discussions/2)
+- [Glama MCP 服务主页](https://glama.ai/mcp/servers/lesong521-cell/COMSOL-MCP) — 查看工具列表、质量评分，或通过 [MCP Inspector](https://glama.ai/mcp/inspector) 在线调试。
 
 ## 测试
 

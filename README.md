@@ -2,7 +2,7 @@
 
 Build, solve, and inspect **COMSOL Multiphysics** models from Codex, Claude Code, Claude Desktop, Cursor, or any MCP client. Run the same 18-tool workflow offline in Mock mode with zero COMSOL license, or connect to a licensed COMSOL workstation for live solves.
 
-[![PyPI](https://img.shields.io/pypi/v/comsol-mcp.svg)](https://pypi.org/project/comsol-mcp/) [![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-benchmark) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/comsol-mcp.svg)](https://pypi.org/project/comsol-mcp/) [![Glama MCP Server](https://glama.ai/mcp/servers/lesong521-cell/COMSOL-MCP/badges/score.svg)](https://glama.ai/mcp/servers/lesong521-cell/COMSOL-MCP) [![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-benchmark) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
 
 [Quick start](#quick-start) · [Live verification](#live-verification-results) · [Compatibility & roadmap](#comsol-version-compatibility--community) · [Releases](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [中文文档](README_ZH.md)
 
@@ -211,6 +211,7 @@ API guardrails target **COMSOL Multiphysics 6.0–6.4**, with full 16-case live 
 
 - [v0.3.0 Release Announcement & Live Benchmark Summary](https://github.com/lesong521-cell/COMSOL-MCP/discussions/1)
 - [COMSOL 6.0–6.4 Compatibility Check-In & Physics Roadmap](https://github.com/lesong521-cell/COMSOL-MCP/discussions/2)
+- [Glama MCP Server Listing](https://glama.ai/mcp/servers/lesong521-cell/COMSOL-MCP) — Browse tools, check the quality score, or inspect the server online with [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## Tests
 
