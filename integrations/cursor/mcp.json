@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "comsol-mock": {
+      "command": "uvx",
+      "args": ["comsol-mcp", "serve", "--backend", "mock"]
+    },
+    "comsol": {
+      "command": "comsol-mcp",
+      "args": ["serve", "--session", "client-server", "--cores", "4"]
+    }
+  }
+}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -672,6 +673,49 @@ class MockBackend:
             return 1
         return 0
 
+    @staticmethod
+    def _parse_scalar(raw: Any, params: dict[str, str]) -> float | None:
+        text = str(raw).strip()
+        if text in params:
+            text = str(params[text]).strip()
+        match = re.match(r"^\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)", text)
+        if not match:
+            return None
+        try:
+            return float(match.group(1))
+        except ValueError:
+            return None
+
+    @classmethod
+    def _resolve_temperature_bounds(cls, state: _MockModelState) -> tuple[float, float]:
+        parsed: list[float] = []
+        for phys in state.physics.values():
+            for bc in phys.get("boundaries", []):
+                if bc.get("type") == "TemperatureBoundary":
+                    t0 = bc.get("properties", {}).get("T0")
+                    if t0 is not None:
+                        val = cls._parse_scalar(t0, state.params)
+                        if val is not None:
+                            parsed.append(val)
+        if len(parsed) >= 2:
+            return min(parsed), max(parsed)
+
+        hot_raw = state.params.get("T_hot") if "T_hot" in state.params else state.params.get("t_hot")
+        if hot_raw is not None:
+            hi = cls._parse_scalar(hot_raw, state.params)
+            if hi is not None:
+                cold_raw = (
+                    state.params.get("T_cold")
+                    if "T_cold" in state.params
+                    else state.params.get("t_cold", "300 [K]")
+                )
+                lo = cls._parse_scalar(cold_raw, state.params)
+                if lo is None:
+                    lo = 300.0
+                return min(lo, hi), max(lo, hi)
+
+        return 300.0, 400.0
+
     def _synthesize_field(
         self, state: _MockModelState, expr: str
     ) -> tuple[np.ndarray, np.ndarray]:
@@ -698,7 +742,8 @@ class MockBackend:
         t_norm = (coords[:, axis] - origin) / span
         key = expr.strip().lower()
         if key in {"t", "temperature"}:
-            vals = 300.0 + 100.0 * t_norm
+            t_min, t_max = self._resolve_temperature_bounds(state)
+            vals = t_min + (t_max - t_min) * t_norm
         elif key in {"v", "es.v"}:
             vals = 10.0 * t_norm
         elif "disp" in key or key in {"u", "v_disp", "w"}:

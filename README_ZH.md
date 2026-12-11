@@ -1,10 +1,10 @@
 # comsol-mcp
 
-在 Codex、Claude Code、Cursor 等 MCP 客户端中建立、求解和查看 **COMSOL Multiphysics** 模型。有 COMSOL 许可证可启用真机后端，也可以先用 Mock 模式离线试跑完整流程。
+在 Codex、Claude Code、Claude Desktop、Cursor 等 MCP 客户端中建立、求解和查看 **COMSOL Multiphysics** 模型。有 COMSOL 许可证可启用真机后端，也可以先用 Mock 模式零许可证离线试跑全套 18 个工具。
 
-[![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-真机算例) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/comsol-mcp.svg)](https://pypi.org/project/comsol-mcp/) [![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-真机算例) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
 
-[快速开始](#快速开始) · [真机验证结果](#真机验证结果) · [发行版](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [English](README.md)
+[快速开始](#快速开始) · [真机验证结果](#真机验证结果) · [版本兼容与社区](#comsol-版本兼容性与社区) · [发行版](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [English](README.md)
 
 ![三维稳态导热的 Mock 动态演示，包括连接 MCP、选择边界、求解前预检和导出温度场](docs/images/mock-mcp-demo.gif)
 
@@ -24,33 +24,48 @@
 
 ### 1. 安装并检查命令行
 
-从 [GitHub Release](https://github.com/lesong521-cell/COMSOL-MCP/releases/tag/v0.3.0) 安装 wheel：
+可直接通过 `uvx` 零安装体验离线 Mock 模式，或从 [PyPI](https://pypi.org/project/comsol-mcp/) 安装：
 
 ```bash
-python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.3.0/comsol_mcp-0.3.0-py3-none-any.whl
+# 零安装直接体验离线 Mock 模式
+uvx comsol-mcp serve --backend mock
+
+# 或通过 pip 安装（离线 Mock 模式）
+python -m pip install comsol-mcp
 comsol-mcp doctor --backend mock
+
+# 在已有 COMSOL 许可证的工作站上安装真机依赖（mph + jpype1）
+python -m pip install "comsol-mcp[comsol]"
+comsol-mcp doctor --check-live
 ```
 
-包在 [PyPI](https://pypi.org/project/comsol-mcp/) 上架后，也可以运行 `python -m pip install comsol-mcp` 安装。
-
-从源码安装并复跑上方的动态演示：
+<details>
+<summary>其他安装方式：GitHub Releases Wheel 或源码安装</summary>
 
 ```bash
+# 从 GitHub Release Wheel 安装
+python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.3.0/comsol_mcp-0.3.0-py3-none-any.whl
+
+# 从源码安装并运行上方动态演示
 git clone https://github.com/lesong521-cell/COMSOL-MCP.git comsol-mcp
 cd comsol-mcp
-python -m pip install .
+python -m pip install -e ".[dev]"
 python examples/00_mock_mcp_demo.py
 ```
 
-演示将温度场 PNG、节点 CSV 和 `mph` Python 脚本写入 `outputs/mock-demo/`。在已有 COMSOL 许可证的工作站上，从 PyPI 安装 `comsol-mcp[comsol]` 或从源码安装 `.[comsol]`，再运行 `comsol-mcp doctor --check-live` 检查真机环境。
+演示将温度场 PNG、节点 CSV 和 `mph` Python 脚本写入 `outputs/mock-demo/`。
 
-### 2. 接入 OpenAI Codex CLI
+</details>
+
+### 2. 接入常见 MCP 客户端
+
+#### OpenAI Codex CLI
 
 ```bash
-# Offline
-codex mcp add comsol-mock -- comsol-mcp serve --backend mock
+# 离线 Mock 模式
+codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 
-# Live, on a COMSOL workstation
+# 真机 COMSOL 工作站模式
 codex mcp add comsol -- comsol-mcp serve --session client-server --cores 4
 ```
 
@@ -64,13 +79,88 @@ args = ["serve", "--session", "client-server", "--cores", "4"]
 
 建议同时把 [integrations/codex/SKILL.md](integrations/codex/SKILL.md) 放入 `~/.codex/skills/`，引导 Codex 按「体检 → 建模 → 求解前预检 → 求解 → 后处理」的稳健顺序工作。
 
+#### Claude Code
+
+```bash
+# 离线 Mock 模式
+claude mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
+
+# 真机 COMSOL 工作站模式
+claude mcp add comsol -- comsol-mcp serve --session client-server --cores 4
+```
+
+更多说明见 [integrations/claude-code/README.md](integrations/claude-code/README.md)。
+
+<details>
+<summary>Claude Desktop 配置（<code>claude_desktop_config.json</code>）</summary>
+
+可直接使用 [integrations/claude-desktop/claude_desktop_config.json](integrations/claude-desktop/claude_desktop_config.json)：
+
+```json
+{
+  "mcpServers": {
+    "comsol-mock": {
+      "command": "uvx",
+      "args": ["comsol-mcp", "serve", "--backend", "mock"]
+    },
+    "comsol": {
+      "command": "comsol-mcp",
+      "args": ["serve", "--session", "client-server", "--cores", "4"]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>Cursor / Cline / Cherry Studio 配置（<code>mcp.json</code>）</summary>
+
+将 [integrations/cursor/mcp.json](integrations/cursor/mcp.json) 放入 `.cursor/mcp.json` 或 `~/.cursor/mcp.json`：
+
+```json
+{
+  "mcpServers": {
+    "comsol-mock": {
+      "command": "uvx",
+      "args": ["comsol-mcp", "serve", "--backend", "mock"]
+    },
+    "comsol": {
+      "command": "comsol-mcp",
+      "args": ["serve", "--session", "client-server", "--cores", "4"]
+    }
+  }
+}
+```
+
+</details>
+
+### 3. 首句试跑提示词
+
+连接 `comsol-mock` 或真机 `comsol` 后，可以直接把下面任意一句发给 AI：
+
+- **从零建立热力耦合算例并出图**：
+  > 在 COMSOL 中建立一个 100 × 20 × 20 mm 铝棒，固定 `x_min` 面并设为 300 K，在 `x_max` 面施加 400 K，添加热膨胀多物理场耦合，做求解前预检后求解，最后导出温度/位移切片 PNG 和可独立复现的 `mph` Python 脚本。
+- **接管已有 `.mph` 模型做参数化扫描**：
+  > 打开我现有的 COMSOL 模型，把 `T_hot` 参数依次扫描 `350, 400, 450, 500 K`，并汇总每组温度的最小值、最大值和平均值。
+
+### 4. 远程工作站模式（带 Bearer 鉴权与工作区沙箱的 `streamable-http`）
+
+在安装有 COMSOL 的工作站上启动：
+
+```bash
+export COMSOL_MCP_AUTH_TOKEN="replace-with-strong-secret"
+comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --cores 8 \
+  --workspace-dir /path/to/simulations
+```
+
 远程连接时，使用 HTTPS 反向代理或 SSH 隧道传输令牌。每个服务进程适用于一个信任域，持有共享令牌的客户端可以访问该进程中的模型和任务。详见[安全说明](SECURITY.md)。
 
 ## 适合用来做什么
 
 - **施加边界条件前先查找几何面。** 空间边界目录返回面编号、包围盒、质心和 `x_min` 等位置标签。创建命名选择集后，可查看实际匹配数量。
 - **按 COMSOL 6.4 已验证的方式建模和求解。** 默认使用 `client-server` 运行传热，处理已验证的 Java 标签与 JPype 类型，并支持求解前预检。
-- **复现和分享结果。** 可以导出可独立运行的 `mph` Python 脚本、节点 CSV 和 PNG 场切片。
+- **接管现有模型扫参，并复现分享结果。** 支持打开已有 `.mph` 文件做参数化扫描，导出可独立运行的 `mph` Python 脚本、节点 CSV 和 PNG 场切片。
 
 ## COMSOL 6.4 真机算例
 
@@ -93,7 +183,11 @@ args = ["serve", "--session", "client-server", "--cores", "4"]
 python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/bench04
 ```
 
-还可以运行[三维导热](examples/01_heat_conduction_3d.py)、[悬臂梁弯曲](examples/02_cantilever_beam_3d.py)和[平行板静电场](examples/03_parallel_plate_capacitor_3d.py)算例。
+更多可直接运行的示例脚本：
+- [三维导热](examples/01_heat_conduction_3d.py)
+- [悬臂梁弯曲](examples/02_cantilever_beam_3d.py)
+- [平行板静电场](examples/03_parallel_plate_capacitor_3d.py)
+- [已有模型参数化扫描（输出汇总 CSV 与对比曲线图）](examples/06_parametric_sweep.py)
 
 ## 18 个核心 MCP 工具一览
 
@@ -104,6 +198,19 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | **选择集、材料与物理场** | `selection_create`, `material_define`（内置 6 种常见工程材料模板）, `physics_add`, `boundary_add`, `multiphysics_add` |
 | **网格、预检与求解** | `mesh_build`, `model_preflight_check`, `study_solve`（支持同步/异步 `job_id`）, `job_status` |
 | **后处理与导出** | `field_evaluate`（场统计 + NumPy 最近网格节点探针）, `result_export`（2D 切片 PNG 云图 / CSV 数据） |
+
+### MCP Resources & Prompts
+- `comsol://api/verified-tags/6.4` — 已验证物理场、边界、材料和研究标签注册表。
+- `comsol://model/{model_id}/tree` — 实时结构化模型树 JSON。
+- `comsol://model/{model_id}/script` — 实时可独立运行的 `mph` Python 脚本。
+- `guided_simulation_workflow` — 结构化仿真引导提示词模板。
+
+## COMSOL 版本兼容性与社区
+
+API 校验层覆盖 **COMSOL Multiphysics 6.0–6.4**，并已在 **COMSOL 6.4.0.293 (Windows)** 完成 16 组真机算例验证。如果你使用的是 **COMSOL 6.0–6.3** 或 **Linux / macOS** 工作站，欢迎运行 `comsol-mcp doctor --check-live` 并在 GitHub Discussions 打卡反馈或投票后续物理场优先级：
+
+- [v0.3.0 PyPI 发布公告与真机验证摘要](https://github.com/lesong521-cell/COMSOL-MCP/discussions/1)
+- [COMSOL 6.0–6.4 版本兼容打卡与路线图投票](https://github.com/lesong521-cell/COMSOL-MCP/discussions/2)
 
 ## 测试
 

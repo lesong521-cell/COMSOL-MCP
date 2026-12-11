@@ -1,10 +1,10 @@
 # comsol-mcp
 
-Build, solve, and inspect **COMSOL Multiphysics** models from Codex, Claude Code, Cursor, or another MCP client. Run the same workflow offline in Mock mode, or use a licensed COMSOL installation for live solves.
+Build, solve, and inspect **COMSOL Multiphysics** models from Codex, Claude Code, Claude Desktop, Cursor, or any MCP client. Run the same 18-tool workflow offline in Mock mode with zero COMSOL license, or connect to a licensed COMSOL workstation for live solves.
 
-[![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-benchmark) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/comsol-mcp.svg)](https://pypi.org/project/comsol-mcp/) [![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-benchmark) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
 
-[Quick start](#quick-start) · [Live verification](#live-verification-results) · [Releases](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [中文文档](README_ZH.md)
+[Quick start](#quick-start) · [Live verification](#live-verification-results) · [Compatibility & roadmap](#comsol-version-compatibility--community) · [Releases](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [中文文档](README_ZH.md)
 
 ![Animated Mock demo showing MCP connection, boundary selection, preflight, and temperature field export for 3D heat conduction](docs/images/mock-mcp-demo.gif)
 
@@ -24,31 +24,46 @@ On Windows with COMSOL 6.4.0.293, the MCP client completed **16 live cases** acr
 
 ### 1. Install and check the CLI
 
-Install the wheel from [GitHub Releases](https://github.com/lesong521-cell/COMSOL-MCP/releases/tag/v0.3.0):
+Try the offline Mock server immediately with `uvx` (no global install needed), or install from [PyPI](https://pypi.org/project/comsol-mcp/):
 
 ```bash
-python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.3.0/comsol_mcp-0.3.0-py3-none-any.whl
+# Zero-install offline Mock server via uvx
+uvx comsol-mcp serve --backend mock
+
+# Or install via pip (offline Mock mode)
+python -m pip install comsol-mcp
 comsol-mcp doctor --backend mock
+
+# On a licensed COMSOL workstation (installs mph + jpype1)
+python -m pip install "comsol-mcp[comsol]"
+comsol-mcp doctor --check-live
 ```
 
-Once the package is listed on [PyPI](https://pypi.org/project/comsol-mcp/), you can also run `python -m pip install comsol-mcp`.
-
-To install from source and run the animated demo locally:
+<details>
+<summary>Alternative: install from GitHub Releases wheel or from source</summary>
 
 ```bash
+# GitHub Releases wheel
+python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.3.0/comsol_mcp-0.3.0-py3-none-any.whl
+
+# From source and run the animated Mock demo locally
 git clone https://github.com/lesong521-cell/COMSOL-MCP.git comsol-mcp
 cd comsol-mcp
-python -m pip install .
+python -m pip install -e ".[dev]"
 python examples/00_mock_mcp_demo.py
 ```
 
-The demo writes a temperature PNG, nodal CSV, and an `mph` Python script to `outputs/mock-demo/`. For live solves on a licensed COMSOL workstation, install `comsol-mcp[comsol]` from PyPI or `.[comsol]` from source, then run `comsol-mcp doctor --check-live`.
+The demo writes a temperature PNG, nodal CSV, and an `mph` Python script to `outputs/mock-demo/`.
 
-### 2. Connect to OpenAI Codex CLI
+</details>
+
+### 2. Connect to your MCP client
+
+#### OpenAI Codex CLI
 
 ```bash
-# Offline
-codex mcp add comsol-mock -- comsol-mcp serve --backend mock
+# Offline Mock
+codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 
 # Live, on a COMSOL workstation
 codex mcp add comsol -- comsol-mcp serve --session client-server --cores 4
@@ -64,7 +79,72 @@ args = ["serve", "--session", "client-server", "--cores", "4"]
 
 Pair with [integrations/codex/SKILL.md](integrations/codex/SKILL.md) to give Codex the recommended modeling sequence (`doctor -> create -> geom -> material -> physics -> boundary -> mesh -> preflight -> solve -> evaluate`).
 
-### 3. Remote Workstation Mode (`streamable-http` with Auth & Workspace Jail)
+#### Claude Code
+
+```bash
+# Offline Mock
+claude mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
+
+# Live, on a COMSOL workstation
+claude mcp add comsol -- comsol-mcp serve --session client-server --cores 4
+```
+
+See [integrations/claude-code/README.md](integrations/claude-code/README.md) for details.
+
+<details>
+<summary>Claude Desktop (<code>claude_desktop_config.json</code>)</summary>
+
+Copy [integrations/claude-desktop/claude_desktop_config.json](integrations/claude-desktop/claude_desktop_config.json) into your Claude Desktop config:
+
+```json
+{
+  "mcpServers": {
+    "comsol-mock": {
+      "command": "uvx",
+      "args": ["comsol-mcp", "serve", "--backend", "mock"]
+    },
+    "comsol": {
+      "command": "comsol-mcp",
+      "args": ["serve", "--session", "client-server", "--cores", "4"]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>Cursor / Cline / Cherry Studio (<code>mcp.json</code>)</summary>
+
+Copy [integrations/cursor/mcp.json](integrations/cursor/mcp.json) to `.cursor/mcp.json` or `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "comsol-mock": {
+      "command": "uvx",
+      "args": ["comsol-mcp", "serve", "--backend", "mock"]
+    },
+    "comsol": {
+      "command": "comsol-mcp",
+      "args": ["serve", "--session", "client-server", "--cores", "4"]
+    }
+  }
+}
+```
+
+</details>
+
+### 3. Try your first prompt
+
+Once connected (either `comsol-mock` or live `comsol`), paste either prompt into your client:
+
+- **Build & verify from scratch**:
+  > Build a 100 × 20 × 20 mm aluminum bar in COMSOL, fix `x_min` at 300 K and heat `x_max` to 400 K, couple ThermalExpansion, run preflight and solve, then export temperature/displacement PNG slices and a standalone `mph` Python script.
+- **Open an existing `.mph` model & sweep a parameter**:
+  > Open my existing COMSOL model, sweep `T_hot` over `350, 400, 450, 500 K`, and report min/max/mean temperature for each point.
+
+### 4. Remote Workstation Mode (`streamable-http` with Auth & Workspace Jail)
 
 On the machine with COMSOL installed:
 
@@ -80,7 +160,7 @@ Connect remotely through an HTTPS reverse proxy or an SSH tunnel. Non-loopback b
 
 - **Find the right boundary before applying a load.** The spatial catalog reports face IDs, bounds, centroids, and labels such as `x_min`. Named selection creation reports the number of matched entities.
 - **Build and solve with COMSOL 6.4 safeguards.** The server defaults to `client-server` for `HeatTransfer`, handles verified Java tags and JPype types, and runs preflight checks before solving.
-- **Share reproducible results.** Export a runnable `mph` Python script, a nodal CSV, or a PNG field slice.
+- **Sweep existing models & share reproducible results.** Open `.mph` models, run parametric sweeps, and export a runnable `mph` Python script, a nodal CSV, or a PNG field slice.
 
 ## COMSOL 6.4 benchmark
 
@@ -103,7 +183,11 @@ The 1D reference for axial free expansion is 115.000 µm, using the mean tempera
 python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/bench04
 ```
 
-More runnable examples include [3D heat conduction](examples/01_heat_conduction_3d.py), [cantilever bending](examples/02_cantilever_beam_3d.py), and [parallel-plate electrostatics](examples/03_parallel_plate_capacitor_3d.py).
+More runnable examples:
+- [3D heat conduction](examples/01_heat_conduction_3d.py)
+- [Cantilever bending](examples/02_cantilever_beam_3d.py)
+- [Parallel-plate electrostatics](examples/03_parallel_plate_capacitor_3d.py)
+- [Existing model parametric sweep (CSV + curve plot)](examples/06_parametric_sweep.py)
 
 ## 18 MCP Tools Overview
 
@@ -120,6 +204,13 @@ More runnable examples include [3D heat conduction](examples/01_heat_conduction_
 - `comsol://model/{model_id}/tree` — Live structured model tree JSON.
 - `comsol://model/{model_id}/script` — Live standalone Python (`mph`) script.
 - `guided_simulation_workflow` — Guided simulation prompt template.
+
+## COMSOL Version Compatibility & Community
+
+API guardrails target **COMSOL Multiphysics 6.0–6.4**, with full 16-case live verification completed on **COMSOL 6.4.0.293 (Windows)**. Using COMSOL 6.0–6.3, Linux, or macOS? Run `comsol-mcp doctor --check-live` and share your environment or vote on upcoming physics priorities in GitHub Discussions:
+
+- [v0.3.0 Release Announcement & Live Benchmark Summary](https://github.com/lesong521-cell/COMSOL-MCP/discussions/1)
+- [COMSOL 6.0–6.4 Compatibility Check-In & Physics Roadmap](https://github.com/lesong521-cell/COMSOL-MCP/discussions/2)
 
 ## Tests
 

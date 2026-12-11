@@ -271,3 +271,91 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
     asyncio.run(_run())
     mcp._comsol_job_manager.shutdown()  # type: ignore[attr-defined]
     mcp._comsol_backend.shutdown()  # type: ignore[attr-defined]
+
+
+def test_mock_parametric_sweep_updates_temperature_field() -> None:
+    mcp = create_server(ComsolMcpConfig(backend="mock"))
+
+    async def _run() -> None:
+        created = _decode_tool_result(
+            await mcp.call_tool("model_create", {"name": "SweepCube", "dim": 3})
+        )
+        model_id = created["data"]["model_id"]
+        await mcp.call_tool(
+            "param_set",
+            {"model_id": model_id, "params": {"T_cold": "300 [K]", "T_hot": "350 [K]"}},
+        )
+        await mcp.call_tool(
+            "geom_add_primitive",
+            {
+                "model_id": model_id,
+                "shape": "Block",
+                "tag": "blk1",
+                "properties": {"size": [0.1, 0.1, 0.1]},
+            },
+        )
+        built = _decode_tool_result(await mcp.call_tool("geom_build", {"model_id": model_id}))
+        x_min_id = next(b["id"] for b in built["data"]["boundaries"] if "x_min" in b["labels"])
+        x_max_id = next(b["id"] for b in built["data"]["boundaries"] if "x_max" in b["labels"])
+
+        await mcp.call_tool(
+            "material_define",
+            {"model_id": model_id, "tag": "mat1", "label": "Aluminum", "preset": "aluminum"},
+        )
+        await mcp.call_tool(
+            "physics_add",
+            {"model_id": model_id, "tag": "ht", "interface": "HeatTransfer"},
+        )
+        await mcp.call_tool(
+            "boundary_add",
+            {
+                "model_id": model_id,
+                "physics_tag": "ht",
+                "feature_tag": "t_cold",
+                "feature_type": "TemperatureBoundary",
+                "dim": 2,
+                "properties": {"T0": "T_cold"},
+                "selection": {"mode": "entities", "entities": [x_min_id]},
+            },
+        )
+        await mcp.call_tool(
+            "boundary_add",
+            {
+                "model_id": model_id,
+                "physics_tag": "ht",
+                "feature_tag": "t_hot",
+                "feature_type": "TemperatureBoundary",
+                "dim": 2,
+                "properties": {"T0": "T_hot"},
+                "selection": {"mode": "entities", "entities": [x_max_id]},
+            },
+        )
+
+        observed_max: list[float] = []
+        for target_k in (350, 500):
+            await mcp.call_tool(
+                "param_set",
+                {"model_id": model_id, "params": {"T_hot": f"{target_k} [K]"}},
+            )
+            await mcp.call_tool("geom_build", {"model_id": model_id})
+            await mcp.call_tool("mesh_build", {"model_id": model_id, "preset": "normal"})
+            solved = _decode_tool_result(
+                await mcp.call_tool(
+                    "study_solve",
+                    {"model_id": model_id, "study_tag": "std1", "study_type": "Stationary"},
+                )
+            )
+            assert solved["ok"] is True
+            ev = _decode_tool_result(
+                await mcp.call_tool(
+                    "field_evaluate",
+                    {"model_id": model_id, "expr": "T", "unit": "K", "stats_only": True},
+                )
+            )
+            observed_max.append(ev["data"]["stats"]["max"])
+
+        assert observed_max == [350.0, 500.0]
+
+    asyncio.run(_run())
+    mcp._comsol_job_manager.shutdown()  # type: ignore[attr-defined]
+    mcp._comsol_backend.shutdown()  # type: ignore[attr-defined]
