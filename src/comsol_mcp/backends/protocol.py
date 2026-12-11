@@ -1,0 +1,148 @@
+"""Backend protocol contract shared by LiveBackend and MockBackend."""
+
+from __future__ import annotations
+
+from typing import Any, Protocol
+
+
+class ComsolBackend(Protocol):
+    """Protocol implemented by both COMSOL LiveBackend and Dry-Run MockBackend."""
+
+    def doctor(self, check_live: bool = False) -> dict[str, Any]: ...
+
+    def model_create(
+        self,
+        name: str,
+        dim: int = 3,
+        component_tag: str = "comp1",
+        geom_tag: str = "geom1",
+    ) -> dict[str, Any]: ...
+
+    def model_open(self, path: str, name: str | None = None) -> dict[str, Any]: ...
+
+    def model_save(self, model_id: str, path: str) -> dict[str, Any]: ...
+
+    def model_close(self, model_id: str) -> dict[str, Any]: ...
+
+    def model_list(self) -> dict[str, Any]: ...
+
+    def model_inspect(self, model_id: str) -> dict[str, Any]: ...
+
+    def model_export_script(self, model_id: str) -> dict[str, Any]: ...
+
+    def get_model_tree(self, model_id: str) -> dict[str, Any]: ...
+
+    def get_model_script(self, model_id: str) -> str: ...
+
+    def param_set(self, model_id: str, params: dict[str, str]) -> dict[str, Any]: ...
+
+    def geom_add_primitive(
+        self,
+        model_id: str,
+        shape: str,
+        tag: str,
+        properties: dict[str, Any],
+        geom_tag: str = "geom1",
+    ) -> dict[str, Any]: ...
+
+    def geom_operation(
+        self,
+        model_id: str,
+        op: str,
+        tag: str,
+        inputs: list[str],
+        properties: dict[str, Any] | None = None,
+        geom_tag: str = "geom1",
+    ) -> dict[str, Any]: ...
+
+    def geom_build(self, model_id: str, geom_tag: str = "geom1") -> dict[str, Any]: ...
+
+    def selection_create(
+        self,
+        model_id: str,
+        tag: str,
+        kind: str,
+        entity_dim: int,
+        params: dict[str, Any],
+    ) -> dict[str, Any]: ...
+
+    def material_define(
+        self,
+        model_id: str,
+        tag: str,
+        label: str,
+        properties: dict[str, str],
+        preset: str | None = None,
+        selection_mode: str = "all",
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
+    ) -> dict[str, Any]: ...
+
+    def physics_add(
+        self,
+        model_id: str,
+        tag: str,
+        interface: str,
+        geom_tag: str = "geom1",
+    ) -> dict[str, Any]: ...
+
+    def boundary_add(
+        self,
+        model_id: str,
+        physics_tag: str,
+        feature_tag: str,
+        feature_type: str,
+        dim: int,
+        properties: dict[str, Any],
+        selection_mode: str = "all",
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
+    ) -> dict[str, Any]: ...
+
+    def multiphysics_add(
+        self,
+        model_id: str,
+        tag: str,
+        coupling: str,
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]: ...
+
+    def mesh_build(
+        self,
+        model_id: str,
+        mesh_tag: str = "mesh1",
+        preset: str | None = None,
+        hmax: str | None = None,
+        hmin: str | None = None,
+        local_refinements: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]: ...
+
+    def study_solve(
+        self,
+        model_id: str,
+        study_tag: str = "std1",
+        study_type: str = "Stationary",
+        step_params: dict[str, Any] | None = None,
+    ) -> dict[str, Any]: ...
+
+    def field_evaluate(
+        self,
+        model_id: str,
+        expr: str,
+        unit: str | None = None,
+        points: list[list[float]] | None = None,
+        stats_only: bool = False,
+    ) -> dict[str, Any]: ...
+
+    def result_export(
+        self,
+        model_id: str,
+        expr: str,
+        output_path: str,
+        fmt: str = "png",
+        unit: str | None = None,
+        slice_axis: str | None = None,
+        slice_value: float | None = None,
+    ) -> dict[str, Any]: ...
+
+    def shutdown(self) -> None: ...

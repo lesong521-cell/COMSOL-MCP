@@ -1,0 +1,255 @@
+"""Standalone Python (mph) script recorder for reproducible COMSOL 6.4 workflows."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from comsol_mcp.security import safe_ident
+
+
+def _format_java_value(value: Any) -> str:
+    """Render a Python value into JPype-safe COMSOL Java API literal syntax."""
+    if isinstance(value, list):
+        if value and all(isinstance(v, bool) for v in value):
+            return f"jpype.JArray(jpype.JBoolean, 1)({value!r})"
+        if value and all(isinstance(v, int) for v in value):
+            return f"jpype.JArray(jpype.JInt, 1)({value!r})"
+        if value and all(isinstance(v, float) for v in value):
+            return f"jpype.JArray(jpype.JDouble, 1)({value!r})"
+        return f"jpype.JArray(jpype.JString, 1)({[str(v) for v in value]!r})"
+    if isinstance(value, bool):
+        return f"jpype.JBoolean({value!r})"
+    if isinstance(value, int):
+        return f"jpype.JInt({value!r})"
+    if isinstance(value, float):
+        return f"jpype.JDouble({value!r})"
+    return repr(value)
+
+
+@dataclass
+class ScriptRecorder:
+    """Records MCP modeling operations and renders a runnable mph Python script."""
+
+    model_name: str
+    dim: int = 3
+    component_tag: str = "comp1"
+    geom_tag: str = "geom1"
+    session_mode: str = "client-server"
+    loaded_from: str | None = None
+    lines: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.lines:
+            header = [
+                "import jpype",
+                "import mph",
+                "import numpy as np",
+                "",
+                f"mph.option('session', {self.session_mode!r})",
+                "client = mph.start()",
+            ]
+            if self.loaded_from is not None:
+                header.extend(
+                    [
+                        f"pymodel = client.load({self.loaded_from!r})",
+                        "j = pymodel.java",
+                        f"comp = j.component({self.component_tag!r})",
+                        f"geom = comp.geom({self.geom_tag!r})",
+                    ]
+                )
+            else:
+                header.extend(
+                    [
+                        f"pymodel = client.create({self.model_name!r})",
+                        "j = pymodel.java",
+                        f"comp = j.component().create({self.component_tag!r}, True)",
+                        f"geom = comp.geom().create({self.geom_tag!r}, {self.dim})",
+                    ]
+                )
+            self.lines.extend(header)
+
+    def record_params(self, params: dict[str, str]) -> None:
+        for key, value in params.items():
+            self.lines.append(f"j.param().set({key!r}, {value!r})")
+
+    def record_primitive(self, shape: str, tag: str, properties: dict[str, Any]) -> None:
+        var = safe_ident("feat", tag)
+        self.lines.append(f"{var} = geom.create({tag!r}, {shape!r})")
+        for key, val in properties.items():
+            self.lines.append(f"{var}.set({key!r}, {_format_java_value(val)})")
+
+    def record_geom_op(
+        self,
+        op: str,
+        tag: str,
+        inputs: list[str],
+        properties: dict[str, Any] | None = None,
+    ) -> None:
+        var = safe_ident("op", tag)
+        self.lines.append(f"{var} = geom.create({tag!r}, {op!r})")
+        if inputs:
+            self.lines.append(
+                f"{var}.selection('input').set({_format_java_value([str(x) for x in inputs])})"
+            )
+        for key, val in (properties or {}).items():
+            self.lines.append(f"{var}.set({key!r}, {_format_java_value(val)})")
+
+    def record_geom_build(self) -> None:
+        self.lines.append("geom.run('fin')")
+
+    def record_selection(self, tag: str, kind: str, params: dict[str, Any]) -> None:
+        var = safe_ident("sel", tag)
+        self.lines.append(f"{var} = comp.selection().create({tag!r}, {kind!r})")
+        ordered = dict(params)
+        entities = ordered.pop("entities", None)
+        if "entitydim" in ordered:
+            self.lines.append(f"{var}.set('entitydim', {str(ordered.pop('entitydim'))!r})")
+        for key, val in ordered.items():
+            self.lines.append(f"{var}.set({key!r}, {_format_java_value(val)})")
+        if entities is not None and isinstance(entities, list):
+            ints = [int(x) for x in entities]
+            self.lines.append(f"{var}.set(jpype.JArray(jpype.JInt, 1)({ints!r}))")
+
+    def record_material(
+        self,
+        tag: str,
+        label: str,
+        properties: dict[str, str],
+        selection_mode: str,
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
+    ) -> None:
+        mvar = safe_ident("mat", tag)
+        gvar = safe_ident("grp", tag)
+        self.lines.append(f"{mvar} = comp.material().create({tag!r}, 'Common')")
+        self.lines.append(f"{mvar}.label({label!r})")
+        self._append_selection_lines(mvar, selection_mode, selection_name, entities)
+        self.lines.append(f"{gvar} = {mvar}.propertyGroup('def')")
+        for key, val in properties.items():
+            self.lines.append(f"{gvar}.set({key!r}, {str(val)!r})")
+
+    def record_physics(self, tag: str, interface: str, geom_tag: str) -> None:
+        pvar = safe_ident("phys", tag)
+        self.lines.append(
+            f"{pvar} = comp.physics().create({tag!r}, {interface!r}, {geom_tag!r})"
+        )
+
+    def record_boundary(
+        self,
+        physics_tag: str,
+        feature_tag: str,
+        feature_type: str,
+        dim: int,
+        properties: dict[str, Any],
+        selection_mode: str,
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
+    ) -> None:
+        pvar = safe_ident("phys", physics_tag)
+        var = safe_ident("bc", physics_tag, feature_tag)
+        self.lines.append(
+            f"{var} = {pvar}.create({feature_tag!r}, {feature_type!r}, {dim})"
+        )
+        self._append_selection_lines(var, selection_mode, selection_name, entities)
+        for key, val in properties.items():
+            self.lines.append(f"{var}.set({key!r}, {_format_java_value(val)})")
+
+    def record_thermal_expansion(
+        self,
+        solid_tag: str,
+        tag: str = "tef1",
+        dim: int = 3,
+        tref: str = "293.15 [K]",
+        temp_expr: str = "T",
+        alpha: str | None = None,
+    ) -> None:
+        pvar = safe_ident("phys", solid_tag)
+        lvar = safe_ident("lemm", solid_tag)
+        tvar = safe_ident("tef", tag)
+        self.lines.extend(
+            [
+                f"{lvar} = {pvar}.feature('lemm1')",
+                f"{tvar} = {lvar}.create({tag!r}, 'ThermalExpansion', {dim})",
+                f"{tvar}.set('editModelInputs', jpype.JBoolean(True))",
+                f"{tvar}.set('minput_temperature_src', 'userdef')",
+                f"{tvar}.set('minput_temperature', {temp_expr!r})",
+                f"{tvar}.set('minput_strainreferencetemperature_src', 'userdef')",
+                f"{tvar}.set('minput_strainreferencetemperature', {tref!r})",
+            ]
+        )
+        if alpha is not None:
+            self.lines.append(f"{tvar}.set('alpha_mat', 'userdef')")
+            self.lines.append(f"{tvar}.set('alpha', {alpha!r})")
+
+    def record_mesh(
+        self,
+        mesh_tag: str,
+        hmax: str | None = None,
+        hmin: str | None = None,
+        preset_hauto: int | None = None,
+        element_type: str = "FreeTet",
+        local_refinements: list[dict[str, Any]] | None = None,
+    ) -> None:
+        self.lines.append(f"mesh = comp.mesh().create({mesh_tag!r})")
+        if preset_hauto is not None:
+            self.lines.append(f"mesh.feature('size').set('hauto', jpype.JInt({preset_hauto}))")
+        if hmax is not None:
+            self.lines.append(f"mesh.feature('size').set('hmax', {hmax!r})")
+        if hmin is not None:
+            self.lines.append(f"mesh.feature('size').set('hmin', {hmin!r})")
+        for spec in local_refinements or []:
+            ltag = str(spec["tag"])
+            lvar = safe_ident("loc", ltag)
+            self.lines.append(f"{lvar} = mesh.create({ltag!r}, 'Size')")
+            self.lines.append(f"{lvar}.set('hmax', {spec['hmax']!r})")
+            if spec.get("selection_name"):
+                self.lines.append(f"{lvar}.selection().named({spec['selection_name']!r})")
+            elif spec.get("entities"):
+                ints = [int(x) for x in spec["entities"]]
+                self.lines.append(
+                    f"{lvar}.selection().set(jpype.JArray(jpype.JInt, 1)({ints!r}))"
+                )
+        self.lines.append(f"mesh.create('el1', {element_type!r})")
+        self.lines.append("mesh.run()")
+
+    def record_study_solve(
+        self,
+        study_tag: str,
+        study_type: str,
+        step_params: dict[str, Any] | None = None,
+    ) -> None:
+        self.lines.append(f"std = j.study().create({study_tag!r})")
+        self.lines.append(f"std.label({study_tag!r})")
+        self.lines.append(f"step = std.create('step1', {study_type!r})")
+        for key, val in (step_params or {}).items():
+            self.lines.append(f"step.set({key!r}, {_format_java_value(val)})")
+        self.lines.append(f"pymodel.solve({study_tag!r})")
+
+    def _append_selection_lines(
+        self,
+        target_var: str,
+        mode: str,
+        name: str | None,
+        entities: list[int] | None,
+    ) -> None:
+        if mode == "all":
+            self.lines.append(f"{target_var}.selection().all()")
+        elif mode == "named" and name:
+            self.lines.append(f"{target_var}.selection().named({name!r})")
+        elif mode == "entities" and entities:
+            ints = [int(x) for x in entities]
+            self.lines.append(
+                f"{target_var}.selection().set(jpype.JArray(jpype.JInt, 1)({ints!r}))"
+            )
+
+    def render(self) -> str:
+        """Render the complete standalone Python script."""
+        footer = [
+            "",
+            "# Example post-processing:",
+            "# values = pymodel.evaluate('T', 'K')",
+            "# print('min/max:', float(np.min(values)), float(np.max(values)))",
+            "# client.disconnect()",
+        ]
+        return "\n".join([*self.lines, *footer]) + "\n"

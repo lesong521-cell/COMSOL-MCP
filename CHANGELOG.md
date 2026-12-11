@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to `comsol-mcp` will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.3.0] - 2026-12-11
+
+### Security
+- **Workspace Path Sandboxing** (`--workspace-dir` / `COMSOL_MCP_WORKSPACE_DIR`) and per-operation file extension allowlists across `model_open`, `model_save`, `result_export`, and CAD `Import`.
+- **Authenticated Streamable-HTTP Transport** (`--auth-token` / `COMSOL_MCP_AUTH_TOKEN`): refuses unauthenticated non-loopback binds (`0.0.0.0`) by default and verifies Bearer tokens in constant time via FastMCP `TokenVerifier`.
+- **Tag Validation & Codegen Injection Guard**: validates all COMSOL node tags (`^[A-Za-z][A-Za-z0-9_]{0,63}$`) and sanitizes generated Python identifiers with `safe_ident()`.
+- Added [SECURITY.md](SECURITY.md) and GitHub Issue / PR templates.
+
+### Fixed
+- **Atomic Node Rollback on Partial Failure**: `geom_add_primitive`, `geom_operation`, `selection_create`, `material_define`, `boundary_add`, `multiphysics_add`, and local mesh refinements now remove partially created COMSOL nodes on property error so AI agents can retry with the same tag cleanly.
+- **`model_open` Full State Synchronization**: loading an existing `.mph` file now inspects and syncs `materials`, `physics` (`getType()`), `mesh.built`/`num_elements`, `studies`, `solved` status, and emits `client.load(...)` in `ScriptRecorder`.
+- **Thread-Safety & Bounded Jobs**: unified `BaseModelState`, protected all `LiveBackend` state/recorder mutations under `self._lock`, and bounded `JobManager` completed job retention (`max_completed_jobs=200`).
+- **Diagnostics & CI**: fixed `doctor` `WindowsPath` list serialization, added active-axis detection in `MockBackend` capacitor synthesis, and added `mypy src` + `examples` linting to CI.
+
+## [0.2.0] - 2026-12-11
+
+### Added
+- **Spatial Boundary Catalog** in `geom_build`: automatically measures per-boundary bounding boxes, centroids, surface areas/lengths, and semantic orientation tags (`x_min`, `x_max`, `y_min`, `y_max`, `z_min`, `z_max`, `planar_*`, `curved_or_oblique`) via `geom.measureFinal()`, eliminating blind entity-ID guessing by AI agents.
+- **Immediate Selection Verification** in `selection_create`: returns `matched_entities` right after creation and warns when 0 entities match.
+- **Physics-to-Material Cross-Preflight Checks** in `model_preflight_check`: detects missing `thermalconductivity`, `youngsmodulus`/`poissonsratio`, `relativepermittivity`, `density`/`dynamicviscosity`, and `ThermalExpansion` coupling dependencies before solving.
+- **Runnable Multi-Physics Benchmark Suite (`examples/`)**: 4 standalone analytical-validation scripts (`01_heat_conduction_3d.py`, `02_cantilever_beam_3d.py`, `03_parallel_plate_capacitor_3d.py`, `04_coupled_thermal_expansion_3d.py`) supporting both `--backend mock` and `--live` COMSOL 6.4 execution.
+
+### Fixed
+- **COMSOL 6.4 `ThermalExpansion` Multiphysics Coupling**: updated `LiveBackend.multiphysics_add` and `ScriptRecorder` from deprecated 6.2 `Tref` syntax to verified COMSOL 6.4 properties (`editModelInputs`, `minput_temperature_src`/`minput_temperature`, `minput_strainreferencetemperature_src`/`minput_strainreferencetemperature`, optional `alpha_mat`/`alpha`).
+- **JPype-Safe Standalone Codegen (`codegen.py`)**: replaced raw list/`json.dumps` formatting with exact `jpype.JArray`/`JInt`/`JBoolean`/`JDouble` codegen, enforced `entitydim`-first ordering on selections, added `local_refinements` mesh codegen, and emitted locale-safe `std.label(study_tag)`.
+- Widened `boundary_add` `properties` schema to `dict[str, Any]` so vector properties like `BoundaryLoad.forceReferenceArea` pass MCP Pydantic validation.
+
+## [0.1.0] - 2026-12-11
+
+### Added
+- Initial release of `comsol-mcp` with FastMCP (`stdio` and `streamable-http` transports).
+- 18 structured MCP tools covering diagnostics, model lifecycle, parameters, geometry, selections, materials, physics, boundaries, multiphysics coupling, meshing, preflight validation, sync/async solving, field evaluation, and PNG/CSV export.
+- 3 MCP resources (`comsol://api/verified-tags/6.4`, `comsol://model/{model_id}/tree`, `comsol://model/{model_id}/script`) and 1 guided simulation prompt (`guided_simulation_workflow`).
+- Deterministic COMSOL 6.0–6.4 Java API guardrail layer (`registry`, `selections`, `expressions`, `preflight`).
+- COMSOL 6.4 `LiveBackend` defaulting to `client-server` mode to prevent the embedded JVM `HeatTransfer` ASHRAE/SLF4J crash.
+- Deterministic `MockBackend` with realistic 3D synthetic fields, PNG/CSV export, and standalone `mph` Python `ScriptRecorder`.
+- CLI (`comsol-mcp serve`, `comsol-mcp doctor`), Codex CLI integration files, and cross-platform GitHub Actions CI/Release workflows.

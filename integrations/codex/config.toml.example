@@ -1,0 +1,10 @@
+# Add to ~/.codex/config.toml after installing from the repository.
+# Offline Dry-Run / Mock mode (no COMSOL license required)
+[mcp_servers.comsol-mock]
+command = "comsol-mcp"
+args = ["serve", "--backend", "mock"]
+
+# Optional live backend on a COMSOL workstation
+# [mcp_servers.comsol]
+# command = "comsol-mcp"
+# args = ["serve", "--session", "client-server", "--cores", "4"]

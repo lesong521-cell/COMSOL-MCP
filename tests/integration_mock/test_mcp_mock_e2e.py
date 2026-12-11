@@ -1,0 +1,273 @@
+"""Offline end-to-end integration tests driving FastMCP with MockBackend."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+from comsol_mcp.config import ComsolMcpConfig
+from comsol_mcp.server import create_server
+
+
+def _decode_tool_result(result: Any) -> dict[str, Any]:
+    if isinstance(result, dict):
+        return result
+    if isinstance(result, tuple):
+        if len(result) > 1 and isinstance(result[1], dict):
+            return result[1]
+        content = result[0]
+    else:
+        content = result
+    text = getattr(content[0], "text", "")
+    parsed: dict[str, Any] = json.loads(text)
+    return parsed
+
+
+def test_mcp_surface_registration() -> None:
+    mcp = create_server(ComsolMcpConfig(backend="mock"))
+    tools = asyncio.run(mcp.list_tools())
+    tool_names = {t.name for t in tools}
+    expected_tools = {
+        "comsol_doctor",
+        "model_create",
+        "model_manage",
+        "param_set",
+        "geom_add_primitive",
+        "geom_operation",
+        "geom_build",
+        "selection_create",
+        "material_define",
+        "physics_add",
+        "boundary_add",
+        "multiphysics_add",
+        "mesh_build",
+        "model_preflight_check",
+        "study_solve",
+        "job_status",
+        "field_evaluate",
+        "result_export",
+    }
+    assert tool_names == expected_tools
+
+    resources = asyncio.run(mcp.list_resources())
+    templates = asyncio.run(mcp.list_resource_templates())
+    prompts = asyncio.run(mcp.list_prompts())
+    assert {str(r.uri) for r in resources} == {"comsol://api/verified-tags/6.4"}
+    assert {t.uriTemplate for t in templates} == {
+        "comsol://model/{model_id}/tree",
+        "comsol://model/{model_id}/script",
+    }
+    assert {p.name for p in prompts} == {"guided_simulation_workflow"}
+
+
+def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
+    mcp = create_server(ComsolMcpConfig(backend="mock"))
+
+    async def _run() -> None:
+        doc = _decode_tool_result(await mcp.call_tool("comsol_doctor", {"check_live": True}))
+        assert doc["ok"] is True
+        assert doc["data"]["backend"] == "mock"
+
+        created = _decode_tool_result(
+            await mcp.call_tool("model_create", {"name": "ThermalCube", "dim": 3})
+        )
+        assert created["ok"] is True
+        model_id = created["data"]["model_id"]
+
+        p_res = _decode_tool_result(
+            await mcp.call_tool("param_set", {"model_id": model_id, "params": {"L": "0.1 [m]"}})
+        )
+        assert p_res["ok"] is True
+
+        g_res = _decode_tool_result(
+            await mcp.call_tool(
+                "geom_add_primitive",
+                {
+                    "model_id": model_id,
+                    "shape": "Block",
+                    "tag": "blk1",
+                    "properties": {"size": ["L", "L", "L"]},
+                },
+            )
+        )
+        assert g_res["ok"] is True
+
+        built = _decode_tool_result(await mcp.call_tool("geom_build", {"model_id": model_id}))
+        assert built["ok"] is True
+        assert built["data"]["entities"]["boundaries"] == 6
+        bnd_labels = {b["id"]: b["labels"] for b in built["data"]["boundaries"]}
+        assert "x_min" in bnd_labels[1]
+        assert "x_max" in bnd_labels[6]
+
+        sel = _decode_tool_result(
+            await mcp.call_tool(
+                "selection_create",
+                {
+                    "model_id": model_id,
+                    "tag": "sel_hot",
+                    "kind": "BallSelection",
+                    "entity_dim": 2,
+                    "params": {"entitydim": 2, "radius": "10 [mm]", "posx": "0"},
+                },
+            )
+        )
+        assert sel["ok"] is True
+        assert sel["data"]["selection"]["kind"] == "Ball"
+        assert sel["data"]["selection"]["params"]["r"] == "10 [mm]"
+        assert sel["data"]["selection"]["matched_entities"] == [1]
+        assert len(sel["warnings"]) >= 2
+
+        mat = _decode_tool_result(
+            await mcp.call_tool(
+                "material_define",
+                {"model_id": model_id, "tag": "mat1", "label": "Aluminum", "preset": "aluminum"},
+            )
+        )
+        assert mat["ok"] is True
+
+        ht = _decode_tool_result(
+            await mcp.call_tool(
+                "physics_add",
+                {"model_id": model_id, "tag": "ht", "interface": "HeatTransferInSolids"},
+            )
+        )
+        assert ht["ok"] is True
+        assert ht["data"]["physics"]["interface"] == "HeatTransfer"
+
+        solid = _decode_tool_result(
+            await mcp.call_tool(
+                "physics_add",
+                {"model_id": model_id, "tag": "solid", "interface": "SolidMechanics"},
+            )
+        )
+        assert solid["ok"] is True
+
+        bc1 = _decode_tool_result(
+            await mcp.call_tool(
+                "boundary_add",
+                {
+                    "model_id": model_id,
+                    "physics_tag": "ht",
+                    "feature_tag": "temp1",
+                    "feature_type": "TemperatureBoundary",
+                    "dim": 2,
+                    "properties": {"T0": "300 [K]"},
+                    "selection": {"mode": "entities", "entities": [1]},
+                },
+            )
+        )
+        assert bc1["ok"] is True
+
+        mp = _decode_tool_result(
+            await mcp.call_tool(
+                "multiphysics_add",
+                {
+                    "model_id": model_id,
+                    "tag": "tef1",
+                    "coupling": "ThermalExpansion",
+                    "options": {"solid_tag": "solid"},
+                },
+            )
+        )
+        assert mp["ok"] is True
+
+        mesh = _decode_tool_result(
+            await mcp.call_tool(
+                "mesh_build", {"model_id": model_id, "preset": "normal", "hmax": "0.02 [m]"}
+            )
+        )
+        assert mesh["ok"] is True
+
+        pre = _decode_tool_result(
+            await mcp.call_tool("model_preflight_check", {"model_id": model_id})
+        )
+        assert pre["ok"] is True
+        assert pre["data"]["ready_to_solve"] is True
+
+        submitted = _decode_tool_result(
+            await mcp.call_tool("study_solve", {"model_id": model_id, "async_mode": True})
+        )
+        assert submitted["ok"] is True
+        job_id = submitted["data"]["job_id"]
+
+        final_job: dict[str, Any] = {}
+        for _ in range(50):
+            final_job = _decode_tool_result(
+                await mcp.call_tool("job_status", {"job_id": job_id})
+            )
+            if final_job["data"]["status"] in {"succeeded", "failed"}:
+                break
+            time.sleep(0.02)
+        assert final_job["data"]["status"] == "succeeded"
+
+        ev = _decode_tool_result(
+            await mcp.call_tool(
+                "field_evaluate",
+                {
+                    "model_id": model_id,
+                    "expr": "T",
+                    "unit": "K",
+                    "points": [[0.05, 0.05, 0.05]],
+                },
+            )
+        )
+        assert ev["ok"] is True
+        assert ev["data"]["stats"]["min"] == 300.0
+        assert ev["data"]["stats"]["max"] == 400.0
+        assert abs(ev["data"]["probes"][0]["value"] - 350.0) < 1e-6
+
+        png_path = tmp_path / "slice.png"
+        csv_path = tmp_path / "nodes.csv"
+        png_res = _decode_tool_result(
+            await mcp.call_tool(
+                "result_export",
+                {
+                    "model_id": model_id,
+                    "expr": "T",
+                    "output_path": str(png_path),
+                    "format": "png",
+                    "unit": "K",
+                },
+            )
+        )
+        csv_res = _decode_tool_result(
+            await mcp.call_tool(
+                "result_export",
+                {
+                    "model_id": model_id,
+                    "expr": "T",
+                    "output_path": str(csv_path),
+                    "format": "csv",
+                },
+            )
+        )
+        assert png_res["ok"] is True and png_path.exists() and png_path.stat().st_size > 1000
+        assert csv_res["ok"] is True and csv_path.exists() and csv_path.stat().st_size > 100
+
+        script_res = _decode_tool_result(
+            await mcp.call_tool(
+                "model_manage", {"action": "export_script", "model_id": model_id}
+            )
+        )
+        assert script_res["ok"] is True
+        assert "mph.start()" in script_res["data"]["script"]
+        compile(script_res["data"]["script"], "<mock_codegen>", "exec")
+
+        res_contents = list(await mcp.read_resource(f"comsol://model/{model_id}/tree"))
+        assert model_id in res_contents[0].content
+
+        save_path = tmp_path / "saved_mock.py"
+        saved = _decode_tool_result(
+            await mcp.call_tool(
+                "model_manage",
+                {"action": "save", "model_id": model_id, "path": str(save_path)},
+            )
+        )
+        assert saved["ok"] is True and save_path.exists()
+
+    asyncio.run(_run())
+    mcp._comsol_job_manager.shutdown()  # type: ignore[attr-defined]
+    mcp._comsol_backend.shutdown()  # type: ignore[attr-defined]

@@ -1,0 +1,481 @@
+"""FastMCP server exposing COMSOL Multiphysics tools, resources, and prompts."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any, Literal
+
+from mcp.server.auth.settings import AuthSettings
+from mcp.server.fastmcp import FastMCP
+from pydantic import AnyHttpUrl
+
+from comsol_mcp.backends import create_backend
+from comsol_mcp.backends.protocol import ComsolBackend
+from comsol_mcp.config import ComsolMcpConfig
+from comsol_mcp.guardrails.preflight import run_preflight
+from comsol_mcp.guardrails.registry import export_verified_tags_doc
+from comsol_mcp.jobs import JobManager
+from comsol_mcp.models import LocalSizeSpec, SelectionRef, err_response, ok_response
+from comsol_mcp.security import StaticBearerTokenVerifier, validate_http_security
+
+
+def create_server(
+    config: ComsolMcpConfig | None = None,
+    *,
+    backend: ComsolBackend | None = None,
+) -> FastMCP:
+    """Create and configure the comsol-mcp FastMCP server instance."""
+    cfg = config or ComsolMcpConfig.from_env()
+    validate_http_security(cfg)
+    active_backend = backend or create_backend(cfg)
+    job_manager = JobManager()
+
+    @asynccontextmanager
+    async def _lifespan(_app: FastMCP[Any]) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            job_manager.shutdown()
+            active_backend.shutdown()
+
+    auth_settings: AuthSettings | None = None
+    token_verifier: StaticBearerTokenVerifier | None = None
+    if cfg.auth_token:
+        server_url = AnyHttpUrl(f"http://127.0.0.1:{cfg.port}")
+        auth_settings = AuthSettings(
+            issuer_url=server_url,
+            resource_server_url=server_url,
+            validate_token_resource=False,
+        )
+        token_verifier = StaticBearerTokenVerifier(cfg.auth_token)
+
+    mcp = FastMCP(
+        name="comsol-mcp",
+        host=cfg.host,
+        port=cfg.port,
+        lifespan=_lifespan,
+        auth=auth_settings,
+        token_verifier=token_verifier,
+    )
+
+    @mcp.tool(
+        description=(
+            "Inspect local COMSOL Multiphysics installation, session mode, compatibility "
+            "warnings (including COMSOL 6.4 HeatTransfer stand-alone guard), and optionally "
+            "probe live client modules."
+        )
+    )
+    def comsol_doctor(check_live: bool = False) -> dict[str, Any]:
+        return active_backend.doctor(check_live=check_live)
+
+    @mcp.tool(
+        description=(
+            "Create a new COMSOL model and initialize component and geometry nodes in the "
+            "verified Java API order."
+        )
+    )
+    def model_create(
+        name: str,
+        dim: Literal[1, 2, 3] = 3,
+        component_tag: str = "comp1",
+        geom_tag: str = "geom1",
+    ) -> dict[str, Any]:
+        return active_backend.model_create(
+            name=name, dim=dim, component_tag=component_tag, geom_tag=geom_tag
+        )
+
+    @mcp.tool(
+        description=(
+            "Manage open COMSOL models: open, save, close, list, inspect model tree, "
+            "or export a standalone runnable Python (mph) script."
+        )
+    )
+    def model_manage(
+        action: Literal["open", "save", "close", "list", "inspect", "export_script"],
+        model_id: str | None = None,
+        path: str | None = None,
+        name: str | None = None,
+    ) -> dict[str, Any]:
+        if action == "list":
+            return active_backend.model_list()
+        if action == "open":
+            if not path:
+                return err_response("'path' is required for action='open'.")
+            return active_backend.model_open(path=path, name=name)
+        if not model_id:
+            return err_response(f"'model_id' is required for action='{action}'.")
+        if action == "save":
+            if not path:
+                return err_response("'path' is required for action='save'.")
+            return active_backend.model_save(model_id=model_id, path=path)
+        if action == "close":
+            return active_backend.model_close(model_id=model_id)
+        if action == "inspect":
+            return active_backend.model_inspect(model_id=model_id)
+        if action == "export_script":
+            return active_backend.model_export_script(model_id=model_id)
+        return err_response(f"Unsupported action '{action}'.")
+
+    @mcp.tool(
+        description=(
+            "Batch-set global model parameters with COMSOL unit bracket linting "
+            "(e.g. {'Lx': '0.1 [m]', 'T_amb': '293.15 [K]'})."
+        )
+    )
+    def param_set(model_id: str, params: dict[str, str]) -> dict[str, Any]:
+        return active_backend.param_set(model_id=model_id, params=params)
+
+    @mcp.tool(
+        description=(
+            "Add a primitive geometry feature (Block, Cylinder, Sphere, Cone, "
+            "Rectangle, Circle, Polygon) to the model geometry."
+        )
+    )
+    def geom_add_primitive(
+        model_id: str,
+        shape: Literal[
+            "Block", "Cylinder", "Sphere", "Cone", "Rectangle", "Circle", "Polygon"
+        ],
+        tag: str,
+        properties: dict[str, Any],
+        geom_tag: str = "geom1",
+    ) -> dict[str, Any]:
+        return active_backend.geom_add_primitive(
+            model_id=model_id,
+            shape=shape,
+            tag=tag,
+            properties=properties,
+            geom_tag=geom_tag,
+        )
+
+    @mcp.tool(
+        description=(
+            "Apply a geometry boolean, transform, or CAD/STEP import operation "
+            "(Union, Difference, Intersection, Move, Rotate, Array, Import)."
+        )
+    )
+    def geom_operation(
+        model_id: str,
+        op: Literal["Union", "Difference", "Intersection", "Move", "Rotate", "Array", "Import"],
+        tag: str,
+        inputs: list[str] | None = None,
+        properties: dict[str, Any] | None = None,
+        geom_tag: str = "geom1",
+    ) -> dict[str, Any]:
+        return active_backend.geom_operation(
+            model_id=model_id,
+            op=op,
+            tag=tag,
+            inputs=inputs or [],
+            properties=properties,
+            geom_tag=geom_tag,
+        )
+
+    @mcp.tool(
+        description=(
+            "Build/finalize geometry (geom.run('fin')) and return domain/boundary/"
+            "edge/vertex counts and bounding box."
+        )
+    )
+    def geom_build(model_id: str, geom_tag: str = "geom1") -> dict[str, Any]:
+        return active_backend.geom_build(model_id=model_id, geom_tag=geom_tag)
+
+    @mcp.tool(
+        description=(
+            "Create a named selection (Box, Ball, Cylinder, Explicit, Adjacent, Union, "
+            "Difference) with automatic COMSOL 6.x suffix stripping and property coercion."
+        )
+    )
+    def selection_create(
+        model_id: str,
+        tag: str,
+        kind: str,
+        entity_dim: Literal[0, 1, 2, 3],
+        params: dict[str, Any],
+    ) -> dict[str, Any]:
+        return active_backend.selection_create(
+            model_id=model_id,
+            tag=tag,
+            kind=kind,
+            entity_dim=entity_dim,
+            params=params,
+        )
+
+    @mcp.tool(
+        description=(
+            "Define a Common material via propertyGroup('def'), optionally seeded from a "
+            "built-in preset (aluminum, copper, steel, silicon, water, air)."
+        )
+    )
+    def material_define(
+        model_id: str,
+        tag: str,
+        label: str = "Material",
+        properties: dict[str, str] | None = None,
+        preset: str | None = None,
+        selection: SelectionRef | None = None,
+    ) -> dict[str, Any]:
+        sel = selection or SelectionRef()
+        return active_backend.material_define(
+            model_id=model_id,
+            tag=tag,
+            label=label,
+            properties=properties or {},
+            preset=preset,
+            selection_mode=sel.mode,
+            selection_name=sel.name,
+            entities=sel.entities,
+        )
+
+    @mcp.tool(
+        description=(
+            "Add a physics interface (e.g. HeatTransfer, SolidMechanics, Electrostatics, "
+            "LaminarFlow) with COMSOL 6.4 tag validation and alias auto-correction."
+        )
+    )
+    def physics_add(
+        model_id: str,
+        tag: str,
+        interface: str,
+        geom_tag: str = "geom1",
+    ) -> dict[str, Any]:
+        return active_backend.physics_add(
+            model_id=model_id, tag=tag, interface=interface, geom_tag=geom_tag
+        )
+
+    @mcp.tool(
+        description=(
+            "Add a boundary or domain feature to a physics interface with expression "
+            "linting, tag resolution, and automatic JArray/named selection binding."
+        )
+    )
+    def boundary_add(
+        model_id: str,
+        physics_tag: str,
+        feature_tag: str,
+        feature_type: str,
+        dim: Literal[0, 1, 2, 3],
+        properties: dict[str, Any] | None = None,
+        selection: SelectionRef | None = None,
+    ) -> dict[str, Any]:
+        sel = selection or SelectionRef()
+        return active_backend.boundary_add(
+            model_id=model_id,
+            physics_tag=physics_tag,
+            feature_tag=feature_tag,
+            feature_type=feature_type,
+            dim=dim,
+            properties=properties or {},
+            selection_mode=sel.mode,
+            selection_name=sel.name,
+            entities=sel.entities,
+        )
+
+    @mcp.tool(
+        description=(
+            "Couple physics interfaces (e.g. ThermalExpansion routed safely through "
+            "SolidMechanics lemm1, ThermalStress, NonisothermalFlow, AcousticStructure)."
+        )
+    )
+    def multiphysics_add(
+        model_id: str,
+        tag: str,
+        coupling: str,
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return active_backend.multiphysics_add(
+            model_id=model_id, tag=tag, coupling=coupling, options=options
+        )
+
+    @mcp.tool(
+        description=(
+            "Configure global mesh size / preset and optional local refinements, then build "
+            "FreeTet (3D) or FreeTri (2D) mesh."
+        )
+    )
+    def mesh_build(
+        model_id: str,
+        mesh_tag: str = "mesh1",
+        preset: Literal["coarse", "normal", "fine", "finer"] | None = None,
+        hmax: str | None = None,
+        hmin: str | None = None,
+        local_refinements: list[LocalSizeSpec] | None = None,
+    ) -> dict[str, Any]:
+        specs = [spec.model_dump() for spec in (local_refinements or [])]
+        return active_backend.mesh_build(
+            model_id=model_id,
+            mesh_tag=mesh_tag,
+            preset=preset,
+            hmax=hmax,
+            hmin=hmin,
+            local_refinements=specs,
+        )
+
+    @mcp.tool(
+        description=(
+            "Run static pre-solve validation checks for missing geometry, materials, "
+            "physics interfaces, boundary conditions, and mesh."
+        )
+    )
+    def model_preflight_check(model_id: str) -> dict[str, Any]:
+        try:
+            tree = active_backend.get_model_tree(model_id)
+        except KeyError:
+            return err_response(f"Unknown model_id '{model_id}'.")
+        blocking, warnings = run_preflight(tree)
+        ready = len(blocking) == 0
+        payload = {
+            "model_id": model_id,
+            "ready_to_solve": ready,
+            "blocking_issues": blocking,
+        }
+        if not ready:
+            return err_response(
+                blocking,
+                data=payload,
+                warnings=warnings,
+                next_steps=["Resolve blocking_issues before calling study_solve."],
+            )
+        return ok_response(
+            payload,
+            warnings=warnings,
+            next_steps=["Model passed preflight checks; call study_solve."],
+        )
+
+    @mcp.tool(
+        description=(
+            "Create and solve a COMSOL study (Stationary, Transient, Eigenfrequency, "
+            "FrequencyDomain) synchronously or asynchronously via JobManager."
+        )
+    )
+    def study_solve(
+        model_id: str,
+        study_tag: str = "std1",
+        study_type: Literal[
+            "Stationary", "Transient", "Eigenfrequency", "FrequencyDomain"
+        ] = "Stationary",
+        step_params: dict[str, Any] | None = None,
+        async_mode: bool = False,
+    ) -> dict[str, Any]:
+        if not async_mode:
+            return active_backend.study_solve(
+                model_id=model_id,
+                study_tag=study_tag,
+                study_type=study_type,
+                step_params=step_params,
+            )
+
+        rec = job_manager.submit(
+            model_id=model_id,
+            study_tag=study_tag,
+            fn=lambda: active_backend.study_solve(
+                model_id=model_id,
+                study_tag=study_tag,
+                study_type=study_type,
+                step_params=step_params,
+            ),
+        )
+        return ok_response(
+            {
+                "job_id": rec.job_id,
+                "model_id": model_id,
+                "study_tag": study_tag,
+                "status": rec.status,
+                "async_mode": True,
+            },
+            next_steps=[f"Poll job_status(job_id='{rec.job_id}') until succeeded."],
+        )
+
+    @mcp.tool(description="Check status, elapsed time, and results of an asynchronous solve job.")
+    def job_status(job_id: str) -> dict[str, Any]:
+        status = job_manager.get_status(job_id)
+        if status is None:
+            return err_response(f"Unknown job_id '{job_id}'.")
+        return ok_response(status)
+
+    @mcp.tool(
+        description=(
+            "Evaluate solved field expression statistics (min/max/mean/std) and optional "
+            "nearest-mesh-node point probes via pymodel.evaluate()."
+        )
+    )
+    def field_evaluate(
+        model_id: str,
+        expr: str,
+        unit: str | None = None,
+        points: list[list[float]] | None = None,
+        stats_only: bool = False,
+    ) -> dict[str, Any]:
+        return active_backend.field_evaluate(
+            model_id=model_id,
+            expr=expr,
+            unit=unit,
+            points=points,
+            stats_only=stats_only,
+        )
+
+    @mcp.tool(
+        description=(
+            "Export solved field data to a 2D slice contour PNG plot or nodal CSV table."
+        )
+    )
+    def result_export(
+        model_id: str,
+        expr: str,
+        output_path: str,
+        format: Literal["png", "csv"] = "png",
+        unit: str | None = None,
+        slice_axis: Literal["x", "y", "z"] | None = None,
+        slice_value: float | None = None,
+    ) -> dict[str, Any]:
+        return active_backend.result_export(
+            model_id=model_id,
+            expr=expr,
+            output_path=output_path,
+            fmt=format,
+            unit=unit,
+            slice_axis=slice_axis,
+            slice_value=slice_value,
+        )
+
+    @mcp.resource("comsol://api/verified-tags/6.4", mime_type="application/json")
+    def verified_tags_resource() -> str:
+        return export_verified_tags_doc()
+
+    @mcp.resource("comsol://model/{model_id}/tree", mime_type="application/json")
+    def model_tree_resource(model_id: str) -> str:
+        try:
+            tree = active_backend.get_model_tree(model_id)
+            return json.dumps(tree, indent=2)
+        except KeyError as exc:
+            return json.dumps({"error": str(exc)})
+
+    @mcp.resource("comsol://model/{model_id}/script", mime_type="text/x-python")
+    def model_script_resource(model_id: str) -> str:
+        try:
+            return active_backend.get_model_script(model_id)
+        except KeyError as exc:
+            return f"# Error: {exc}\n"
+
+    @mcp.prompt(
+        description="Guided COMSOL Multiphysics 6.4 modeling and verification workflow."
+    )
+    def guided_simulation_workflow(
+        goal: str = "3D steady-state heat transfer simulation",
+    ) -> str:
+        return (
+            f"Run the following COMSOL Multiphysics workflow for goal: {goal}\n"
+            "1. Call comsol_doctor(check_live=False) to verify session mode (prefer client-server on 6.4).\n"
+            "2. Call model_create, then param_set using explicit COMSOL unit brackets.\n"
+            "3. Add geometry with geom_add_primitive/geom_operation and call geom_build.\n"
+            "4. Define materials via material_define and physics via physics_add/boundary_add.\n"
+            "5. Build mesh via mesh_build and run model_preflight_check.\n"
+            "6. Solve with study_solve, verify physical bounds via field_evaluate, and export PNG/CSV or Python script."
+        )
+
+    # Expose internals cleanly for testing without altering MCP protocol behavior.
+    mcp._comsol_backend = active_backend  # type: ignore[attr-defined]
+    mcp._comsol_job_manager = job_manager  # type: ignore[attr-defined]
+    return mcp
