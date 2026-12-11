@@ -24,12 +24,14 @@ On Windows with COMSOL 6.4.0.293, the MCP client completed **16 live cases** acr
 
 ### 1. Install and check the CLI
 
-For the published package, install from [PyPI](https://pypi.org/project/comsol-mcp/):
+Install the wheel from [GitHub Releases](https://github.com/lesong521-cell/COMSOL-MCP/releases/tag/v0.3.0):
 
 ```bash
-python -m pip install comsol-mcp
+python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.3.0/comsol_mcp-0.3.0-py3-none-any.whl
 comsol-mcp doctor --backend mock
 ```
+
+Once the package is listed on [PyPI](https://pypi.org/project/comsol-mcp/), you can also run `python -m pip install comsol-mcp`.
 
 To install from source and run the animated demo locally:
 

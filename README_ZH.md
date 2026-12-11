@@ -24,12 +24,14 @@
 
 ### 1. 安装并检查命令行
 
-从 [PyPI](https://pypi.org/project/comsol-mcp/) 安装正式发布的包：
+从 [GitHub Release](https://github.com/lesong521-cell/COMSOL-MCP/releases/tag/v0.3.0) 安装 wheel：
 
 ```bash
-python -m pip install comsol-mcp
+python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.3.0/comsol_mcp-0.3.0-py3-none-any.whl
 comsol-mcp doctor --backend mock
 ```
+
+包在 [PyPI](https://pypi.org/project/comsol-mcp/) 上架后，也可以运行 `python -m pip install comsol-mcp` 安装。
 
 从源码安装并复跑上方的动态演示：
 
