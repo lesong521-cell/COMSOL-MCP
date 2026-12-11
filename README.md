@@ -1,37 +1,16 @@
-# `comsol-mcp`
+# comsol-mcp
 
-[![CI](https://img.shields.io/badge/CI-Unit%20%26%20Mock%20E2E-blue)](#testing)
-[![COMSOL](https://img.shields.io/badge/COMSOL-6.4%20Verified-brightgreen)](#comsol-64-compatibility--guardrails)
-[![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+Build, solve, and inspect **COMSOL Multiphysics** models from Codex, Claude Code, Cursor, or another MCP client. Run the same workflow offline in Mock mode, or use a licensed COMSOL installation for live solves.
 
-[English](README.md) | [中文文档](README_ZH.md)
+[![CI on main](https://github.com/lesong521-cell/comsol-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/comsol-mcp/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-benchmark) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
 
-**A production-grade Model Context Protocol (MCP) server for COMSOL Multiphysics 6.0–6.4**, engineered for OpenAI Codex CLI, Claude Code, Cursor, and research agents.
+[Quick start](#quick-start) · [Live benchmark](#comsol-64-benchmark) · [中文文档](README_ZH.md)
 
-It combines real `mph` + COMSOL Java API execution with **deterministic Java API guardrails**, **COMSOL 6.4 `client-server` defaults**, **an offline Dry-Run / Mock backend**, and **standalone Python script export**.
+![COMSOL 6.4 simulation of an aluminum bar showing 300 to 400 K temperature and up to 118.139 micrometers of displacement](docs/images/comsol-thermal-expansion.png)
 
----
+*Actual COMSOL 6.4.0.293 results for a 100 × 20 × 20 mm aluminum bar. The two panels show surface temperature and displacement magnitude on the undeformed geometry. Each field was exported at 15,191 points.*
 
-## Why `comsol-mcp`?
-
-Existing COMSOL MCP prototypes break frequently when driven by LLM agents because COMSOL's client Java API has sharp, undocumented traps. `comsol-mcp` fixes them at the protocol layer:
-
-- **Spatial Boundary Introspection (No More Blind Entity-ID Guessing)**: `geom_build` automatically measures every boundary via `geom.measureFinal()` and returns a semantic **Spatial Boundary Catalog** (`id`, `bbox`, `centroid`, `measure`, and labels such as `x_min`, `x_max`, `z_min`, `z_max`, `planar_*`). Likewise, `selection_create` immediately reports `matched_entities` and warns if 0 entities match.
-- **COMSOL 6.4 `HeatTransfer` Crash Protection**: Live testing on COMSOL `6.4.0.293` revealed that `HeatTransfer` crashes in `mph` `stand-alone` mode (`FlException: Failed_to_initialize_physics_interface` triggered by ASHRAE SQLite + SLF4J in the embedded JVM). `comsol-mcp` defaults to `client-server` mode (`comsolmphserver`), with live tests for 3D heat transfer, cantilever solid mechanics, electrostatics, and coupled thermal expansion.
-- **Anti-Hallucination Java API Guardrails**:
-  - Auto-corrects/guides common LLM mistakes (`HeatTransferInSolids` -> `HeatTransfer`, `StructuralMechanics` -> `SolidMechanics`, `HeatFlux` -> `BoundaryHeatSource`, `BoxSelection` -> `Box`, `Ball` `radius` -> `r`, integer `entitydim` -> string `"2"`/`"3"`).
-  - Enforces `mat.propertyGroup("def").set(...)` instead of failing `mat.set(...)`.
-  - Wraps entity IDs in `jpype.JArray(jpype.JInt, 1)` and named selections with `.named(...)`.
-  - Routes `ThermalExpansion` through the Solid Mechanics `lemm1` sub-feature with explicit user-defined temperature and strain reference temperature inputs.
-  - Detects `exp()` underflow risks and client-API-broken `max()`/`min()`/`if()` boundary expressions.
-- **Dry-Run / Mock Backend (`--backend mock`)**: Run the entire 18-tool workflow, generate realistic synthetic 3D fields, export real `matplotlib` PNG slice plots and CSVs, and verify CI pipelines without a COMSOL license.
-- **Reproducible Codegen**: Every model built through MCP tools can be exported at any time as a standalone runnable Python (`mph`) script (`model_manage(action="export_script")` or `comsol://model/{model_id}/script`).
-- **Dual Transport**: `stdio` for local CLI agents, `streamable-http` for remote simulation workstations.
-
----
-
-## Quick Start
+## Quick start
 
 ### 1. Install from GitHub
 
@@ -77,7 +56,30 @@ comsol-mcp serve --transport streamable-http --host 0.0.0.0 --port 8000 --cores 
 
 Non-loopback HTTP binds require `--auth-token` / `COMSOL_MCP_AUTH_TOKEN` by default (see [SECURITY.md](SECURITY.md)).
 
----
+## What you can do
+
+- **Find the right boundary before applying a load.** The spatial catalog reports face IDs, bounds, centroids, and labels such as `x_min`. Named selection creation reports the number of matched entities.
+- **Build and solve with COMSOL 6.4 safeguards.** The server defaults to `client-server` for `HeatTransfer`, handles verified Java tags and JPype types, and runs preflight checks before solving.
+- **Share reproducible results.** Export a runnable `mph` Python script, a nodal CSV, or a PNG field slice.
+
+## COMSOL 6.4 benchmark
+
+A stationary heat-transfer and solid-mechanics solve couples a **300 K fixed end** at `x = 0` to a **400 K free end** at `x = 100 mm`. The spatial boundary catalog resolves both faces automatically.
+
+| Quantity | Live result |
+| --- | ---: |
+| Calculated temperature range | 300.000–399.993 K |
+| Maximum displacement magnitude, `solid.disp` | 118.139 µm |
+
+The 1D reference for axial free expansion is 115.000 µm, using the mean temperature rise of 50 K. The 3D maximum above measures displacement magnitude.
+
+[Original temperature slice](docs/images/coupled_temperature.png) · [Original displacement slice](docs/images/coupled_displacement.png) · [Benchmark source](examples/04_coupled_thermal_expansion_3d.py)
+
+```bash
+python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/bench04
+```
+
+More runnable examples include [3D heat conduction](examples/01_heat_conduction_3d.py), [cantilever bending](examples/02_cantilever_beam_3d.py), and [parallel-plate electrostatics](examples/03_parallel_plate_capacitor_3d.py).
 
 ## 18 MCP Tools Overview
 
@@ -95,19 +97,7 @@ Non-loopback HTTP binds require `--auth-token` / `COMSOL_MCP_AUTH_TOKEN` by defa
 - `comsol://model/{model_id}/script` — Live standalone Python (`mph`) script.
 - `guided_simulation_workflow` — Guided simulation prompt template.
 
----
-
-## Live COMSOL 6.4 Coupled Benchmark Results
-
-Generated directly on **COMSOL Multiphysics `6.4.0.293`** via `examples/04_coupled_thermal_expansion_3d.py --live` (0.1 m Aluminum bar fixed at `x_min` = 300 K, heated to `x_max` = 400 K, boundaries auto-discovered by the spatial boundary catalog):
-
-| Temperature Field (`T`, 300.000 K – 399.993 K) | Coupled Thermal Displacement (`solid.disp`, max `118.139 um` vs 1D analytical `115.000 um`) |
-| :---: | :---: |
-| ![Coupled Temperature Slice](docs/images/coupled_temperature.png) | ![Coupled Displacement Slice](docs/images/coupled_displacement.png) |
-
----
-
-## Testing & Benchmarks
+## Tests
 
 ```bash
 # Offline unit + full 18-tool Mock E2E tests (runs in GitHub Actions CI)
@@ -115,9 +105,6 @@ pytest tests/unit tests/integration_mock -v
 
 # Live COMSOL 6.4 E2E tests (Heat Transfer, Solid Mechanics, Electrostatics, Coupled Thermal Expansion)
 pytest -m live_comsol tests/integration_live -v
-
-# Runnable analytical benchmarks (use --backend mock for instant preview or --live for COMSOL 6.4)
-python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/bench04
 ```
 
 ---
