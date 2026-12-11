@@ -197,6 +197,14 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 - **按 COMSOL 6.4 已验证的方式建模和求解。** 默认使用 `client-server` 运行传热，处理已验证的 Java 标签与 JPype 类型，并支持求解前预检。
 - **接管现有模型扫参，并复现分享结果。** 支持打开已有 `.mph` 文件做参数化扫描，覆盖保存时自动生成 `.bak-*` 时间戳备份，为预检、场评估与导出文件附带 SHA-256 溯源指纹，并可导出可独立运行的 `mph` Python 脚本、节点 CSV 和 PNG 场切片。
 
+## 支持的多物理场场景示例
+
+![多物理场可视化示意：硅芯片 TSV 导热、微电极静电场、微通道层流与压力声学谐振腔](docs/images/multiphysics-showcase.png)
+
+![三维热场与有限元结构模态变形可视化示意](docs/images/multiphysics-3d-modes.png)
+
+*以上为 `comsol-mcp` 覆盖的典型多物理场建模场景示意（由 Python/SciPy 数值求解绘制，涵盖传热、静电、层流、压力声学与结构力学等领域）。COMSOL 6.4.0.293 真机实测导出的云图与 16 工况误差基准见下方 [COMSOL 6.4 真机算例](#comsol-64-真机算例) 与 [实验方法与结果图](docs/verification/comsol-64-windows.md#中文说明)。*
+
 ## COMSOL 6.4 真机算例
 
 ![COMSOL 6.4 铝棒稳态热膨胀结果，左为温度场，右为位移幅值场](docs/images/comsol-thermal-expansion.png)

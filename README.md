@@ -197,6 +197,14 @@ Connect remotely through an HTTPS reverse proxy or an SSH tunnel. Non-loopback b
 - **Build and solve with COMSOL 6.4 safeguards.** The server defaults to `client-server` for `HeatTransfer`, handles verified Java tags and JPype types, and runs preflight checks before solving.
 - **Sweep existing models & share reproducible results.** Open `.mph` models, run parametric sweeps, keep automatic `.bak-*` backups on overwrites, attach SHA-256 provenance fingerprints to saved models/evaluations/exports, and export a runnable `mph` Python script, a nodal CSV, or a PNG field slice.
 
+## Supported multiphysics gallery
+
+![Illustrative 2x2 multiphysics gallery showing thermal TSV conduction, micro-electrode electrostatics, microchannel laminar flow, and acoustic resonator fields](docs/images/multiphysics-showcase.png)
+
+![Illustrative 3D thermal surface and finite-element structural vibration mode shapes](docs/images/multiphysics-3d-modes.png)
+
+*Illustrative field visualizations (generated via Python/SciPy PDE solvers) highlighting the multiphysics domains covered by `comsol-mcp` (`HeatTransfer`, `Electrostatics`, `LaminarFlow`, `PressureAcoustics`, and `SolidMechanics`). For live COMSOL 6.4.0.293 solver exports and verified numerical tolerances, see [COMSOL 6.4 benchmark](#comsol-64-benchmark) and [docs/verification/comsol-64-windows.md](docs/verification/comsol-64-windows.md).*
+
 ## COMSOL 6.4 benchmark
 
 ![COMSOL 6.4 simulation of an aluminum bar showing 300 to 400 K temperature and up to 118.139 micrometers of displacement](docs/images/comsol-thermal-expansion.png)
