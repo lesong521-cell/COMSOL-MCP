@@ -5,13 +5,15 @@ from __future__ import annotations
 import asyncio
 import time
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 
 from comsol_mcp.backends.mock import MockBackend
 from comsol_mcp.config import ComsolMcpConfig
-from comsol_mcp.jobs import JobManager
+from comsol_mcp.jobs import JobManager, JobUnavailableError
 from comsol_mcp.models import ok_response
 from comsol_mcp.security import (
     StaticBearerTokenVerifier,
@@ -53,6 +55,11 @@ def test_validate_file_path_enforces_workspace_and_suffixes(tmp_path: Path) -> N
     with pytest.raises(PermissionError):
         validate_file_path(str(sibling), workspace_dir=ws, allowed_suffixes={".mph"})
 
+    directory = ws / "directory.mph"
+    directory.mkdir()
+    with pytest.raises(ValueError, match="regular file"):
+        validate_file_path(str(directory), workspace_dir=ws, allowed_suffixes={".mph"})
+
     # Disallowed extension inside workspace
     bad_ext = ws / "authorized_keys"
     with pytest.raises(ValueError):
@@ -84,6 +91,11 @@ def test_validate_http_security_policy() -> None:
         )
         == []
     )
+    with pytest.raises(ValueError, match="Bearer token character set"):
+        validate_http_security(
+            ComsolMcpConfig(transport="streamable-http", auth_token="invalid token")
+        )
+
     # Non-loopback with explicit unsafe_no_auth returns warning
     warns = validate_http_security(
         ComsolMcpConfig(
@@ -99,6 +111,7 @@ def test_validate_http_security_policy() -> None:
 def test_streamable_http_bearer_auth_asgi() -> None:
     verifier = StaticBearerTokenVerifier("top-secret-token")
     assert asyncio.run(verifier.verify_token("wrong")) is None
+    assert asyncio.run(verifier.verify_token("caf\u00e9")) is None
     tok = asyncio.run(verifier.verify_token("top-secret-token"))
     assert tok is not None and tok.client_id == "comsol-mcp-client"
 
@@ -201,3 +214,137 @@ def test_job_manager_evicts_oldest_completed_jobs() -> None:
         assert jm.get_status(ids[-1]) is not None
     finally:
         jm.shutdown()
+
+
+def test_embedded_http_app_requires_auth_on_a_non_loopback_host() -> None:
+    server = create_server(ComsolMcpConfig(backend="mock", host="0.0.0.0"))
+    try:
+        with pytest.raises(ValueError, match="without authentication"):
+            server.streamable_http_app()
+    finally:
+        server._comsol_job_manager.shutdown()
+        server._comsol_backend.shutdown()
+
+
+def test_http_models_survive_client_reconnect_until_application_shutdown() -> None:
+    server = create_server(
+        ComsolMcpConfig(backend="mock", transport="streamable-http", auth_token="test-token")
+    )
+    server.settings.json_response = True
+
+    app = server.streamable_http_app()
+
+    async def exercise_lifecycle() -> None:
+        async with app.router.lifespan_context(app), AsyncClient(
+            transport=ASGITransport(app), base_url="http://127.0.0.1:8000"
+        ) as client:
+
+            async def connect() -> dict[str, str]:
+                headers = {
+                    "Accept": "application/json, text/event-stream",
+                    "Authorization": "Bearer test-token",
+                }
+                initialized = await client.post(
+                    "/mcp",
+                    headers=headers,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "initialize",
+                        "params": {
+                            "protocolVersion": "2025-11-25",
+                            "capabilities": {},
+                            "clientInfo": {"name": "Lifecycle test", "version": "1.0"},
+                        },
+                    },
+                )
+                initialized.raise_for_status()
+                headers["mcp-session-id"] = initialized.headers["mcp-session-id"]
+                headers["mcp-protocol-version"] = initialized.json()["result"]["protocolVersion"]
+                notified = await client.post(
+                    "/mcp", headers=headers, json={"jsonrpc": "2.0", "method": "notifications/initialized"}
+                )
+                notified.raise_for_status()
+                return headers
+
+            first = await connect()
+            response = await client.post(
+                "/mcp",
+                headers=first,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {"name": "model_create", "arguments": {"name": "ReconnectTest"}},
+                },
+            )
+            response.raise_for_status()
+            assert "ReconnectTest" in response.text
+
+            closed = await client.delete("/mcp", headers=first)
+            closed.raise_for_status()
+            second = await connect()
+            listed = await client.post(
+                "/mcp",
+                headers=second,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {"name": "model_manage", "arguments": {"action": "list"}},
+                },
+            )
+            listed.raise_for_status()
+            assert "ReconnectTest" in listed.text
+            assert server._comsol_backend.model_list()["data"]["count"] == 1
+    asyncio.run(exercise_lifecycle())
+
+    assert server._comsol_backend.model_list()["data"]["count"] == 0
+
+
+def test_job_manager_bounds_pending_solves() -> None:
+    release = Event()
+    finished = Event()
+    manager = JobManager(max_pending_jobs=2)
+
+    def wait_for_release() -> dict[str, Any]:
+        assert release.wait(5)
+        return ok_response()
+
+    def complete() -> dict[str, Any]:
+        finished.set()
+        return ok_response()
+
+    try:
+        manager.submit("m1", "std1", wait_for_release)
+        manager.submit("m1", "std2", complete)
+        with pytest.raises(JobUnavailableError, match="queue is full"):
+            manager.submit("m1", "std3", complete)
+        release.set()
+        assert finished.wait(5)
+    finally:
+        release.set()
+        manager.shutdown()
+
+    with pytest.raises(JobUnavailableError, match="shutting down"):
+        manager.submit("m1", "std4", complete)
+
+
+def test_model_edit_requires_rebuild_and_new_solution() -> None:
+    backend = MockBackend(ComsolMcpConfig(backend="mock"))
+    mid = backend.model_create("EditedModel")["data"]["model_id"]
+    assert backend.geom_add_primitive(mid, "Block", "blk1", {"size": ["0.1", "0.1", "0.1"]})["ok"]
+    assert backend.geom_build(mid)["ok"]
+    assert backend.mesh_build(mid)["ok"]
+    assert backend.study_solve(mid)["ok"]
+    assert backend.field_evaluate(mid, "T", unit="K")["ok"]
+
+    assert backend.param_set(mid, {"L": "0.2 [m]"})["ok"]
+    assert not backend.field_evaluate(mid, "T", unit="K")["ok"]
+    assert not backend.study_solve(mid)["ok"]
+    assert not backend.mesh_build(mid)["ok"]
+
+    assert backend.geom_build(mid)["ok"]
+    assert backend.mesh_build(mid)["ok"]
+    assert backend.study_solve(mid)["ok"]
+    assert backend.field_evaluate(mid, "T", unit="K")["ok"]

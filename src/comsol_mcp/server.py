@@ -5,40 +5,69 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import Any, Literal
 
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from pydantic import AnyHttpUrl
+from starlette.applications import Starlette
 
 from comsol_mcp.backends import create_backend
 from comsol_mcp.backends.protocol import ComsolBackend
 from comsol_mcp.config import ComsolMcpConfig
 from comsol_mcp.guardrails.preflight import run_preflight
 from comsol_mcp.guardrails.registry import export_verified_tags_doc
-from comsol_mcp.jobs import JobManager
+from comsol_mcp.jobs import JobManager, JobUnavailableError
 from comsol_mcp.models import LocalSizeSpec, SelectionRef, err_response, ok_response
 from comsol_mcp.security import StaticBearerTokenVerifier, validate_http_security
+
+
+class _ComsolServer(FastMCP):
+    _comsol_config: ComsolMcpConfig
+    _comsol_backend: ComsolBackend
+    _comsol_job_manager: JobManager
+
+    def _shutdown(self) -> None:
+        self._comsol_job_manager.shutdown()
+        self._comsol_backend.shutdown()
+
+    async def run_stdio_async(self) -> None:
+        try:
+            await super().run_stdio_async()
+        finally:
+            self._shutdown()
+
+    def streamable_http_app(self) -> Starlette:
+        validate_http_security(
+            replace(self._comsol_config, transport="streamable-http", host=self.settings.host)
+        )
+        app = super().streamable_http_app()
+        # The backend and job queue are shared by all HTTP sessions.
+        session_manager_lifespan = app.router.lifespan_context
+
+        @asynccontextmanager
+        async def app_lifespan(application: Starlette) -> AsyncIterator[None]:
+            try:
+                async with session_manager_lifespan(application):
+                    yield
+            finally:
+                self._shutdown()
+
+        app.router.lifespan_context = app_lifespan
+        return app
 
 
 def create_server(
     config: ComsolMcpConfig | None = None,
     *,
     backend: ComsolBackend | None = None,
-) -> FastMCP:
+) -> _ComsolServer:
     """Create and configure the comsol-mcp FastMCP server instance."""
     cfg = config or ComsolMcpConfig.from_env()
     validate_http_security(cfg)
     active_backend = backend or create_backend(cfg)
     job_manager = JobManager()
-
-    @asynccontextmanager
-    async def _lifespan(_app: FastMCP[Any]) -> AsyncIterator[None]:
-        try:
-            yield
-        finally:
-            job_manager.shutdown()
-            active_backend.shutdown()
 
     auth_settings: AuthSettings | None = None
     token_verifier: StaticBearerTokenVerifier | None = None
@@ -51,11 +80,10 @@ def create_server(
         )
         token_verifier = StaticBearerTokenVerifier(cfg.auth_token)
 
-    mcp = FastMCP(
+    mcp = _ComsolServer(
         name="comsol-mcp",
         host=cfg.host,
         port=cfg.port,
-        lifespan=_lifespan,
         auth=auth_settings,
         token_verifier=token_verifier,
     )
@@ -367,16 +395,19 @@ def create_server(
                 step_params=step_params,
             )
 
-        rec = job_manager.submit(
-            model_id=model_id,
-            study_tag=study_tag,
-            fn=lambda: active_backend.study_solve(
+        try:
+            rec = job_manager.submit(
                 model_id=model_id,
                 study_tag=study_tag,
-                study_type=study_type,
-                step_params=step_params,
-            ),
-        )
+                fn=lambda: active_backend.study_solve(
+                    model_id=model_id,
+                    study_tag=study_tag,
+                    study_type=study_type,
+                    step_params=step_params,
+                ),
+            )
+        except JobUnavailableError as exc:
+            return err_response(str(exc))
         return ok_response(
             {
                 "job_id": rec.job_id,
@@ -475,7 +506,7 @@ def create_server(
             "6. Solve with study_solve, verify physical bounds via field_evaluate, and export PNG/CSV or Python script."
         )
 
-    # Expose internals cleanly for testing without altering MCP protocol behavior.
-    mcp._comsol_backend = active_backend  # type: ignore[attr-defined]
-    mcp._comsol_job_manager = job_manager  # type: ignore[attr-defined]
+    mcp._comsol_config = replace(cfg)
+    mcp._comsol_backend = active_backend
+    mcp._comsol_job_manager = job_manager
     return mcp

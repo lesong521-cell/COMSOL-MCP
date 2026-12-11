@@ -44,6 +44,8 @@ args = ["serve", "--session", "client-server", "--cores", "4"]
 
 建议同时把 [integrations/codex/SKILL.md](integrations/codex/SKILL.md) 放入 `~/.codex/skills/`，引导 Codex 按「体检 → 建模 → 求解前预检 → 求解 → 后处理」的稳健顺序工作。
 
+远程连接时，使用 HTTPS 反向代理或 SSH 隧道传输令牌。每个服务进程适用于一个信任域，持有共享令牌的客户端可以访问该进程中的模型和任务。详见[安全说明](SECURITY.md)。
+
 ## 适合用来做什么
 
 - **施加边界条件前先查找几何面。** 空间边界目录返回面编号、包围盒、质心和 `x_min` 等位置标签。创建命名选择集后，可查看实际匹配数量。

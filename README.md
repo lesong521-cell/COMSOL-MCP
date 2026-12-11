@@ -50,11 +50,11 @@ On the machine with COMSOL installed:
 
 ```bash
 export COMSOL_MCP_AUTH_TOKEN="replace-with-strong-secret"
-comsol-mcp serve --transport streamable-http --host 0.0.0.0 --port 8000 --cores 8 \
+comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --cores 8 \
   --workspace-dir /path/to/simulations
 ```
 
-Non-loopback HTTP binds require `--auth-token` / `COMSOL_MCP_AUTH_TOKEN` by default (see [SECURITY.md](SECURITY.md)).
+Connect remotely through an HTTPS reverse proxy or an SSH tunnel. Non-loopback binds require a Bearer token by default. Each process serves a single trust domain, with models and jobs shared among authorized clients. [Security policy](SECURITY.md)
 
 ## What you can do
 

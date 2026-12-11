@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from comsol_mcp.config import ComsolMcpConfig
 
 TAG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
+_BEARER_TOKEN_RE = re.compile(r"[A-Za-z0-9._~+/\-]+=*")
 _NON_IDENT_RE = re.compile(r"[^0-9A-Za-z_]")
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
@@ -77,6 +78,8 @@ def validate_file_path(
 
     if must_exist and not target.exists():
         raise FileNotFoundError(f"File does not exist: {target}")
+    if target.exists() and not target.is_file():
+        raise ValueError(f"Expected a regular file: {target}")
 
     return target
 
@@ -90,6 +93,8 @@ def validate_http_security(config: ComsolMcpConfig) -> list[str]:
     """Validate HTTP transport authentication policy; return warnings or raise ValueError."""
     if config.transport != "streamable-http":
         return []
+    if config.auth_token is not None and not _BEARER_TOKEN_RE.fullmatch(config.auth_token):
+        raise ValueError("COMSOL MCP HTTP auth token must use the Bearer token character set.")
     if is_loopback_host(config.host):
         return []
     if config.auth_token:
@@ -110,10 +115,10 @@ class StaticBearerTokenVerifier:
     """Constant-time Bearer token verifier for FastMCP streamable-http."""
 
     def __init__(self, expected_token: str) -> None:
-        self._expected = expected_token
+        self._expected = expected_token.encode("utf-8")
 
     async def verify_token(self, token: str) -> AccessToken | None:
-        if hmac.compare_digest(token, self._expected):
+        if token.isascii() and hmac.compare_digest(token.encode("ascii"), self._expected):
             return AccessToken(
                 token=token,
                 client_id="comsol-mcp-client",

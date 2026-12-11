@@ -304,7 +304,7 @@ class LiveBackend:
                 study_tags = [str(t) for t in j.study().tags()]
                 studies = [{"study_tag": st, "study_type": "loaded"} for st in study_tags]
                 sol_tags = [str(t) for t in j.sol().tags()]
-                solved = len(sol_tags) > 0
+                solved = any(not j.sol(tag).isEmpty() for tag in sol_tags)
 
                 model_name = name or target.stem
                 model_id = f"live_{uuid.uuid4().hex[:8]}"
@@ -442,11 +442,13 @@ class LiveBackend:
                 j_param = state.pymodel.java.param()
                 for k, v in params.items():
                     j_param.set(k, v)
+                    if state.params.get(k) != v:
+                        state.invalidate_geometry()
                     state.params[k] = v
+                    state.recorder.record_params({k: v})
                     hint = check_unit_hint(k, v)
                     if hint:
                         warnings.append(hint)
-                state.recorder.record_params(params)
                 snapshot = dict(state.params)
         except Exception as exc:
             return err_response(f"Failed to set parameters: {exc}")
@@ -492,7 +494,7 @@ class LiveBackend:
                     "properties": dict(properties),
                 }
                 state.primitives.append(entry)
-                state.geom_built = False
+                state.invalidate_geometry()
                 state.recorder.record_primitive(shape, tag, properties)
         except Exception as exc:
             return err_response(f"Failed to add geometry primitive '{tag}' ({shape}): {exc}")
@@ -561,7 +563,7 @@ class LiveBackend:
                     "properties": props,
                 }
                 state.operations.append(entry)
-                state.geom_built = False
+                state.invalidate_geometry()
                 state.recorder.record_geom_op(op, tag, inputs, props)
         except Exception as exc:
             return err_response(f"Failed geometry operation '{tag}' ({op}): {exc}")
@@ -584,6 +586,7 @@ class LiveBackend:
                 if state is None:
                     return self._missing_model(model_id)
                 geom = state.pymodel.java.component(state.component_tag).geom(geom_tag)
+                state.invalidate_geometry()
                 geom.run("fin")
                 counts = {
                     "domains": int(geom.getNDomains()),
@@ -688,6 +691,7 @@ class LiveBackend:
                     "matched_entities": matched_entities,
                 }
                 state.selections[tag] = entry
+                state.solved = False
                 state.recorder.record_selection(tag, norm_kind, norm_params)
         except Exception as exc:
             return err_response(
@@ -768,6 +772,7 @@ class LiveBackend:
                     },
                 }
                 state.materials.append(entry)
+                state.solved = False
                 state.recorder.record_material(
                     tag, label, merged, selection_mode, selection_name, entities
                 )
@@ -808,6 +813,7 @@ class LiveBackend:
                     "boundaries": [],
                 }
                 state.physics[tag] = entry
+                state.solved = False
                 state.recorder.record_physics(tag, resolved, geom_tag)
         except Exception as exc:
             hint_steps = []
@@ -889,6 +895,7 @@ class LiveBackend:
                     },
                 }
                 phys_entry["boundaries"].append(bc)
+                state.solved = False
                 state.recorder.record_boundary(
                     physics_tag,
                     feature_tag,
@@ -983,6 +990,7 @@ class LiveBackend:
 
                 entry = {"tag": tag, "coupling": coupling, "options": opts}
                 state.multiphysics.append(entry)
+                state.solved = False
         except Exception as exc:
             return err_response(f"Failed to add multiphysics '{tag}' ({coupling}): {exc}")
 
@@ -1018,6 +1026,7 @@ class LiveBackend:
                 element_type = "FreeTet" if state.dim == 3 else "FreeTri"
                 comp = state.pymodel.java.component(state.component_tag)
                 existing_meshes = {str(t) for t in comp.mesh().tags()}
+                state.invalidate_mesh()
                 mesh = (
                     comp.mesh(mesh_tag)
                     if mesh_tag in existing_meshes
@@ -1123,6 +1132,7 @@ class LiveBackend:
                     if study_tag in existing_studies
                     else j.study().create(study_tag)
                 )
+                state.solved = False
                 std.label(study_tag)
                 existing_steps = {str(t) for t in std.feature().tags()}
                 step = (

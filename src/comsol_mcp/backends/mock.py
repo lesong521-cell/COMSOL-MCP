@@ -225,6 +225,8 @@ class MockBackend:
             return self._missing_model(model_id)
         warnings: list[str] = []
         for k, v in params.items():
+            if state.params.get(k) != v:
+                state.invalidate_geometry()
             state.params[k] = v
             hint = check_unit_hint(k, v)
             if hint:
@@ -251,7 +253,7 @@ class MockBackend:
             return self._missing_model(model_id)
         entry = {"shape": shape, "tag": tag, "geom_tag": geom_tag, "properties": dict(properties)}
         state.primitives.append(entry)
-        state.geom_built = False
+        state.invalidate_geometry()
         if shape == "Block" and isinstance(properties.get("size"), list):
             try:
                 dims = [float(x) for x in properties["size"][:3]]
@@ -304,7 +306,7 @@ class MockBackend:
             "properties": props,
         }
         state.operations.append(entry)
-        state.geom_built = False
+        state.invalidate_geometry()
         state.recorder.record_geom_op(op, tag, inputs, props)
         return ok_response(
             {"model_id": model_id, "operation": entry},
@@ -320,6 +322,7 @@ class MockBackend:
         state = self._get(model_id)
         if state is None:
             return self._missing_model(model_id)
+        state.invalidate_mesh()
         state.geom_built = True
         state.boundary_catalog = synthesize_mock_boundaries(state.bounds, state.dim)
         state.recorder.record_geom_build()
@@ -379,6 +382,7 @@ class MockBackend:
             "params": norm_params,
             "matched_entities": matched_entities,
         }
+        state.solved = False
         state.recorder.record_selection(tag, norm_kind, norm_params)
         return ok_response(
             {"model_id": model_id, "selection": state.selections[tag]},
@@ -425,6 +429,7 @@ class MockBackend:
             "selection": {"mode": selection_mode, "name": selection_name, "entities": entities},
         }
         state.materials.append(entry)
+        state.solved = False
         state.recorder.record_material(tag, label, merged, selection_mode, selection_name, entities)
         return ok_response({"model_id": model_id, "material": entry}, warnings=warnings)
 
@@ -455,6 +460,7 @@ class MockBackend:
             "geom_tag": geom_tag,
             "boundaries": [],
         }
+        state.solved = False
         state.recorder.record_physics(tag, resolved, geom_tag)
         return ok_response(
             {"model_id": model_id, "physics": state.physics[tag]},
@@ -499,6 +505,7 @@ class MockBackend:
             "selection": {"mode": selection_mode, "name": selection_name, "entities": entities},
         }
         phys["boundaries"].append(bc)
+        state.solved = False
         state.recorder.record_boundary(
             physics_tag,
             feature_tag,
@@ -554,6 +561,7 @@ class MockBackend:
             )
         entry = {"tag": tag, "coupling": coupling, "options": opts}
         state.multiphysics.append(entry)
+        state.solved = False
         return ok_response({"model_id": model_id, "multiphysics": entry}, warnings=warnings)
 
     def mesh_build(
@@ -581,6 +589,7 @@ class MockBackend:
         preset_map = {"coarse": 7, "normal": 5, "fine": 4, "finer": 3}
         hauto = preset_map.get(preset.lower()) if preset else None
         element_type = "FreeTet" if state.dim == 3 else "FreeTri"
+        state.solved = False
         state.mesh = {
             "built": True,
             "mesh_tag": mesh_tag,

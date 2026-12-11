@@ -48,6 +48,10 @@ def test_script_recorder_generates_client_server_mph_script() -> None:
     assert "lemm_solid.create('tef1', 'ThermalExpansion', 3)" in script
     assert "tef_tef1.set('minput_strainreferencetemperature', '300 [K]')" in script
     assert "loc_loc1 = mesh.create('loc1', 'Size')" in script
+    assert "if 'mesh1' in map(str, comp.mesh().tags())" in script
+    assert "if 'el1' not in map(str, mesh.feature().tags())" in script
+    assert "if 'std1' in map(str, j.study().tags())" in script
+    assert "if 'step1' in map(str, std.feature().tags())" in script
     assert "std.label('std1')" in script
     assert "step.set('useparam', jpype.JBoolean(True))" in script
     assert "pymodel.solve('std1')" in script

@@ -447,6 +447,20 @@ def test_live_save_and_reopen_solved_mph(live_backend: LiveBackend, tmp_path: Pa
         script = live_backend.get_model_script(reopened_id)
         compile(script, "<reopened_script>", "exec")
         assert "client.load(" in script
+
+        native_model = live_backend._models[reopened_id].pymodel
+        for tag in native_model.java.sol().tags():
+            native_model.java.sol(str(tag)).clearSolutionData()
+        cleared_path = tmp_path / "cleared.mph"
+        assert live_backend.model_save(reopened_id, str(cleared_path))["ok"] is True
+        cleared = live_backend.model_open(str(cleared_path))
+        assert cleared["ok"] is True, cleared
+        cleared_id = cleared["data"]["model_id"]
+        try:
+            assert cleared["data"]["solved"] is False
+            assert live_backend.field_evaluate(cleared_id, "T", unit="K")["ok"] is False
+        finally:
+            live_backend.model_close(cleared_id)
     finally:
         if model_id:
             live_backend.model_close(model_id)

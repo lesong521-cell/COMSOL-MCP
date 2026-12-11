@@ -5,6 +5,12 @@ All notable changes to `comsol-mcp` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- Keep shared models and asynchronous jobs available across HTTP client reconnects.
+- Reject malformed Bearer tokens and bound the asynchronous solve queue.
+- Require file operations to target regular files and invalidate cached readiness after changes to the model.
+
 ## [0.3.0] - 2026-12-11
 
 ### Security

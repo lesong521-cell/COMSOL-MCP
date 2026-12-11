@@ -32,6 +32,15 @@ class BaseModelState:
     studies: list[dict[str, Any]] = field(default_factory=list)
     solved: bool = False
 
+    def invalidate_mesh(self) -> None:
+        self.mesh = {"built": False}
+        self.solved = False
+
+    def invalidate_geometry(self) -> None:
+        self.geom_built = False
+        self.boundary_catalog.clear()
+        self.invalidate_mesh()
+
     def to_summary(self) -> dict[str, Any]:
         """Return compact summary dict for model_list."""
         return {

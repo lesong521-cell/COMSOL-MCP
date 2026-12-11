@@ -191,7 +191,10 @@ class ScriptRecorder:
         element_type: str = "FreeTet",
         local_refinements: list[dict[str, Any]] | None = None,
     ) -> None:
-        self.lines.append(f"mesh = comp.mesh().create({mesh_tag!r})")
+        self.lines.append(
+            f"mesh = (comp.mesh({mesh_tag!r}) if {mesh_tag!r} in map(str, comp.mesh().tags()) "
+            f"else comp.mesh().create({mesh_tag!r}))"
+        )
         if preset_hauto is not None:
             self.lines.append(f"mesh.feature('size').set('hauto', jpype.JInt({preset_hauto}))")
         if hmax is not None:
@@ -210,7 +213,9 @@ class ScriptRecorder:
                 self.lines.append(
                     f"{lvar}.selection().set(jpype.JArray(jpype.JInt, 1)({ints!r}))"
                 )
-        self.lines.append(f"mesh.create('el1', {element_type!r})")
+        self.lines.extend(
+            ["if 'el1' not in map(str, mesh.feature().tags()):", f"    mesh.create('el1', {element_type!r})"]
+        )
         self.lines.append("mesh.run()")
 
     def record_study_solve(
@@ -219,9 +224,15 @@ class ScriptRecorder:
         study_type: str,
         step_params: dict[str, Any] | None = None,
     ) -> None:
-        self.lines.append(f"std = j.study().create({study_tag!r})")
+        self.lines.append(
+            f"std = (j.study({study_tag!r}) if {study_tag!r} in map(str, j.study().tags()) "
+            f"else j.study().create({study_tag!r}))"
+        )
         self.lines.append(f"std.label({study_tag!r})")
-        self.lines.append(f"step = std.create('step1', {study_type!r})")
+        self.lines.append(
+            "step = (std.feature('step1') if 'step1' in map(str, std.feature().tags()) "
+            f"else std.create('step1', {study_type!r}))"
+        )
         for key, val in (step_params or {}).items():
             self.lines.append(f"step.set({key!r}, {_format_java_value(val)})")
         self.lines.append(f"pymodel.solve({study_tag!r})")
