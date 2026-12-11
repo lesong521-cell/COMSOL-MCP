@@ -5,15 +5,19 @@ from __future__ import annotations
 import threading
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from comsol_mcp.backends.base_state import BaseModelState
 from comsol_mcp.backends.postprocess import (
+    backup_existing_file,
     compute_field_stats_and_probes,
     export_field_csv,
     export_field_png,
+    file_sha256,
+    model_tree_fingerprint,
 )
 from comsol_mcp.codegen import ScriptRecorder
 from comsol_mcp.config import ComsolMcpConfig
@@ -70,11 +74,19 @@ class LiveBackend:
             if self._client is not None:
                 return self._client
             mph, _ = self._import_comsol()
-            mph.option("session", self.config.session)
             kwargs: dict[str, Any] = {}
             if self.config.cores is not None:
                 kwargs["cores"] = self.config.cores
-            self._client = mph.start(**kwargs)
+            if self.config.comsol_port is not None:
+                mph.option("session", "client-server")
+                self._client = mph.Client(
+                    port=self.config.comsol_port,
+                    host=self.config.comsol_host,
+                    **kwargs,
+                )
+            else:
+                mph.option("session", self.config.session)
+                self._client = mph.start(**kwargs)
             ver = getattr(self._client, "version", None)
             if ver:
                 self._comsol_version = str(ver)
@@ -145,6 +157,8 @@ class LiveBackend:
         info: dict[str, Any] = {
             "backend": "live",
             "session": self.config.session,
+            "comsol_host": self.config.comsol_host,
+            "comsol_port": self.config.comsol_port,
             "workspace_dir": str(self.config.workspace_dir) if self.config.workspace_dir else None,
             "mph_version": getattr(mph, "__version__", "unknown"),
             "jpype_version": getattr(jpype, "__version__", "unknown"),
@@ -175,6 +189,8 @@ class LiveBackend:
                     modules = list(client.modules())
                     info["live_connected"] = True
                     info["comsol_version"] = str(client.version)
+                    info["comsol_server_host"] = getattr(client, "host", None)
+                    info["comsol_server_port"] = getattr(client, "port", None)
                     info["licensed_modules_count"] = len(modules)
                     info["licensed_modules"] = modules
             except Exception as exc:
@@ -360,11 +376,13 @@ class LiveBackend:
             return err_response(str(exc))
 
         warnings: list[str] = []
+        backup_path: Path | None = None
         with self._lock:
             state = self._models.get(model_id)
             if state is None:
                 return self._missing_model(model_id)
             target.parent.mkdir(parents=True, exist_ok=True)
+            backup_path = backup_existing_file(target)
             try:
                 state.pymodel.save(str(target))
                 saved_path = target
@@ -381,10 +399,14 @@ class LiveBackend:
                     )
                 except Exception as exc2:
                     return err_response(f"Failed to save model: {exc2}")
-        return ok_response(
-            {"model_id": model_id, "saved_path": str(saved_path)},
-            warnings=warnings,
-        )
+        save_data: dict[str, Any] = {
+            "model_id": model_id,
+            "saved_path": str(saved_path),
+            "sha256": file_sha256(saved_path),
+        }
+        if backup_path is not None:
+            save_data["backup_path"] = str(backup_path)
+        return ok_response(save_data, warnings=warnings)
 
     def model_close(self, model_id: str) -> dict[str, Any]:
         with self._lock:
@@ -1199,11 +1221,20 @@ class LiveBackend:
                 if not state.solved:
                     return err_response("Model has not been solved yet (call study_solve first).")
                 coords, vals = self._extract_coords_and_values_locked(state, expr, unit)
+                fingerprint = model_tree_fingerprint(state.to_tree())
         except Exception as exc:
             return err_response(f"Failed to evaluate expression '{expr}': {exc}")
 
         result = compute_field_stats_and_probes(coords, vals, points=points, stats_only=stats_only)
-        result.update({"model_id": model_id, "expr": expr, "unit": unit, "backend": "live"})
+        result.update(
+            {
+                "model_id": model_id,
+                "expr": expr,
+                "unit": unit,
+                "backend": "live",
+                "model_fingerprint": fingerprint,
+            }
+        )
         return ok_response(result)
 
     def result_export(

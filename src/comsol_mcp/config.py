@@ -43,6 +43,8 @@ class ComsolMcpConfig:
     workspace_dir: Path | None = None
     auth_token: str | None = None
     unsafe_no_auth: bool = False
+    comsol_host: str = "localhost"
+    comsol_port: int | None = None
 
     @classmethod
     def from_env(cls) -> ComsolMcpConfig:
@@ -65,6 +67,8 @@ class ComsolMcpConfig:
         auth_token_raw = os.getenv("COMSOL_MCP_AUTH_TOKEN")
         auth_token = auth_token_raw.strip() if auth_token_raw and auth_token_raw.strip() else None
         unsafe_no_auth = _parse_bool(os.getenv("COMSOL_MCP_UNSAFE_NO_AUTH"))
+        comsol_host = os.getenv("COMSOL_MCP_COMSOL_HOST", "localhost").strip() or "localhost"
+        comsol_port = _parse_int(os.getenv("COMSOL_MCP_COMSOL_PORT"))
 
         return cls(
             backend=backend,
@@ -76,4 +80,6 @@ class ComsolMcpConfig:
             workspace_dir=workspace_dir,
             auth_token=auth_token,
             unsafe_no_auth=unsafe_no_auth,
+            comsol_host=comsol_host,
+            comsol_port=comsol_port,
         )

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import pytest
+
+from comsol_mcp.config import ComsolMcpConfig
 from comsol_mcp.guardrails.expressions import check_unit_hint, lint_expression
 from comsol_mcp.guardrails.preflight import run_preflight
 from comsol_mcp.guardrails.registry import (
@@ -139,4 +142,21 @@ def test_spatial_boundary_classification_3d_and_2d() -> None:
         dim=3,
     )
     assert curved[0]["labels"] == ["curved_or_oblique"]
+
+
+def test_expanded_material_presets_and_comsol_port_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("titanium", "gold", "silver", "glass", "fr4", "pdms"):
+        preset = get_material_preset(name)
+        assert preset is not None
+        assert "density" in preset
+        assert "thermalconductivity" in preset
+        assert "relativepermittivity" in preset
+
+    monkeypatch.setenv("COMSOL_MCP_COMSOL_HOST", "192.168.1.50")
+    monkeypatch.setenv("COMSOL_MCP_COMSOL_PORT", "2036")
+    cfg = ComsolMcpConfig.from_env()
+    assert cfg.comsol_host == "192.168.1.50"
+    assert cfg.comsol_port == 2036
 

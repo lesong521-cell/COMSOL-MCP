@@ -18,6 +18,7 @@ from pydantic import AnyHttpUrl
 from starlette.applications import Starlette
 
 from comsol_mcp.backends import create_backend
+from comsol_mcp.backends.postprocess import model_tree_fingerprint
 from comsol_mcp.backends.protocol import ComsolBackend
 from comsol_mcp.config import ComsolMcpConfig
 from comsol_mcp.guardrails.preflight import run_preflight
@@ -377,6 +378,7 @@ def create_server(
             "model_id": model_id,
             "ready_to_solve": ready,
             "blocking_issues": blocking,
+            "model_fingerprint": model_tree_fingerprint(tree),
         }
         if not ready:
             return err_response(
@@ -493,6 +495,19 @@ def create_server(
     @mcp.resource("comsol://api/verified-tags/6.4", mime_type="application/json")
     def verified_tags_resource() -> str:
         return export_verified_tags_doc()
+
+    @mcp.resource("comsol://guides/live-gui-session", mime_type="text/markdown")
+    def live_gui_session_guide() -> str:
+        return (
+            "# Live COMSOL Desktop GUI Session Sharing (Attach-First)\n\n"
+            "Watch AI edits appear live in COMSOL Desktop while running MCP tools:\n\n"
+            "1. Start a COMSOL Multiphysics Server (default port 2036):\n"
+            "   `comsol mphserver -port 2036`\n"
+            "2. Attach COMSOL Desktop to the same server:\n"
+            "   `File -> Client Server -> Connect to Server` (`localhost`, port `2036`)\n"
+            "3. Start `comsol-mcp` attached to the same server port:\n"
+            "   `comsol-mcp serve --comsol-port 2036 --cores 4`\n"
+        )
 
     @mcp.resource("comsol://model/{model_id}/tree", mime_type="application/json")
     def model_tree_resource(model_id: str) -> str:

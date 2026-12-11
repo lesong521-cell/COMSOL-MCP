@@ -49,6 +49,17 @@ def _build_parser() -> argparse.ArgumentParser:
     serve_p.add_argument("--port", type=int, default=None, help="HTTP port (default: 8000)")
     serve_p.add_argument("--cores", type=int, default=None, help="CPU cores for COMSOL")
     serve_p.add_argument(
+        "--comsol-host",
+        default=None,
+        help="Host of an existing COMSOL Multiphysics Server to attach to (default: localhost)",
+    )
+    serve_p.add_argument(
+        "--comsol-port",
+        type=int,
+        default=None,
+        help="Port of a running COMSOL Server for live COMSOL Desktop GUI sharing (e.g., 2036)",
+    )
+    serve_p.add_argument(
         "--workspace-dir",
         default=None,
         help="Restrict all file open/save/import/export operations inside this directory",
@@ -84,6 +95,17 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     doc_p.add_argument("--cores", type=int, default=None, help="CPU cores for COMSOL")
     doc_p.add_argument(
+        "--comsol-host",
+        default=None,
+        help="Host of an existing COMSOL Multiphysics Server to attach to (default: localhost)",
+    )
+    doc_p.add_argument(
+        "--comsol-port",
+        type=int,
+        default=None,
+        help="Port of a running COMSOL Server for live COMSOL Desktop GUI sharing (e.g., 2036)",
+    )
+    doc_p.add_argument(
         "--workspace-dir",
         default=None,
         help="Workspace directory to report in diagnostics",
@@ -104,6 +126,10 @@ def main(argv: list[str] | None = None) -> int:
         cfg.session = args.session
     if getattr(args, "cores", None) is not None:
         cfg.cores = args.cores
+    if getattr(args, "comsol_host", None):
+        cfg.comsol_host = args.comsol_host
+    if getattr(args, "comsol_port", None) is not None:
+        cfg.comsol_port = args.comsol_port
     if getattr(args, "workspace_dir", None):
         cfg.workspace_dir = Path(args.workspace_dir).expanduser().resolve()
 

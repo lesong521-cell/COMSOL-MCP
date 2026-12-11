@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
+import shutil
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +15,50 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+
+
+def file_sha256(path: Path) -> str:
+    """Return lowercase SHA-256 hex digest of a regular file."""
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def backup_existing_file(target: Path) -> Path | None:
+    """Create a timestamped `.bak-YYYYMMDD-HHMMSS` copy before overwriting an existing file."""
+    if not target.exists() or not target.is_file():
+        return None
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    candidate = target.with_name(f"{target.stem}.bak-{stamp}{target.suffix}")
+    counter = 1
+    while candidate.exists():
+        candidate = target.with_name(f"{target.stem}.bak-{stamp}-{counter}{target.suffix}")
+        counter += 1
+    shutil.copy2(target, candidate)
+    return candidate
+
+
+def model_tree_fingerprint(tree: dict[str, Any]) -> str:
+    """Compute a deterministic SHA-256 provenance fingerprint for the current model state."""
+    geom = tree.get("geometry") or {}
+    payload = {
+        "params": tree.get("params") or {},
+        "primitives": geom.get("primitives") or [],
+        "operations": geom.get("operations") or [],
+        "materials": tree.get("materials") or [],
+        "physics": tree.get("physics") or [],
+        "multiphysics": tree.get("multiphysics") or [],
+        "mesh": tree.get("mesh") or {},
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode(
+        "utf-8"
+    )
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def flatten_latest_timestep(values: np.ndarray) -> tuple[np.ndarray, int]:
@@ -108,6 +156,7 @@ def export_field_csv(
         "format": "csv",
         "rows": int(coords.shape[0]),
         "columns": header,
+        "sha256": file_sha256(out),
     }
 
 
@@ -197,4 +246,5 @@ def export_field_png(
         "points_plotted": int(px.size),
         "slice_axis": chosen_axis,
         "slice_value": chosen_val,
+        "sha256": file_sha256(out),
     }

@@ -55,7 +55,10 @@ def test_mcp_surface_registration() -> None:
     resources = asyncio.run(mcp.list_resources())
     templates = asyncio.run(mcp.list_resource_templates())
     prompts = asyncio.run(mcp.list_prompts())
-    assert {str(r.uri) for r in resources} == {"comsol://api/verified-tags/6.4"}
+    assert {str(r.uri) for r in resources} == {
+        "comsol://api/verified-tags/6.4",
+        "comsol://guides/live-gui-session",
+    }
     assert {t.uriTemplate for t in templates} == {
         "comsol://model/{model_id}/tree",
         "comsol://model/{model_id}/script",
@@ -186,6 +189,7 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
         )
         assert pre["ok"] is True
         assert pre["data"]["ready_to_solve"] is True
+        assert len(pre["data"]["model_fingerprint"]) == 64
 
         submitted = _decode_tool_result(
             await mcp.call_tool("study_solve", {"model_id": model_id, "async_mode": True})
@@ -218,6 +222,7 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
         assert ev["data"]["stats"]["min"] == 300.0
         assert ev["data"]["stats"]["max"] == 400.0
         assert abs(ev["data"]["probes"][0]["value"] - 350.0) < 1e-6
+        assert ev["data"]["model_fingerprint"] == pre["data"]["model_fingerprint"]
 
         png_path = tmp_path / "slice.png"
         csv_path = tmp_path / "nodes.csv"
@@ -246,6 +251,8 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
         )
         assert png_res["ok"] is True and png_path.exists() and png_path.stat().st_size > 1000
         assert csv_res["ok"] is True and csv_path.exists() and csv_path.stat().st_size > 100
+        assert len(png_res["data"]["sha256"]) == 64
+        assert len(csv_res["data"]["sha256"]) == 64
 
         script_res = _decode_tool_result(
             await mcp.call_tool(
@@ -267,6 +274,18 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
             )
         )
         assert saved["ok"] is True and save_path.exists()
+        assert len(saved["data"]["sha256"]) == 64
+        assert "backup_path" not in saved["data"]
+
+        saved2 = _decode_tool_result(
+            await mcp.call_tool(
+                "model_manage",
+                {"action": "save", "model_id": model_id, "path": str(save_path)},
+            )
+        )
+        assert saved2["ok"] is True
+        backup_file = Path(saved2["data"]["backup_path"])
+        assert backup_file.exists() and ".bak-" in backup_file.name
 
     asyncio.run(_run())
     mcp._comsol_job_manager.shutdown()  # type: ignore[attr-defined]

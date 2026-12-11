@@ -11,9 +11,12 @@ import numpy as np
 
 from comsol_mcp.backends.base_state import BaseModelState
 from comsol_mcp.backends.postprocess import (
+    backup_existing_file,
     compute_field_stats_and_probes,
     export_field_csv,
     export_field_png,
+    file_sha256,
+    model_tree_fingerprint,
 )
 from comsol_mcp.codegen import ScriptRecorder
 from comsol_mcp.config import ComsolMcpConfig
@@ -63,6 +66,8 @@ class MockBackend:
             {
                 "backend": "mock",
                 "session": self.config.session,
+                "comsol_host": self.config.comsol_host,
+                "comsol_port": self.config.comsol_port,
                 "workspace_dir": (
                     str(self.config.workspace_dir) if self.config.workspace_dir else None
                 ),
@@ -177,12 +182,21 @@ class MockBackend:
             return err_response(str(exc))
 
         out.parent.mkdir(parents=True, exist_ok=True)
+        backup_path = backup_existing_file(out)
         out.write_text(
             f"# Mock COMSOL model placeholder for {state.name}\n" + state.recorder.render(),
             encoding="utf-8",
         )
+        save_data: dict[str, Any] = {
+            "model_id": model_id,
+            "saved_path": str(out),
+            "sha256": file_sha256(out),
+            "backend": "mock",
+        }
+        if backup_path is not None:
+            save_data["backup_path"] = str(backup_path)
         return ok_response(
-            {"model_id": model_id, "saved_path": str(out), "backend": "mock"},
+            save_data,
             warnings=["MockBackend wrote a dry-run placeholder file instead of binary .mph."],
         )
 
@@ -771,7 +785,15 @@ class MockBackend:
             return err_response("Model has not been solved yet (call study_solve first).")
         coords, vals = self._synthesize_field(state, expr)
         result = compute_field_stats_and_probes(coords, vals, points=points, stats_only=stats_only)
-        result.update({"model_id": model_id, "expr": expr, "unit": unit, "backend": "mock"})
+        result.update(
+            {
+                "model_id": model_id,
+                "expr": expr,
+                "unit": unit,
+                "backend": "mock",
+                "model_fingerprint": model_tree_fingerprint(state.to_tree()),
+            }
+        )
         return ok_response(result)
 
     def result_export(

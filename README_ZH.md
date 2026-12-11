@@ -144,7 +144,16 @@ claude mcp add comsol -- comsol-mcp serve --session client-server --cores 4
 - **接管已有 `.mph` 模型做参数化扫描**：
   > 打开我现有的 COMSOL 模型，把 `T_hot` 参数依次扫描 `350, 400, 450, 500 K`，并汇总每组温度的最小值、最大值和平均值。
 
-### 4. 远程工作站模式（带 Bearer 鉴权与工作区沙箱的 `streamable-http`）
+### 4. 实时共享 COMSOL Desktop 桌面界面（`--comsol-port`）
+
+希望在 AI 建模和求解的同时，在本地 COMSOL Desktop 窗口里实时看到模型树和几何变化？可先启动 COMSOL Server，再用 COMSOL Desktop 以客户端模式连接同一端口（`文件 -> 客户端-服务器 -> 连接到服务器`），最后让 `comsol-mcp` 附着到该端口：
+
+```bash
+comsol mphserver -port 2036
+comsol-mcp serve --comsol-port 2036 --cores 4
+```
+
+### 5. 远程工作站模式（带 Bearer 鉴权与工作区沙箱的 `streamable-http`）
 
 在安装有 COMSOL 的工作站上启动：
 
@@ -160,7 +169,7 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 
 - **施加边界条件前先查找几何面。** 空间边界目录返回面编号、包围盒、质心和 `x_min` 等位置标签。创建命名选择集后，可查看实际匹配数量。
 - **按 COMSOL 6.4 已验证的方式建模和求解。** 默认使用 `client-server` 运行传热，处理已验证的 Java 标签与 JPype 类型，并支持求解前预检。
-- **接管现有模型扫参，并复现分享结果。** 支持打开已有 `.mph` 文件做参数化扫描，导出可独立运行的 `mph` Python 脚本、节点 CSV 和 PNG 场切片。
+- **接管现有模型扫参，并复现分享结果。** 支持打开已有 `.mph` 文件做参数化扫描，覆盖保存时自动生成 `.bak-*` 时间戳备份，为预检、场评估与导出文件附带 SHA-256 溯源指纹，并可导出可独立运行的 `mph` Python 脚本、节点 CSV 和 PNG 场切片。
 
 ## COMSOL 6.4 真机算例
 
@@ -195,12 +204,13 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | :--- | :--- |
 | **系统体检与模型管理** | `comsol_doctor`, `model_create`, `model_manage`（支持 `open`/`save`/`close`/`list`/`inspect`/`export_script`） |
 | **参数与几何** | `param_set`, `geom_add_primitive`, `geom_operation`, `geom_build` |
-| **选择集、材料与物理场** | `selection_create`, `material_define`（内置 6 种常见工程材料模板）, `physics_add`, `boundary_add`, `multiphysics_add` |
+| **选择集、材料与物理场** | `selection_create`, `material_define`（内置 12 种常见工程材料模板）, `physics_add`, `boundary_add`, `multiphysics_add` |
 | **网格、预检与求解** | `mesh_build`, `model_preflight_check`, `study_solve`（支持同步/异步 `job_id`）, `job_status` |
 | **后处理与导出** | `field_evaluate`（场统计 + NumPy 最近网格节点探针）, `result_export`（2D 切片 PNG 云图 / CSV 数据） |
 
 ### MCP Resources & Prompts
 - `comsol://api/verified-tags/6.4` — 已验证物理场、边界、材料和研究标签注册表。
+- `comsol://guides/live-gui-session` — 共享实时 COMSOL Desktop GUI 会话操作指南（`--comsol-port`）。
 - `comsol://model/{model_id}/tree` — 实时结构化模型树 JSON。
 - `comsol://model/{model_id}/script` — 实时可独立运行的 `mph` Python 脚本。
 - `guided_simulation_workflow` — 结构化仿真引导提示词模板。

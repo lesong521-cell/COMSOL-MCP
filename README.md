@@ -144,7 +144,16 @@ Once connected (either `comsol-mock` or live `comsol`), paste either prompt into
 - **Open an existing `.mph` model & sweep a parameter**:
   > Open my existing COMSOL model, sweep `T_hot` over `350, 400, 450, 500 K`, and report min/max/mean temperature for each point.
 
-### 4. Remote Workstation Mode (`streamable-http` with Auth & Workspace Jail)
+### 4. Live COMSOL Desktop GUI Sharing (`--comsol-port`)
+
+Want to watch AI edits appear live inside COMSOL Desktop while running MCP tools? Start a COMSOL Server, attach COMSOL Desktop to it (`File -> Client Server -> Connect to Server`), and point `comsol-mcp` to the same port:
+
+```bash
+comsol mphserver -port 2036
+comsol-mcp serve --comsol-port 2036 --cores 4
+```
+
+### 5. Remote Workstation Mode (`streamable-http` with Auth & Workspace Jail)
 
 On the machine with COMSOL installed:
 
@@ -160,7 +169,7 @@ Connect remotely through an HTTPS reverse proxy or an SSH tunnel. Non-loopback b
 
 - **Find the right boundary before applying a load.** The spatial catalog reports face IDs, bounds, centroids, and labels such as `x_min`. Named selection creation reports the number of matched entities.
 - **Build and solve with COMSOL 6.4 safeguards.** The server defaults to `client-server` for `HeatTransfer`, handles verified Java tags and JPype types, and runs preflight checks before solving.
-- **Sweep existing models & share reproducible results.** Open `.mph` models, run parametric sweeps, and export a runnable `mph` Python script, a nodal CSV, or a PNG field slice.
+- **Sweep existing models & share reproducible results.** Open `.mph` models, run parametric sweeps, keep automatic `.bak-*` backups on overwrites, attach SHA-256 provenance fingerprints to saved models/evaluations/exports, and export a runnable `mph` Python script, a nodal CSV, or a PNG field slice.
 
 ## COMSOL 6.4 benchmark
 
@@ -195,12 +204,13 @@ More runnable examples:
 | :--- | :--- |
 | **Diagnostics & Model** | `comsol_doctor`, `model_create`, `model_manage` (`open`/`save`/`close`/`list`/`inspect`/`export_script`) |
 | **Parameters & Geometry** | `param_set`, `geom_add_primitive`, `geom_operation`, `geom_build` |
-| **Physics & Materials** | `selection_create`, `material_define` (6 built-in presets), `physics_add`, `boundary_add`, `multiphysics_add` |
+| **Physics & Materials** | `selection_create`, `material_define` (12 built-in presets), `physics_add`, `boundary_add`, `multiphysics_add` |
 | **Mesh & Solve** | `mesh_build`, `model_preflight_check`, `study_solve` (sync/async), `job_status` |
 | **Post-Processing** | `field_evaluate` (global stats + nearest-node point probes), `result_export` (PNG slice & CSV) |
 
 ### MCP Resources & Prompts
 - `comsol://api/verified-tags/6.4` — Verified physics, boundary, material, and study tag registry.
+- `comsol://guides/live-gui-session` — Guide for sharing a live COMSOL Desktop GUI session (`--comsol-port`).
 - `comsol://model/{model_id}/tree` — Live structured model tree JSON.
 - `comsol://model/{model_id}/script` — Live standalone Python (`mph`) script.
 - `guided_simulation_workflow` — Guided simulation prompt template.
