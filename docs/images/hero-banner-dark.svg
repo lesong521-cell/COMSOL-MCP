@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">comsol-mcp — Verification-First COMSOL Multiphysics MCP Server</title>
+  <desc id="desc">Dark theme hero banner for comsol-mcp showing 18 MCP tools, COMSOL 6.1 to 6.4 support, zero-license Mock mode, and Python and Java export.</desc>
+  <defs>
+    <linearGradient id="bg-dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1628"/>
+      <stop offset="55%" stop-color="#0f213a"/>
+      <stop offset="100%" stop-color="#081322"/>
+    </linearGradient>
+    <radialGradient id="glow-teal" cx="0.82" cy="0.45" r="0.45">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#2dd4bf" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-amber" cx="0.92" cy="0.25" r="0.32">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="thermal-bar" x1="0" y1="0.8" x2="1" y2="0.2">
+      <stop offset="0%" stop-color="#2b6fea"/>
+      <stop offset="32%" stop-color="#24c4cf"/>
+      <stop offset="65%" stop-color="#f7d36a"/>
+      <stop offset="100%" stop-color="#fc8141"/>
+    </linearGradient>
+    <linearGradient id="thermal-top" x1="0" y1="0.5" x2="1" y2="0.5">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="40%" stop-color="#43d6cc"/>
+      <stop offset="75%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#fb923c"/>
+    </linearGradient>
+    <pattern id="fem-mesh" width="48" height="42" patternUnits="userSpaceOnUse">
+      <path d="M0 0H48M0 42L24 0L48 42" fill="none" stroke="#60a5fa" stroke-opacity="0.08" stroke-width="1"/>
+    </pattern>
+    <clipPath id="card-clip">
+      <rect width="1200" height="300" rx="18"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#card-clip)">
+    <rect width="1200" height="300" fill="url(#bg-dark)"/>
+    <rect x="520" y="0" width="680" height="300" fill="url(#fem-mesh)"/>
+    <rect width="1200" height="300" fill="url(#glow-teal)"/>
+    <rect width="1200" height="300" fill="url(#glow-amber)"/>
+
+    <!-- Subtle top accent line -->
+    <rect x="0" y="0" width="1200" height="3" fill="url(#thermal-top)" opacity="0.85"/>
+
+    <!-- Decorative FEM Thermal Block on the Right -->
+    <g transform="translate(835, 76)">
+      <!-- Subtle backdrop grid frame -->
+      <rect x="-24" y="-34" width="340" height="216" rx="14" fill="#091526" fill-opacity="0.62" stroke="#1e3a5f" stroke-width="1"/>
+      <text x="-4" y="-8" fill="#5eead4" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="12" font-weight="600" letter-spacing="1.2">LIVE BENCHMARK · COMSOL 6.4</text>
+
+      <!-- Isometric 3D thermal bar -->
+      <g transform="translate(18, 56) skewY(-7)">
+        <g transform="translate(46, -34) skewX(-52)">
+          <rect width="206" height="34" fill="url(#thermal-top)" opacity="0.92"/>
+          <rect width="206" height="34" fill="url(#fem-mesh)"/>
+        </g>
+        <rect width="206" height="62" fill="url(#thermal-bar)"/>
+        <rect width="206" height="62" fill="url(#fem-mesh)"/>
+        <path d="M206 0 L252 -34 V28 L206 62 Z" fill="#ea580c" stroke="#fed7aa" stroke-width="1.2" opacity="0.9"/>
+        <path d="M0 0 H206 L252 -34" fill="none" stroke="#e0f2fe" stroke-width="1.6" opacity="0.7"/>
+        <rect width="206" height="62" fill="none" stroke="#bae6fd" stroke-width="1.2" stroke-opacity="0.45"/>
+      </g>
+
+      <!-- Metric readout pills inside right card -->
+      <text x="-4" y="156" fill="#cbd5e1" font-family="Segoe UI,-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif" font-size="13.5" font-weight="600">24,673 nodes &lt; 0.001 K</text>
+      <text x="180" y="156" fill="#fbbf24" font-family="Segoe UI,-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif" font-size="13.5" font-weight="600">115.069 µm axial</text>
+    </g>
+
+    <!-- Left Typography Block -->
+    <g font-family="Segoe UI,-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif">
+      <!-- Eyebrow pill -->
+      <rect x="52" y="38" width="356" height="28" rx="14" fill="#132a46" stroke="#2dd4bf" stroke-opacity="0.45" stroke-width="1"/>
+      <circle cx="70" cy="52" r="4" fill="#2dd4bf"/>
+      <text x="84" y="57" fill="#99f6e4" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="12.5" font-weight="600" letter-spacing="0.8">OPEN SOURCE · MIT · MCP SERVER</text>
+
+      <!-- Main Title -->
+      <text x="52" y="132" fill="#f8fafc" font-size="60" font-weight="800" letter-spacing="-1">comsol-mcp</text>
+
+      <!-- Subtitle -->
+      <text x="54" y="172" fill="#cbd5e1" font-size="22" font-weight="400">Verification-First COMSOL Multiphysics MCP Server</text>
+
+      <!-- Feature Pills -->
+      <g font-size="14" font-weight="600">
+        <rect x="52" y="212" width="134" height="36" rx="8" fill="#132844" stroke="#334155" stroke-width="1"/>
+        <text x="119" y="235" text-anchor="middle" fill="#5eead4">18 MCP Tools</text>
+
+        <rect x="198" y="212" width="152" height="36" rx="8" fill="#132844" stroke="#334155" stroke-width="1"/>
+        <text x="274" y="235" text-anchor="middle" fill="#e2e8f0">COMSOL 6.1–6.4</text>
+
+        <rect x="362" y="212" width="176" height="36" rx="8" fill="#132844" stroke="#334155" stroke-width="1"/>
+        <text x="450" y="235" text-anchor="middle" fill="#e2e8f0">Zero-License Mock</text>
+
+        <rect x="550" y="212" width="196" height="36" rx="8" fill="#132844" stroke="#334155" stroke-width="1"/>
+        <text x="648" y="235" text-anchor="middle" fill="#fde68a">Python &amp; Java Export</text>
+      </g>
+    </g>
+
+    <!-- Outer frame -->
+    <rect x="0.5" y="0.5" width="1199" height="299" rx="18" fill="none" stroke="#1e3a5f" stroke-width="1"/>
+  </g>
+</svg>
