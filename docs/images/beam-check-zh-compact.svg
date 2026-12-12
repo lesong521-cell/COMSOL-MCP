@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="380" viewBox="0 0 680 380" role="img" aria-labelledby="title desc">
+  <title id="title">悬臂梁端部位移相对误差</title>
+  <desc id="desc">相同载荷下，36 个单元的误差为 3.44%，超过 3% 限值。421 个单元的误差为 0.67%。</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #0b2341 }
+    .paper { fill: #f2f7fc }
+    .rule { stroke: #b8cbdc }
+    .pass { fill: #04786f }
+    .miss { fill: #bf4507 }
+    .dim { fill: #465f78 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #f5faff }
+      .paper { fill: #0b1e34 }
+      .rule { stroke: #435e7b }
+      .pass { fill: #59e2cd }
+      .miss { fill: #ffa467 }
+      .dim { fill: #bfd3e8 }
+    }
+  </style>
+  <rect class="paper" width="680" height="380" rx="18"/>
+  <text x="38" y="63" font-size="30" font-weight="670" text-anchor="start">悬臂梁端部位移相对误差</text>
+  <text x="38" y="121" font-size="22" font-weight="540" text-anchor="start" class="dim">单元数</text>
+  <text x="479" y="120" font-size="23" font-weight="600" text-anchor="middle" class="dim">3% 限值</text>
+  <path class="rule" d="M146 142V350" stroke-width="2"/>
+  <path d="M479 133V348" stroke="#8295ac" stroke-width="2" stroke-dasharray="6 6"/>
+  <text x="112" y="174" font-size="26" font-weight="600" text-anchor="end">36</text>
+  <rect class="miss" x="146" y="154" width="381.84" height="20" rx="2"/>
+  <text x="543" y="174" font-size="25" font-weight="680" text-anchor="start" class="miss">3.44%</text>
+  <text x="112" y="228" font-size="26" font-weight="600" text-anchor="end">88</text>
+  <rect class="pass" x="146" y="208" width="105.45" height="20" rx="2"/>
+  <text x="266" y="228" font-size="25" font-weight="680" text-anchor="start" class="pass">0.95%</text>
+  <text x="112" y="282" font-size="26" font-weight="600" text-anchor="end">128</text>
+  <rect class="pass" x="146" y="262" width="99.9" height="20" rx="2"/>
+  <text x="261" y="282" font-size="25" font-weight="680" text-anchor="start" class="pass">0.90%</text>
+  <text x="112" y="336" font-size="26" font-weight="600" text-anchor="end">421</text>
+  <rect class="pass" x="146" y="316" width="74.37" height="20" rx="2"/>
+  <text x="235" y="336" font-size="25" font-weight="680" text-anchor="start" class="pass">0.67%</text>
+</svg>
