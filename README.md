@@ -1,13 +1,15 @@
 <p align="center">
   <picture>
+    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/images/hero-dark-compact.webp">
+    <source media="(max-width: 700px)" srcset="docs/images/hero-light-compact.webp">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
-    <img src="docs/images/hero-light.webp" width="100%" alt="comsol-mcp · Multiphysics for AI agents">
+    <img src="docs/images/hero-light.webp" width="100%" alt="comsol-mcp · Multiphysics for AI agents. The meshed impeller is an AI illustration.">
   </picture>
 </p>
 
 <p align="center">
-  <strong>Build and solve COMSOL Multiphysics® models with your AI assistant.</strong><br>
-  Try 18 tools in Mock mode without a license. Connect a workstation for live solves and Java export.
+  <strong>Build, solve and inspect COMSOL Multiphysics® models with your AI assistant.</strong><br>
+  Try 18 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
 </p>
 
 <p align="center">
@@ -20,16 +22,12 @@
   <a href="#quick-start"><strong>Start</strong></a> ·
   <a href="#how-it-works">Workflow</a> ·
   <a href="#live-verification-results">Results</a> ·
-  <a href="#tools-and-resources">Tools</a> ·
+  <a href="#examples">Examples</a> ·
   <a href="README_ZH.md">中文</a>
 </p>
 
 <p align="center">
-  <a href="docs/images/concept-structural.webp"><img src="docs/images/concept-structural.webp" width="32%" alt="Concept render of a meshed bracket with a displacement field"></a>
-  <a href="docs/images/concept-thermal.webp"><img src="docs/images/concept-thermal.webp" width="32%" alt="Concept render of a chip with a thermal field"></a>
-  <a href="docs/images/concept-flow.webp"><img src="docs/images/concept-flow.webp" width="32%" alt="Concept render of two streams merging in a microchannel"></a>
-  <br>
-  <sub>Structural mechanics · Chip heat transfer · Microfluidics　|　AI illustrations. See <a href="#live-verification-results">live solver results</a>.</sub>
+  <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a>
 </p>
 
 ## Quick start
@@ -170,10 +168,10 @@ Keep `.bak-*` backups when overwriting a model. Use SHA-256 digests and `model_f
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/images/joule-profile-compact.svg">
-  <img src="docs/images/joule-profile.svg" width="100%" alt="Joule heating. Analytical curves and sampled COMSOL nodes at 0, 1 and 2 V.">
+  <img src="docs/images/joule-field.webp" width="100%" alt="At 0, 1 and 2 V the COMSOL nodes track the analytical curves, with peak temperatures of 300, 312.5 and 350 K.">
 </picture>
 
-Lines show the analytical solution and circles sample nodes exported by **COMSOL 6.4.0.293 on Windows**. Each run produced 15,191 temperature samples. The largest temperature residual at 2 V was **0.0000917 K**. The mesh in the wide view is illustrative.
+Lines show the analytical solution and circles sample nodes exported by **COMSOL 6.4.0.293 on Windows**. Each run produced 15,191 temperature samples. The largest temperature residual at 2 V was **0.0000917 K**. The wide view also shows the 2 V surface temperatures. The triangles connect exported nodes for display.
 
 [Python example](examples/08_joule_heating.py) · [Results CSV](docs/verification/joule.csv) · [Methods and tolerances](docs/verification/multiphysics.md) · [Java cross-check](examples/java/README.md)
 
@@ -198,6 +196,13 @@ To build the model in a connected client, try this prompt.
 
 **15 of 16 cases** met tolerance across heat conduction, electrostatics, cantilever bending and thermal expansion. The 36-element beam missed the 3% limit with **3.44%** displacement error. Refining it to 421 elements reduced that error to **0.67%**.
 
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/images/beam-check-compact.svg">
+  <img src="docs/images/beam-check.svg" width="100%" alt="At the same load, the tip errors for 36, 88, 128 and 421 elements were 3.44%, 0.95%, 0.90% and 0.67%.">
+</picture>
+
+The chart compares four meshes at the same load. A fifth beam case checked whether halving the load halved the displacement.
+
 [Methods](docs/verification/comsol-64-windows.md) · [All cases CSV](docs/verification/cases.csv) · [Repeatability hashes](docs/verification/repeatability.csv)
 
 <details>
@@ -217,18 +222,54 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 
 </details>
 
-<details>
-<summary><strong>More live checks</strong> · Split faces, study selection and nonisothermal flow</summary>
+### What changes when two faces are missed?
 
-- [Split silicon die](docs/verification/field-results.md#split-chip-faces) — including both circular patches reduced the largest temperature error across 24,673 nodes from 0.01476 K to 0.000005 K. Both domains use silicon.
-- [Study selection](docs/verification/field-results.md) — the stationary, 10 Hz and 20 Hz peaks were 5.063538, 5.063729 and 5.064302 µm. This checks which solution was read.
-- [Nonisothermal flow](docs/verification/multiphysics.md#nonisothermal-flow-and-acoustics) — as the inlet went from rest to 1 µm/s, the same probe fell from 305.034 K to 304.429 K. Peak speed was 1.658 µm/s.
+In example 07 a partition splits each end of a silicon die. The first run missed a circular patch on both the fixed-temperature base and the heated top. Selecting both complete faces reduced the number of nodes above **0.001 K** error from **7,136 to zero**.
+
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/images/chip-residual-compact.webp">
+  <img src="docs/images/chip-residual.webp" width="100%" alt="Absolute temperature error on the top of the die before and after selecting both complete faces. Each run contains 24,673 nodes.">
+</picture>
+
+Both maps use the same square-root color scale. White rings mark the circular patch. Colors show absolute error on the top face against the full-face analytical solution. Counts cover all nodes. The boundary conditions changed between runs. Both domains use silicon, with no copper or contact resistance. The maximum absolute error fell from **0.01476 K** to **0.000005 K**.
+
+[Run the example](examples/07_chip_tsv_thermal.py) · [Boundary IDs and reference](docs/verification/field-results.md#split-chip-faces) · [Partial CSV](docs/verification/chip-partial.csv.gz) · [Complete CSV](docs/verification/chip-full.csv.gz)
+
+<details>
+<summary><strong>Which solution is 10 Hz?</strong> · Stationary and frequency results in one model</summary>
+
+After two studies on a steel beam, the default dataset still pointed to the stationary solution. The following tags apply to this run.
+
+| Case | Dataset | Index | Peak displacement (µm) |
+| --- | --- | ---: | ---: |
+| Static | `dset1` | 1 | 5.063538 |
+| **10 Hz** | **`dset2`** | **1** | **5.063729** |
+| 20 Hz | `dset2` | 2 | 5.064302 |
+
+Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `dataset_tag="dset2"` and `solution_index=1` to both `field_evaluate` and `result_export`. The 10 Hz CSV peak matched the selected value within a relative tolerance of 10⁻⁷. This checks result selection and export. Dynamic accuracy requires a separate test.
+
+[Selection steps and live record](docs/verification/field-results.md#two-studies-in-one-model)
+
+</details>
+
+<details>
+<summary>Temperature response in nonisothermal flow</summary>
+
+[Nonisothermal flow](docs/verification/multiphysics.md#nonisothermal-flow-and-acoustics) — as the inlet went from rest to 1 µm/s, the same probe fell from 305.034 K to 304.429 K. Peak speed was 1.658 µm/s.
 
 </details>
 
 <a name="runnable-examples"></a>
 
 ## Examples
+
+<p align="center">
+  <a href="docs/images/concept-structural.webp"><img src="docs/images/concept-structural.webp" width="32%" alt="Concept render of a meshed bracket with a displacement field"></a>
+  <a href="docs/images/concept-thermal.webp"><img src="docs/images/concept-thermal.webp" width="32%" alt="Concept render of a chip with a thermal field"></a>
+  <a href="docs/images/concept-flow.webp"><img src="docs/images/concept-flow.webp" width="32%" alt="Concept render of two streams merging in a microchannel"></a>
+  <br>
+  <sub>Structural mechanics · Chip heat transfer · Microfluidics　|　AI illustrations, including the cover impeller. See <a href="#live-verification-results">live solver results</a>.</sub>
+</p>
 
 | Source | Backend |
 | --- | --- |

@@ -1,13 +1,15 @@
 <p align="center">
   <picture>
+    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/images/hero-dark-compact.webp">
+    <source media="(max-width: 700px)" srcset="docs/images/hero-light-compact.webp">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
-    <img src="docs/images/hero-light.webp" width="100%" alt="comsol-mcp · 让 AI 助手接入 COMSOL Multiphysics">
+    <img src="docs/images/hero-light.webp" width="100%" alt="comsol-mcp · 让 AI 助手接入 COMSOL Multiphysics。叶轮为 AI 生成的概念图。">
   </picture>
 </p>
 
 <p align="center">
-  <strong>在 AI 助手中完成 COMSOL 建模与求解</strong><br>
-  无需许可证即可用 Mock 试跑 18 个工具。连接已授权的工作站，导出场数据和模型源码。
+  <strong>用 AI 助手构建并求解 COMSOL 模型。</strong><br>
+  无需许可证即可试用 18 个工具。连接已授权的工作站后，可导出场数据与模型源码。
 </p>
 
 <p align="center">
@@ -19,17 +21,13 @@
 <p align="center">
   <a href="#快速开始"><strong>快速开始</strong></a> ·
   <a href="#工作流程">工作流</a> ·
-  <a href="#真机验证结果">实测</a> ·
-  <a href="#工具与资源">工具</a> ·
+  <a href="#真机验证结果">真机验证</a> ·
+  <a href="#示例">示例</a> ·
   <a href="README.md">English</a>
 </p>
 
 <p align="center">
-  <a href="docs/images/concept-structural.webp"><img src="docs/images/concept-structural.webp" width="32%" alt="结构力学概念图，支架表面的有限元网格和位移场"></a>
-  <a href="docs/images/concept-thermal.webp"><img src="docs/images/concept-thermal.webp" width="32%" alt="传热概念图，芯片表面的温度分布"></a>
-  <a href="docs/images/concept-flow.webp"><img src="docs/images/concept-flow.webp" width="32%" alt="流热耦合概念图，微通道内两股流体汇合"></a>
-  <br>
-  <sub>结构力学 · 芯片传热 · 微通道流动　｜　AI 生成的场景示意图，实测数据见<a href="#真机验证结果">真机验证</a>。</sub>
+  <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a>
 </p>
 
 ## 快速开始
@@ -170,10 +168,10 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/images/joule-profile-compact.svg">
-  <img src="docs/images/joule-profile.svg" width="100%" alt="焦耳热算例。0、1、2 V 三组解析曲线与 COMSOL 导出节点的对照。">
+  <img src="docs/images/joule-field.webp" width="100%" alt="0、1、2 V 下导出节点与解析解吻合，峰值温度分别为 300、312.5、350 K。">
 </picture>
 
-实线表示解析解，圆点取自 Windows 上 **COMSOL 6.4.0.293** 的导出节点。每组有 15,191 个温度点，2 V 时最大温度残差为 **0.0000917 K**。宽屏图中的导体网格为示意。
+实线表示解析解，圆点取自 Windows 上 **COMSOL 6.4.0.293** 的导出节点。每组有 15,191 个温度点，2 V 时最大温度残差为 **0.0000917 K**。宽屏左图显示 2 V 下的导体表面温度，三角连线由导出节点重建。
 
 [运行 Python 算例](examples/08_joule_heating.py) · [查看三组 CSV 结果](docs/verification/joule.csv) · [求解设置与误差判据](docs/verification/multiphysics.md#中文说明) · [Java 独立复算](examples/java/README.md#中文说明)
 
@@ -198,6 +196,13 @@ python examples/08_joule_heating.py --live --comsol-version 6.4 --export-java --
 
 导热、静电、悬臂梁和热膨胀共 **15/16** 个工况达到容差。唯一超差的是 36 单元悬臂梁，位移误差 **3.44%**，超过 3% 限值。加密到 421 个单元后误差降至 **0.67%**。
 
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/images/beam-check-zh-compact.svg">
+  <img src="docs/images/beam-check-zh.svg" width="100%" alt="同一载荷下，单元数为 36、88、128、421 时，梁端位移相对误差依次为 3.44%、0.95%、0.90%、0.67%。">
+</picture>
+
+图中四组网格使用相同载荷。第五个悬臂梁工况把载荷减半，检验位移是否也减半。
+
 [验证方法](docs/verification/comsol-64-windows.md#中文说明) · [全部工况 CSV](docs/verification/cases.csv) · [重复运行校验值](docs/verification/repeatability.csv)
 
 <details>
@@ -217,18 +222,54 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 
 </details>
 
-<details>
-<summary><strong>更多真机记录</strong> · 硅片端面、多研究选解、非等温流</summary>
+### 漏选两个圆面会怎样？
 
-- [分区硅片](docs/verification/field-results.md#split-chip-faces)补齐两个圆形端面后，24,673 个节点中的最大温度误差从 0.01476 K 降到 0.000005 K。两个域均为硅。
-- [多研究选解](docs/verification/field-results.md#中文说明)区分了稳态、10 Hz 和 20 Hz 的位移峰值，依次为 5.063538、5.063729 和 5.064302 µm。该项只检查选解。
-- [非等温流](docs/verification/multiphysics.md#中文说明)入口速度从零升至 1 µm/s 后，同一探针节点从 305.034 K 降至 304.429 K，峰值流速为 1.658 µm/s。
+示例 07 把均匀硅片分为两个区域。第一次选择边界时，底面恒温与顶面热流各漏掉一个圆面。按位置补全端面后，温度误差超过 **0.001 K** 的节点从 **7,136 个降至 0 个**。
+
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/images/chip-residual-zh-compact.webp">
+  <img src="docs/images/chip-residual-zh.webp" width="100%" alt="漏选与补全端面时的硅片顶面绝对温差。两次各对照 24,673 个节点。">
+</picture>
+
+两张图共用平方根色标，白圈标出圆面。颜色显示顶面相对完整端面解析解的绝对误差，计数覆盖全部节点。两次求解的边界条件不同。两个区域均用硅，不含铜和接触热阻。最大绝对误差从 **0.01476 K** 降至 **0.000005 K**。
+
+[运行硅片算例](examples/07_chip_tsv_thermal.py) · [核对选面与解析解](docs/verification/field-results.md#split-chip-faces) · [漏选数据](docs/verification/chip-partial.csv.gz) · [补全数据](docs/verification/chip-full.csv.gz)
+
+<details>
+<summary><strong>如何选对 10 Hz 的解？</strong> · 稳态与频域结果对照</summary>
+
+这根钢梁先求稳态，再做两档频率扫描。默认数据集仍指向稳态解。本次运行的对应关系如下。
+
+| 工况 | 数据集 | 解序号 | 位移峰值 (µm) |
+| --- | --- | ---: | ---: |
+| 稳态 | `dset1` | 1 | 5.063538 |
+| **10 Hz** | **`dset2`** | **1** | **5.063729** |
+| 20 Hz | `dset2` | 2 | 5.064302 |
+
+用 `model_manage(action="inspect")` 核对实际标签。在本例中，给 `field_evaluate` 和 `result_export` 都传入 `dataset_tag="dset2"`、`solution_index=1`。10 Hz 的 CSV 峰值与取值结果在相对容差 10⁻⁷ 内一致。此项验证选解和导出的一致性，尚未独立验证动力学精度。
+
+[查看选解步骤与原始记录](docs/verification/field-results.md#中文说明)
+
+</details>
+
+<details>
+<summary>非等温流中的温度响应</summary>
+
+[非等温流](docs/verification/multiphysics.md#中文说明)入口速度从零升至 1 µm/s 后，同一探针节点从 305.034 K 降至 304.429 K，峰值流速为 1.658 µm/s。
 
 </details>
 
 <a name="可直接运行的示例脚本"></a>
 
 ## 示例
+
+<p align="center">
+  <a href="docs/images/concept-structural.webp"><img src="docs/images/concept-structural.webp" width="32%" alt="结构力学概念图，支架表面的有限元网格和位移场"></a>
+  <a href="docs/images/concept-thermal.webp"><img src="docs/images/concept-thermal.webp" width="32%" alt="传热概念图，芯片表面的温度分布"></a>
+  <a href="docs/images/concept-flow.webp"><img src="docs/images/concept-flow.webp" width="32%" alt="流热耦合概念图，微通道内两股流体汇合"></a>
+  <br>
+  <sub>结构力学 · 芯片传热 · 微通道流动　｜　这些图与页首叶轮均为 AI 示意图。数据见<a href="#真机验证结果">真机验证</a>。</sub>
+</p>
 
 | 示例源码 | 运行模式 |
 | --- | --- |

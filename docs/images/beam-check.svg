@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="390" viewBox="0 0 1240 390" role="img" aria-labelledby="title desc">
+  <title id="title">Relative error in cantilever tip displacement</title>
+  <desc id="desc">For a fixed load, the 36-element mesh exceeded 3% with 3.44% error. The 421-element mesh had 0.67% error.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #0b2341 }
+    .paper { fill: #f2f7fc }
+    .rule { stroke: #b8cbdc }
+    .pass { fill: #04786f }
+    .miss { fill: #bf4507 }
+    .dim { fill: #465f78 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #f5faff }
+      .paper { fill: #0b1e34 }
+      .rule { stroke: #435e7b }
+      .pass { fill: #59e2cd }
+      .miss { fill: #ffa467 }
+      .dim { fill: #bfd3e8 }
+    }
+  </style>
+  <rect class="paper" width="1240" height="390" rx="18"/>
+  <text x="44" y="63" font-size="29" font-weight="670" text-anchor="start">Steady-state cases passed</text>
+  <text x="45" y="146" font-size="24" font-weight="510" text-anchor="start" class="dim">Conduction</text>
+  <rect x="292" y="132" width="24" height="11" rx="2" class="pass"/>
+  <rect x="323" y="132" width="24" height="11" rx="2" class="pass"/>
+  <rect x="354" y="132" width="24" height="11" rx="2" class="pass"/>
+  <text x="515" y="146" font-size="25" font-weight="650" text-anchor="end">3/3</text>
+  <text x="45" y="208" font-size="24" font-weight="510" text-anchor="start" class="dim">Electrostatics</text>
+  <rect x="292" y="194" width="24" height="11" rx="2" class="pass"/>
+  <rect x="323" y="194" width="24" height="11" rx="2" class="pass"/>
+  <rect x="354" y="194" width="24" height="11" rx="2" class="pass"/>
+  <text x="515" y="208" font-size="25" font-weight="650" text-anchor="end">3/3</text>
+  <text x="45" y="270" font-size="24" font-weight="510" text-anchor="start" class="dim">Cantilever</text>
+  <rect x="292" y="256" width="24" height="11" rx="2" class="miss"/>
+  <rect x="323" y="256" width="24" height="11" rx="2" class="pass"/>
+  <rect x="354" y="256" width="24" height="11" rx="2" class="pass"/>
+  <rect x="385" y="256" width="24" height="11" rx="2" class="pass"/>
+  <rect x="416" y="256" width="24" height="11" rx="2" class="pass"/>
+  <text x="515" y="270" font-size="25" font-weight="650" text-anchor="end">4/5</text>
+  <text x="45" y="332" font-size="24" font-weight="510" text-anchor="start" class="dim">Thermal expansion</text>
+  <rect x="292" y="318" width="24" height="11" rx="2" class="pass"/>
+  <rect x="323" y="318" width="24" height="11" rx="2" class="pass"/>
+  <rect x="354" y="318" width="24" height="11" rx="2" class="pass"/>
+  <rect x="385" y="318" width="24" height="11" rx="2" class="pass"/>
+  <rect x="416" y="318" width="24" height="11" rx="2" class="pass"/>
+  <text x="515" y="332" font-size="25" font-weight="650" text-anchor="end">5/5</text>
+  <path class="rule" d="M557 42V348" stroke-width="1.6"/>
+  <text x="605" y="63" font-size="27" font-weight="670" text-anchor="start">Relative error in cantilever tip displacement</text>
+  <text x="605" y="121" font-size="22" font-weight="540" text-anchor="start" class="dim">Elements</text>
+  <text x="1046" y="120" font-size="23" font-weight="600" text-anchor="middle" class="dim">3% limit</text>
+  <path class="rule" d="M713 142V350" stroke-width="2"/>
+  <path d="M1046 133V348" stroke="#8295ac" stroke-width="2" stroke-dasharray="6 6"/>
+  <text x="679" y="174" font-size="26" font-weight="600" text-anchor="end">36</text>
+  <rect class="miss" x="713" y="154" width="381.84" height="20" rx="2"/>
+  <text x="1110" y="174" font-size="25" font-weight="680" text-anchor="start" class="miss">3.44%</text>
+  <text x="679" y="228" font-size="26" font-weight="600" text-anchor="end">88</text>
+  <rect class="pass" x="713" y="208" width="105.45" height="20" rx="2"/>
+  <text x="833" y="228" font-size="25" font-weight="680" text-anchor="start" class="pass">0.95%</text>
+  <text x="679" y="282" font-size="26" font-weight="600" text-anchor="end">128</text>
+  <rect class="pass" x="713" y="262" width="99.9" height="20" rx="2"/>
+  <text x="828" y="282" font-size="25" font-weight="680" text-anchor="start" class="pass">0.90%</text>
+  <text x="679" y="336" font-size="26" font-weight="600" text-anchor="end">421</text>
+  <rect class="pass" x="713" y="316" width="74.37" height="20" rx="2"/>
+  <text x="802" y="336" font-size="25" font-weight="680" text-anchor="start" class="pass">0.67%</text>
+</svg>
