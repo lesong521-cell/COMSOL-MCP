@@ -63,11 +63,15 @@ docker run -i --rm ghcr.io/lesong521-cell/comsol-mcp:latest
 <details>
 <summary>Alternative: install from GitHub Releases wheel or from source</summary>
 
-```bash
-# GitHub Releases wheel
-python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.3.0/comsol_mcp-0.3.0-py3-none-any.whl
+Download the `.whl` from the [latest GitHub Release](https://github.com/lesong521-cell/COMSOL-MCP/releases/latest), then install it locally (replace the path with the file you downloaded):
 
-# From source and run the animated Mock demo locally
+```bash
+python -m pip install "path/to/downloaded-wheel.whl"
+```
+
+Or install from source and run the animated Mock demo:
+
+```bash
 git clone https://github.com/lesong521-cell/COMSOL-MCP.git comsol-mcp
 cd comsol-mcp
 python -m pip install -e ".[dev]"

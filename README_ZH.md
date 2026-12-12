@@ -63,11 +63,15 @@ docker run -i --rm ghcr.io/lesong521-cell/comsol-mcp:latest
 <details>
 <summary>其他安装方式：GitHub Releases Wheel 或源码安装</summary>
 
-```bash
-# 从 GitHub Release Wheel 安装
-python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.3.0/comsol_mcp-0.3.0-py3-none-any.whl
+从 [GitHub 最新发布](https://github.com/lesong521-cell/COMSOL-MCP/releases/latest) 下载 `.whl` 文件，然后在本机安装（将路径替换为实际下载的文件）：
 
-# 从源码安装并运行上方动态演示
+```bash
+python -m pip install "path/to/downloaded-wheel.whl"
+```
+
+也可以从源码安装并运行动画演示：
+
+```bash
 git clone https://github.com/lesong521-cell/COMSOL-MCP.git comsol-mcp
 cd comsol-mcp
 python -m pip install -e ".[dev]"
