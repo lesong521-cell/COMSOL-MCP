@@ -6,23 +6,21 @@
 </p>
 
 <p align="center">
-  <strong>在 AI 助手里完成 COMSOL Multiphysics® 建模、预检与求解。</strong><br>
-  无需许可证即可用 Mock 试跑 18 个工具。接入已授权的工作站后，可导出场数据和模型源码。
+  <strong>在 AI 助手中完成 COMSOL 建模与求解</strong><br>
+  无需许可证即可用 Mock 试跑 18 个工具。连接已授权的工作站，导出场数据和模型源码。
 </p>
 
 <p align="center">
   <a href="https://pypi.org/project/comsol-mcp/"><img src="https://img.shields.io/pypi/v/comsol-mcp?style=flat-square&amp;color=2463c5" alt="PyPI"></a>
   <a href="https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml"><img src="https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-216b88?style=flat-square" alt="Python 3.10+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-087e76?style=flat-square" alt="MIT"></a>
 </p>
 
 <p align="center">
   <a href="#快速开始"><strong>快速开始</strong></a> ·
-  <a href="#工作流程">工作流程</a> ·
-  <a href="#真机验证结果">真机验证</a> ·
-  <a href="#示例">示例</a> ·
-  <a href="#工具与资源">工具与资源</a> ·
+  <a href="#工作流程">工作流</a> ·
+  <a href="#真机验证结果">实测</a> ·
+  <a href="#工具与资源">工具</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -50,7 +48,7 @@ codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 claude mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 ```
 
-连接后，把下面这句话发给助手。
+连接后，把下面这句话发给助手，或查看[完整示例](#示例)。
 
 > 用 comsol-mock 建立一个 100 × 20 × 20 mm 的三维导热模型。两端分别设为 300 K 和 400 K，划分网格，先预检再求解。把温度切片、节点数据和复现脚本分别保存为 PNG、CSV 和 Python 文件。
 
@@ -69,7 +67,7 @@ claude mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 <details>
 <summary><strong>独立运行</strong> · pip、Docker、离线检查与源码演示</summary>
 
-如果客户端会自动启动服务，无需再手动启动。以下方式可分别使用。
+本地安装需要 [Python 3.10+](pyproject.toml)。如果客户端会自动启动服务，无需再手动启动。以下方式可分别使用。
 
 ```bash
 # 通过 stdio 启动 Mock 服务
@@ -102,7 +100,7 @@ python examples/00_mock_mcp_demo.py
 <details>
 <summary><strong>真机接入</strong> · COMSOL 工作站、桌面联动与远程连接</summary>
 
-在有 COMSOL 许可证的工作站安装依赖并检查连接。接着选择对应的客户端注册命令。
+在有 COMSOL 许可证的工作站安装依赖并检查 COMSOL Multiphysics® 连接。接着选择对应的客户端注册命令。
 
 ```bash
 python -m pip install -U "comsol-mcp[comsol]"

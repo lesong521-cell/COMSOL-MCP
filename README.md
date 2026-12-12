@@ -6,24 +6,22 @@
 </p>
 
 <p align="center">
-  <strong>Build, check and solve COMSOL Multiphysics® models from your AI assistant.</strong><br>
+  <strong>Build and solve COMSOL Multiphysics® models with your AI assistant.</strong><br>
   Try 18 tools in Mock mode without a license. Connect a workstation for live solves and Java export.
 </p>
 
 <p align="center">
   <a href="https://pypi.org/project/comsol-mcp/"><img src="https://img.shields.io/pypi/v/comsol-mcp?style=flat-square&amp;color=2463c5" alt="PyPI"></a>
   <a href="https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml"><img src="https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-216b88?style=flat-square" alt="Python 3.10+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-087e76?style=flat-square" alt="MIT"></a>
 </p>
 
 <p align="center">
-  <a href="#quick-start"><strong>Quick start</strong></a> ·
+  <a href="#quick-start"><strong>Start</strong></a> ·
   <a href="#how-it-works">Workflow</a> ·
-  <a href="#live-verification-results">Benchmarks</a> ·
-  <a href="#examples">Examples</a> ·
+  <a href="#live-verification-results">Results</a> ·
   <a href="#tools-and-resources">Tools</a> ·
-  <a href="README_ZH.md">简体中文</a>
+  <a href="README_ZH.md">中文</a>
 </p>
 
 <p align="center">
@@ -50,7 +48,7 @@ codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 claude mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 ```
 
-Once connected, try this prompt.
+Try this prompt or explore the [runnable examples](#examples).
 
 > Use comsol-mock to build a 100 × 20 × 20 mm heat conduction model. Hold opposite ends at 300 K and 400 K. Mesh the bar, run preflight and solve. Export a temperature slice as PNG, the nodes as CSV and a Python script to reproduce the model.
 
@@ -69,7 +67,7 @@ Merge the `comsol-mock` entry into your configuration. The separate `comsol` ent
 <details>
 <summary><strong>Run locally</strong> · pip, Docker, offline inspection and the animated demo</summary>
 
-Choose an option below. Skip manual server startup when your client launches it for you.
+Local installs require [Python 3.10+](pyproject.toml). Choose an option below. Skip manual server startup when your client launches it for you.
 
 ```bash
 # Start a Mock server over stdio
