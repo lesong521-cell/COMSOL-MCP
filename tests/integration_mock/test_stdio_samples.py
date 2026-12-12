@@ -1,4 +1,4 @@
-"""Run the two sample clients against real stdio subprocesses without COMSOL."""
+"""Run the sample clients against real stdio subprocesses without COMSOL."""
 
 import csv
 import subprocess
@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize(
-    ("number", "name", "count"), [("09", "acoustic_duct", 1), ("10", "sofc_polarization", 8)]
+    ("number", "name", "count"),
+    [("09", "acoustic_duct", 1), ("10", "sofc_polarization", 8), ("11", "wave_optics", 1)],
 )
 def test_sample_mock(tmp_path: Path, number: str, name: str, count: int) -> None:
     folder = tmp_path / name
@@ -40,6 +41,14 @@ def test_sample_mock(tmp_path: Path, number: str, name: str, count: int) -> None
         assert script.count(".feature('er1').set('ElectrodeKinetics', 'ButlerVolmer')") == 2
         assert ".set('er1." not in script
         assert script.count("pymodel.solve(study_node)") == count
+    elif number == "11":
+        assert "'ElectromagneticWavesFrequencyDomain'" in script
+        assert script.count(".propertyGroup().create('RefractiveIndex'") == 2
+        assert "grp_dielectric.set('n', '1.5')" in script
+        assert "grp_dielectric.set('ki', '0')" in script
+        assert "selection().named('film')" in script
+        assert "'E0i', jpype.JArray(jpype.JString" in script
+        assert "R" not in rows[0] and "T" not in rows[0]
     else:
         assert "'PressureAcoustics'" in script
         assert "std.create('step1', 'Frequency')" in script

@@ -275,8 +275,9 @@ def create_server(
 
     @mcp.tool(
         description=(
-            "Define a Common material via propertyGroup('def'), optionally seeded from a "
-            "built-in preset (aluminum, copper, steel, silicon, water, air)."
+            "Define a Common material with an optional preset. RefractiveIndex.n and "
+            "RefractiveIndex.ki set the refractive index and extinction coefficient in the "
+            "RefractiveIndex group. Other properties use propertyGroup('def')."
         )
     )
     def material_define(
@@ -302,7 +303,8 @@ def create_server(
     @mcp.tool(
         description=(
             "Add a physics interface (e.g. HeatTransfer, SolidMechanics, Electrostatics, "
-            "ElectricCurrents, LaminarFlow, PressureAcoustics, SecondaryCurrentDistribution) "
+            "ElectricCurrents, LaminarFlow, PressureAcoustics, SecondaryCurrentDistribution, "
+            "ElectromagneticWavesFrequencyDomain / ewfd) "
             "with version guidance and Java tag resolution."
         )
     )
@@ -547,6 +549,7 @@ def create_server(
                             "ThermalExpansion",
                             "JouleHeating",
                             "PressureAcoustics",
+                            "ElectromagneticWavesFrequencyDomain",
                         ],
                         "reduced_model_comparisons": ["SecondaryCurrentDistribution (SOFC)"],
                         "flow_control_comparison": ["NonIsothermalFlow"],

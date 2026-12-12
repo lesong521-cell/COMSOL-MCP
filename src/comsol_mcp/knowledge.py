@@ -60,6 +60,16 @@ Live benchmarks cover specific models on 6.4. Check modules with comsol_doctor(c
   reaction at its default in the 6.4 check.
 - Rebuild geometry and mesh after param_set. Check phil and cd.Ilx after each
   stationary solve. Gas activities are fixed. Flow and heat transport are omitted.
+
+## 8. Wave Optics (`ElectromagneticWavesFrequencyDomain`, alias `ewfd`)
+- Example 11 uses material_define with {"RefractiveIndex.n":"1.5","RefractiveIndex.ki":"0"}
+  for a 200 nm lossless film and n=1, ki=0 for vacuum. Check each domain selection.
+- Use tag ewfd. Set Scattering with IncidentField=EField and E0i=["0","1[V/m]","0"]
+  on x_min, Scattering without excitation on x_max, PerfectMagneticConductor on
+  both z faces and default PEC on both y faces for normal incidence along +x.
+- Use FrequencyDomain with plist="c_const/(800[nm]) c_const/(600[nm])".
+  Export real(ewfd.Ey) and imag(ewfd.Ey) at the same one-based solution_index.
+  Subtract the unit incident field at the input before squaring its magnitude.
 """
 
 
@@ -76,7 +86,7 @@ def get_troubleshooting_markdown() -> str:
    - *Fix*: Call `geom_build` first and read the returned spatial catalog (`x_min`, `x_max`, `centroid`, `bbox`), or use `selection_create` and check `matched_entities`.
 
 3. **`material.set(...)` throws a Java property error**
-   - *Cause*: COMSOL stores physical properties under `mat.propertyGroup('def')`.
+   - *Cause*: COMSOL stores material data in property groups such as `def` and `RefractiveIndex`.
    - *Fix*: Use `material_define` (supports 12 built-in presets: `aluminum`, `copper`, `steel`, `silicon`, `water`, `air`, `titanium`, `gold`, `silver`, `glass`, `fr4`, `pdms`).
 
 4. **`BallSelection` radius ignored or `entitydim` rejected**

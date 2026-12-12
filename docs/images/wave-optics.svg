@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 370" role="img" aria-labelledby="title">
+<title id="title">R and T versus wavelength for a 200 nm film, n = 1.5</title>
+<rect width="1080" height="370" rx="20" fill="#0e2238"/>
+<g fill="#e3efff" font-family="Arial,sans-serif" font-size="20">
+<text x="38" y="43" font-size="23" font-weight="bold">n = 1.5    ·    d = 200 nm    ·    0°</text>
+<path d="M703 36h40" stroke="#dfebf9" stroke-width="3"/><text x="756" y="43">Airy</text>
+<circle cx="856" cy="36" r="6" fill="#f7c760"/><text x="873" y="43">COMSOL 6.4</text>
+<path d="M36 68H1044 M540 90V336" stroke="#34506a"/>
+<text x="38" y="108" font-size="23" font-weight="bold" fill="#63ded3">R (%)</text>
+<path d="M88 292h400" stroke="#324e67"/><text x="74" y="298" text-anchor="end">0</text>
+<path d="M88 250h400" stroke="#324e67"/><text x="74" y="256" text-anchor="end">4</text>
+<path d="M88 208h400" stroke="#324e67"/><text x="74" y="214" text-anchor="end">8</text>
+<path d="M88 166h400" stroke="#324e67"/><text x="74" y="172" text-anchor="end">12</text>
+<path d="M88 124h400" stroke="#324e67"/><text x="74" y="130" text-anchor="end">16</text>
+<text x="88" y="327" text-anchor="middle">400</text>
+<text x="188" y="327" text-anchor="middle">500</text>
+<text x="288" y="327" text-anchor="middle">600</text>
+<text x="388" y="327" text-anchor="middle">700</text>
+<text x="488" y="327" text-anchor="middle">800</text>
+<text x="288" y="355" text-anchor="middle" fill="#b7cede">λ (nm)</text>
+<polyline points="88,136.67 93,137.12 98,138.42 103,140.49 108,143.28 113,146.70 118,150.69 123,155.18 128,160.11 133,165.42 138,171.03 143,176.90 148,182.97 153,189.17 158,195.47 163,201.80 168,208.13 173,214.42 178,220.61 183,226.68 188,232.58 193,238.30 198,243.80 203,249.06 208,254.05 213,258.77 218,263.19 223,267.30 228,271.10 233,274.58 238,277.73 243,280.55 248,283.05 253,285.23 258,287.08 263,288.63 268,289.87 273,290.82 278,291.48 283,291.87 288,292.00 293,291.88 298,291.52 303,290.93 308,290.14 313,289.14 318,287.97 323,286.62 328,285.11 333,283.45 338,281.66 343,279.75 348,277.73 353,275.60 358,273.39 363,271.10 368,268.74 373,266.32 378,263.84 383,261.32 388,258.77 393,256.18 398,253.58 403,250.96 408,248.32 413,245.68 418,243.05 423,240.41 428,237.79 433,235.18 438,232.58 443,230.01 448,227.46 453,224.93 458,222.43 463,219.96 468,217.53 473,215.12 478,212.76 483,210.43 488,208.13" stroke="#63ded3" stroke-width="3.5" fill="none"/>
+<circle cx="488" cy="208.05" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="438" cy="232.51" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="388" cy="258.71" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="338" cy="281.64" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="288" cy="292.00" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="238" cy="277.69" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="188" cy="232.42" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="138" cy="170.73" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="88" cy="136.51" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<text x="563" y="108" font-size="23" font-weight="bold" fill="#94bbff">T (%)</text>
+<path d="M613 292h400" stroke="#324e67"/><text x="599" y="298" text-anchor="end">84</text>
+<path d="M613 250h400" stroke="#324e67"/><text x="599" y="256" text-anchor="end">88</text>
+<path d="M613 208h400" stroke="#324e67"/><text x="599" y="214" text-anchor="end">92</text>
+<path d="M613 166h400" stroke="#324e67"/><text x="599" y="172" text-anchor="end">96</text>
+<path d="M613 124h400" stroke="#324e67"/><text x="599" y="130" text-anchor="end">100</text>
+<text x="613" y="327" text-anchor="middle">400</text>
+<text x="713" y="327" text-anchor="middle">500</text>
+<text x="813" y="327" text-anchor="middle">600</text>
+<text x="913" y="327" text-anchor="middle">700</text>
+<text x="1013" y="327" text-anchor="middle">800</text>
+<text x="813" y="355" text-anchor="middle" fill="#b7cede">λ (nm)</text>
+<polyline points="613,279.33 618,278.88 623,277.58 628,275.51 633,272.72 638,269.30 643,265.31 648,260.82 653,255.89 658,250.58 663,244.97 668,239.10 673,233.03 678,226.83 683,220.53 688,214.20 693,207.87 698,201.58 703,195.39 708,189.32 713,183.42 718,177.70 723,172.20 728,166.94 733,161.95 738,157.23 743,152.81 748,148.70 753,144.90 758,141.42 763,138.27 768,135.45 773,132.95 778,130.77 783,128.92 788,127.37 793,126.13 798,125.18 803,124.52 808,124.13 813,124.00 818,124.12 823,124.48 828,125.07 833,125.86 838,126.86 843,128.03 848,129.38 853,130.89 858,132.55 863,134.34 868,136.25 873,138.27 878,140.40 883,142.61 888,144.90 893,147.26 898,149.68 903,152.16 908,154.68 913,157.23 918,159.82 923,162.42 928,165.04 933,167.68 938,170.32 943,172.95 948,175.59 953,178.21 958,180.82 963,183.42 968,185.99 973,188.54 978,191.07 983,193.57 988,196.04 993,198.47 998,200.88 1003,203.24 1008,205.57 1013,207.87" stroke="#94bbff" stroke-width="3.5" fill="none"/>
+<circle cx="1013" cy="207.63" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="963" cy="183.14" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="913" cy="156.91" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="863" cy="133.96" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="813" cy="123.55" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="763" cy="137.74" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="713" cy="182.81" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="663" cy="244.26" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+<circle cx="613" cy="278.47" r="6" fill="#f7c760" stroke="#0e2238" stroke-width="1.5"/>
+</g></svg>

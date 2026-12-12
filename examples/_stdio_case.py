@@ -1,4 +1,4 @@
-"""Shared MCP stdio runner for single-block validation examples 09 and 10."""
+"""Shared MCP stdio runner for 3D validation examples."""
 
 from __future__ import annotations
 
