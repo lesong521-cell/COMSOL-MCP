@@ -2,9 +2,13 @@
 
 在 Codex、Claude Code、Claude Desktop、Cursor 等 MCP 客户端中建立、求解和查看 **COMSOL Multiphysics** 模型。有 COMSOL 许可证可启用真机后端，也可以先用 Mock 模式零许可证离线试跑全套 18 个工具。
 
-[![PyPI](https://img.shields.io/pypi/v/comsol-mcp.svg)](https://pypi.org/project/comsol-mcp/) [![Glama MCP Server](https://glama.ai/mcp/servers/lesong521-cell/COMSOL-MCP/badges/score.svg)](https://glama.ai/mcp/servers/lesong521-cell/COMSOL-MCP) [![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-真机算例) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/comsol-mcp.svg)](https://pypi.org/project/comsol-mcp/) [![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-真机算例) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
 
 [快速开始](#快速开始) · [真机验证结果](#真机验证结果) · [版本兼容与社区](#comsol-版本兼容性与社区) · [发行版](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [English](README.md)
+
+**MCP 平台收录**　[官方 MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.lesong521-cell%2Fcomsol-mcp/versions/latest) · [Glama](https://glama.ai/mcp/servers/lesong521-cell/comsol-mcp) · [getmcpindex](https://getmcpindex.com/s/io-github-lesong521-cell-comsol-mcp) · [MCP Radar](https://mcp.liqiwa.com/s/lesong521-cell--COMSOL-MCP.html)
+
+[mcpcost 的独立 stdio 探测](https://mcpcost.ulehla.dev/s/io.github.lesong521-cell/comsol-mcp)在 PyPI v0.4.0 中发现了 18 个工具。
 
 ![焦耳热实测。左图为 2 V 棒体温度示意，右图比较不同电压下的 COMSOL 节点值与解析解](docs/images/joule-heating.svg)
 
@@ -25,6 +29,8 @@
 
 当前源码版在 Windows 上通过 **10 项真机回归测试**。另见[电热与流热验证](docs/verification/multiphysics.md#中文说明)和[多研究取值及导出验证](docs/verification/field-results.md#中文说明)。
 
+在[硅片分割端面导热算例](docs/verification/field-results.md#中文说明)中，补全边界选择后，**24,673 个导出节点**与解析解的温差均在 **0.001 K** 以内。页面提供修正前后的节点 CSV。
+
 在 Windows 与 COMSOL 6.4.0.293 环境中，独立 MCP 客户端完成了稳态导热、静电、悬臂梁弯曲和热力耦合 **4 组共 16 个工况**，其中 **15 个达到设定容差**。
 
 - 悬臂梁粗网格的梁端位移误差为 **3.44%**，超过 3% 容差。加密到 421 个单元后，误差降至 **0.67%**。
@@ -37,7 +43,7 @@
 
 ### 1. 安装并检查命令行
 
-**需要多研究取值或指定 COMSOL 版本时，请按[源码安装步骤](#comsol-版本兼容性与社区)操作。** PyPI 0.4.0 尚未包含数据集选择、频域研究修复和选版参数。
+多研究和数据集选择、频域研究修复、COMSOL 版本选择均在 v0.4.0 之后加入。使用这些功能时，请按 [`main` 分支的源码安装步骤](#comsol-版本兼容性与社区)操作。
 
 可直接通过 `uvx` 零安装体验离线 Mock 模式，或从 [PyPI](https://pypi.org/project/comsol-mcp/) 安装：
 
@@ -65,7 +71,7 @@ docker run -i --rm ghcr.io/lesong521-cell/comsol-mcp:latest
 
 ```bash
 # 从 GitHub Release Wheel 安装
-python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.3.0/comsol_mcp-0.3.0-py3-none-any.whl
+python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.4.0/comsol_mcp-0.4.0-py3-none-any.whl
 
 # 从源码安装并运行上方动态演示
 git clone https://github.com/lesong521-cell/COMSOL-MCP.git comsol-mcp
@@ -296,7 +302,6 @@ comsol-mcp serve --comsol-version 6.4 --session client-server
 
 - [v0.3.0 PyPI 发布公告与真机验证摘要](https://github.com/lesong521-cell/COMSOL-MCP/discussions/1)
 - [COMSOL 6.0–6.4 版本兼容打卡与路线图投票](https://github.com/lesong521-cell/COMSOL-MCP/discussions/2)
-- [Glama MCP 服务主页](https://glama.ai/mcp/servers/lesong521-cell/COMSOL-MCP) — 查看工具列表、质量评分，或通过 [MCP Inspector](https://glama.ai/mcp/inspector) 在线调试。
 
 ## 测试
 

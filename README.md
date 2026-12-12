@@ -2,9 +2,13 @@
 
 Build, solve, and inspect **COMSOL Multiphysics** models from Codex, Claude Code, Claude Desktop, Cursor, or any MCP client. Run the same 18-tool workflow offline in Mock mode with zero COMSOL license, or connect to a licensed COMSOL workstation for live solves.
 
-[![PyPI](https://img.shields.io/pypi/v/comsol-mcp.svg)](https://pypi.org/project/comsol-mcp/) [![Glama MCP Server](https://glama.ai/mcp/servers/lesong521-cell/COMSOL-MCP/badges/score.svg)](https://glama.ai/mcp/servers/lesong521-cell/COMSOL-MCP) [![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-benchmark) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/comsol-mcp.svg)](https://pypi.org/project/comsol-mcp/) [![CI on main](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml) [![COMSOL 6.4 benchmark](https://img.shields.io/badge/COMSOL-6.4%20verified-167a68)](#comsol-64-benchmark) [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-316192)](pyproject.toml) [![MIT License](https://img.shields.io/badge/license-MIT-62449c)](LICENSE)
 
 [Quick start](#quick-start) · [Live verification](#live-verification-results) · [Compatibility & roadmap](#comsol-version-compatibility--community) · [Releases](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [中文文档](README_ZH.md)
+
+**Listed on** [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.lesong521-cell%2Fcomsol-mcp/versions/latest) · [Glama](https://glama.ai/mcp/servers/lesong521-cell/comsol-mcp) · [getmcpindex](https://getmcpindex.com/s/io-github-lesong521-cell-comsol-mcp) · [MCP Radar](https://mcp.liqiwa.com/s/lesong521-cell--COMSOL-MCP.html)
+
+[Independent stdio probe (mcpcost)](https://mcpcost.ulehla.dev/s/io.github.lesong521-cell/comsol-mcp) found 18 tools in PyPI v0.4.0.
 
 ![Joule heating at three voltages. The schematic shows the 2 V bar and the chart compares live COMSOL nodes with analytical profiles](docs/images/joule-heating.svg)
 
@@ -25,6 +29,8 @@ When the voltage doubles from **1 V to 2 V**, the peak temperature rise in this 
 
 The current source passed **10 licensed regression tests** on Windows. See the [coupling checks](docs/verification/multiphysics.md) and [selection of results from different studies](docs/verification/field-results.md) for the additional checks.
 
+In the [split-face silicon heat-conduction benchmark](docs/verification/field-results.md#split-chip-faces), correcting the boundary selection brought all **24,673 exported nodes** within **0.001 K** of the analytical solution. Both runs include downloadable nodal CSVs.
+
 On Windows with COMSOL 6.4.0.293, the MCP client completed **16 live cases** across steady heat conduction, electrostatics, cantilever bending, and coupled thermal expansion. **15 met the stated tolerances.**
 
 - The coarsest cantilever mesh exceeded the 3% tolerance with a 3.44% tip-displacement error. The finest mesh reduced that error to 0.67%.
@@ -37,7 +43,7 @@ On Windows with COMSOL 6.4.0.293, the MCP client completed **16 live cases** acr
 
 ### 1. Install and check the CLI
 
-**Using multiple studies or COMSOL versions?** Follow the [source installation steps](#comsol-version-compatibility--community). PyPI 0.4.0 predates the dataset selectors, frequency-step fix and version selector.
+Install from [source on `main`](#comsol-version-compatibility--community) for study and dataset selection, the frequency-step fix, and the COMSOL version selector. These features landed after v0.4.0.
 
 Try the offline Mock server immediately with `uvx` (no global install needed), or install from [PyPI](https://pypi.org/project/comsol-mcp/):
 
@@ -65,7 +71,7 @@ docker run -i --rm ghcr.io/lesong521-cell/comsol-mcp:latest
 
 ```bash
 # GitHub Releases wheel
-python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.3.0/comsol_mcp-0.3.0-py3-none-any.whl
+python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.4.0/comsol_mcp-0.4.0-py3-none-any.whl
 
 # From source and run the animated Mock demo locally
 git clone https://github.com/lesong521-cell/COMSOL-MCP.git comsol-mcp
@@ -296,7 +302,6 @@ Substitute the installed release or use `auto` for MPh discovery. Check licensed
 
 - [v0.3.0 Release Announcement & Live Benchmark Summary](https://github.com/lesong521-cell/COMSOL-MCP/discussions/1)
 - [COMSOL 6.0–6.4 Compatibility Check-In & Physics Roadmap](https://github.com/lesong521-cell/COMSOL-MCP/discussions/2)
-- [Glama MCP Server Listing](https://glama.ai/mcp/servers/lesong521-cell/COMSOL-MCP) — Browse tools, check the quality score, or inspect the server online with [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## Tests
 
