@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a>
+  <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a>
 </p>
 
 ## Quick start
@@ -192,6 +192,18 @@ To build the model in a connected client, try this prompt.
 
 </details>
 
+<a name="duct-and-sofc"></a>
+
+### Pressure acoustics and solid oxide fuel cells
+
+![Pressure profiles at three frequencies and the voltage of an 800 °C SOFC at eight operating points](docs/images/acoustics-sofc.svg)
+
+The circles show **COMSOL 6.4** results and the lines show the reference solutions. At 400 Hz the closed end of the duct is out of phase with the inlet. Exporting signed pressure preserves that reversal. The largest error across all three profiles was **0.000178 Pa**.
+
+In the isothermal SOFC example, **0.50 V** gave the highest power density of the eight sampled points, **0.478 W/cm²**. This is a reduced model with fixed gas activities and illustrative parameters. Leaving the electrode reactions at their default temperature caused all seven loaded points to fail.
+
+[Run both examples and check the assumptions](docs/verification/acoustics-sofc.md) · [Duct CSV](docs/verification/acoustic-duct.csv) · [SOFC CSV](docs/verification/sofc.csv) · [Failed temperature check](docs/verification/sofc-default-reaction.csv)
+
 ### 16 additional steady-state cases
 
 **15 of 16 cases** met tolerance across heat conduction, electrostatics, cantilever bending and thermal expansion. The 36-element beam missed the 3% limit with **3.44%** displacement error. Refining it to 421 elements reduced that error to **0.67%**.
@@ -282,6 +294,8 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | [06 · Parameter sweep on a saved model](examples/06_parametric_sweep.py) | Mock / Live 6.4 |
 | [07 · Split-face silicon die](examples/07_chip_tsv_thermal.py) | Mock / Live 6.4 |
 | [08 · Joule heating at three voltages](examples/08_joule_heating.py) | Mock / Live 6.4 |
+| [09 · Closed-end duct frequency sweep](examples/09_acoustic_duct.py) | Mock / Live 6.4 |
+| [10 · Isothermal SOFC polarization](examples/10_sofc_polarization.py) | Mock / Live 6.4 |
 | [Java · Standalone Joule heating cross-check](examples/java/README.md) | Live 6.4 |
 
 <a name="18-mcp-tools-overview"></a>
@@ -309,7 +323,7 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | `comsol://api/capabilities` | Release selectors, coupling bindings, and benchmark coverage |
 | `comsol://api/verified-tags/6.4` | Legacy API tag registry with version notes |
 | `comsol://guides/live-gui-session` | Guide for sharing a live COMSOL Desktop GUI session (`--comsol-port`) |
-| `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Thermal Expansion, Electrostatics, Laminar Flow, Acoustics, PDEs |
+| `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Thermal Expansion, Electrostatics, Laminar Flow, Acoustics, SOFC, PDEs |
 | `comsol://knowledge/troubleshooting` | Top COMSOL 6.4 / MPh / JPype failure modes and exact fixes |
 | `comsol://knowledge/best-practices` | Verification-first simulation checklist |
 | `comsol://model/{model_id}/tree` | Live structured model tree JSON |
@@ -338,7 +352,7 @@ comsol-mcp serve --comsol-version 6.4 --session client-server
 
 <a name="tests"></a>
 
-The v0.5.0 checkout passed 147 offline unit and Mock integration tests. The licensed Windows run separately passed 10 COMSOL 6.4 live tests. Run the following commands individually from source.
+The source checkout with examples 09 and 10 passed 151 offline unit and Mock integration tests. The licensed Windows run separately passed 10 COMSOL 6.4 live tests. Run the following commands individually from source.
 
 ```bash
 # Offline unit + full 18-tool Mock E2E tests (runs in GitHub Actions CI)

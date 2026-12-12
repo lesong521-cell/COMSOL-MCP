@@ -30,6 +30,7 @@ from comsol_mcp.guardrails.expressions import check_unit_hint, lint_expression
 from comsol_mcp.guardrails.registry import (
     MATERIAL_PRESETS,
     STUDY_TYPES,
+    boundary_property_target,
     get_material_preset,
     validate_boundary_tag,
     validate_physics_tag,
@@ -1052,7 +1053,9 @@ class LiveBackend:
                         feat, selection.mode, selection.name, selection.entities, jpype
                     )
                     for key, val in properties.items():
-                        self._set_java_prop(feat, key, val, jpype)
+                        child, prop = boundary_property_target(resolved_type, key)
+                        target = feat.feature(child) if child else feat
+                        self._set_java_prop(target, prop, val, jpype)
                 except Exception:
                     if created:
                         self._safe_remove(phys.feature(), feature_tag)

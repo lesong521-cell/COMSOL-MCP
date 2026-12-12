@@ -41,13 +41,25 @@ Live benchmarks cover specific models on 6.4. Check modules with comsol_doctor(c
 - For a single fluid region use LaminarFlow and HeatTransferInFluids with
   NonIsothermalFlow (flow_tag, heat_tag). Inspect the selected domain count.
 - AcousticStructureBoundary (acoustic_tag, solid_tag) needs a fluid-solid boundary.
-  Node creation has been checked. No acoustic solve has been validated here.
+  Node creation has been checked. The duct benchmark below has no structural coupling.
 - With multiple interfaces, bind the intended tags explicitly. For native COMSOL
   types outside these recipes, pass Java properties and verify them in the model.
 
 ## 6. Pressure Acoustics (`PressureAcoustics`) & PDE Interfaces
+- Example 09 sets density and soundspeed, prescribes Pressure (p0) at x_min, and leaves all other walls rigid. Use FrequencyDomain with plist="100 200 400". Export real(acpr.p_t) with solution_index=1, 2, 3 to retain the sign.
 - **Acoustics**: `SoundHard`, `SoundSoft`, `Pressure` (`p0`), `Impedance` (`Zn`), `NormalVelocity` (`nvel`), `PlaneWaveRadiation`, `SphericalWaveRadiation`.
 - **PDE interfaces**: `CoefficientFormPDE`, `GeneralFormPDE`, `WeakFormPDE` with `DirichletBoundary` (`r`), `FluxBoundary` (`g`, `q`), `ZeroFluxBoundary`.
+
+## 7. Isothermal SOFC (`SecondaryCurrentDistribution`)
+- Example 10 models a dense electrolyte between two equipotential electrode surfaces.
+  Set sigmal_mat=userdef and sigmal=oxide.def.sigmal on an Electrolyte domain feature.
+- Use boundary_add with ElectrodeSurface. Set phisext0 on the surface and
+  er1.Eeq, er1.i0 and er1.ElectrodeKinetics=ButlerVolmer on its default reaction.
+  Set er1.editModelInputs=true, er1.minput_temperature_src=userdef and
+  er1.minput_temperature=Tcell explicitly. Surface temperature alone left the
+  reaction at its default in the 6.4 check.
+- Rebuild geometry and mesh after param_set. Check phil and cd.Ilx after each
+  stationary solve. Gas activities are fixed. Flow and heat transport are omitted.
 """
 
 

@@ -1,0 +1,4 @@
+backend,comsol_version,frequency_Hz,solution_index,elements,nodes,status,end_pressure_Pa,end_ref_Pa,max_error_Pa,limit_Pa
+live,COMSOL Multiphysics 6.4 (开发版本: 293),100,1,264,11239,PASS,1.1726632000000001,1.1726631809648793,8.024748814339233e-07,0.005
+live,COMSOL Multiphysics 6.4 (开发版本: 293),200,2,264,11239,PASS,2.2007113307692308,2.2007115104392794,2.1482659403604387e-05,0.005
+live,COMSOL Multiphysics 6.4 (开发版本: 293),400,3,264,11239,PASS,-1.7034540100591717,-1.7034497857991973,0.00017793287176201544,0.005
