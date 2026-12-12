@@ -25,7 +25,7 @@ Verified against local installation:
   - `client.modules()` returns `list[str]` (not `dict`).
   - Component creation uses `comp = j.component().create("comp1", True)` and geometry uses `comp.geom().create("geom1", dim)`.
   - Heat transfer fixed temperature BC tag is `"TemperatureBoundary"` (dim `2`, property `"T0"`). Solid mechanics fixed constraint tag in 6.4 is `"Fixed"` (not `"FixedConstraint"`), and surface charge density property in Electrostatics is `"rhoqs"`.
-  - Material properties MUST use `mat.propertyGroup("def").set(prop, value)` (never `mat.set(...)`).
+  - Use `mat.propertyGroup("def").set(prop, value)` for ordinary properties. The keys `RefractiveIndex.n` and `RefractiveIndex.ki` create and populate the `RefractiveIndex` property group in both live models and Python replays.
   - Physics entity selections require `jpype.JArray(jpype.JInt, 1)([...])`; named selections use `.named("sel_name")`.
   - Selection types drop the `Selection` suffix (`"Box"`, `"Ball"`, `"Cylinder"`, `"Explicit"`, `"Union"`, `"Difference"`, `"Intersection"`, `"Adjacent"`). `entitydim` MUST be passed as a string (`"2"`, `"3"`), and `Ball` uses `"r"` rather than `"radius"`.
   - `ThermalExpansion` must be attached as a sub-feature of Solid Mechanics `lemm1` (`lemm.feature().create("tef1", "ThermalExpansion")`) because `comp.multiphysics().create(..., "ThermalExpansion", ...)` fails to configure `ThermalExpansionModel` over the client API.
@@ -78,7 +78,7 @@ comsol-mcp/
 6. `geom_operation` — Boolean/transform/import (`Union`, `Difference`, `Intersection`, `Move`, `Rotate`, `Array`, `Import`).
 7. `geom_build` — Run `geom.run("fin")` and inspect domain/boundary/edge/vertex counts + bounds.
 8. `selection_create` — Create selections with suffix stripping, string `entitydim`, `r` normalization, and `JArray` handling.
-9. `material_define` — Create `Common` material via `propertyGroup("def")` with optional built-in presets (`aluminum`, `copper`, `steel`, `water`, `air`, `silicon`).
+9. `material_define` — Create `Common` material via `def` or [optical constants](docs/verification/wave-optics.md) with optional built-in presets (`aluminum`, `copper`, `steel`, `water`, `air`, `silicon`).
 10. `physics_add` — Add physics interface with tag validation & 6.4 `stand-alone` HeatTransfer guard.
 11. `boundary_add` — Add domain/boundary features with expression linting and selection binding.
 12. `multiphysics_add` — Bind electric heating, nonisothermal flow, acoustic–structure interfaces, `ThermalExpansion` under `lemm1` or a native Java coupling.

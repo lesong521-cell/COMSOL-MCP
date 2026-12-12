@@ -40,6 +40,11 @@ VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
         "verified_in": "6.2",
         "primary_field": "mf.normB",
     },
+    "ElectromagneticWavesFrequencyDomain": {
+        "description": "Wave Optics: Electromagnetic Waves, Frequency Domain",
+        "verified_in": "6.4",
+        "primary_field": "ewfd.normE",
+    },
     "PressureAcoustics": {
         "description": "Pressure Acoustics, Frequency Domain",
         "verified_in": "6.2, 6.4",
@@ -95,6 +100,8 @@ PHYSICS_ALIASES: dict[str, str] = {
     "ec": "ConductiveMedia",
     "electriccurrents": "ConductiveMedia",
     "mf": "MagneticFields",
+    "ewfd": "ElectromagneticWavesFrequencyDomain",
+    "wave_optics": "ElectromagneticWavesFrequencyDomain",
     "acoustics": "PressureAcoustics",
     "pressure_acoustics": "PressureAcoustics",
     "secondary_current_distribution": "SecondaryCurrentDistribution",
@@ -137,6 +144,10 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
         "OutletBoundary": "Fluid outlet boundary (COMSOL 6.4 verified; property: p0)",
         "Wall": "No-slip or slip wall boundary",
         "VolumeForce": "Volumetric body force (dim=3)",
+    },
+    "ElectromagneticWavesFrequencyDomain": {
+        "Scattering": "Plane wave input (IncidentField=EField, E0i vector) or open exit",
+        "PerfectMagneticConductor": "Magnetic symmetry plane",
     },
     "PressureAcoustics": {
         "SoundHard": "Rigid reflective wall boundary",
@@ -196,6 +207,10 @@ BOUNDARY_ALIASES: dict[str, dict[str, str]] = {
         "voltage": "ElectricPotential",
         "potential": "ElectricPotential",
         "gnd": "Ground",
+    },
+    "ElectromagneticWavesFrequencyDomain": {
+        "scatteringboundarycondition": "Scattering",
+        "pmc": "PerfectMagneticConductor",
     },
     "PressureAcoustics": {
         "hardwall": "SoundHard",
@@ -372,6 +387,17 @@ def validate_physics_tag(
     return resolved, warnings, errors
 
 
+def material_property_groups(properties: dict[str, str]) -> dict[str, dict[str, str]]:
+    """Keep ordinary properties on def and route explicit optical constants together."""
+    groups: dict[str, dict[str, str]] = {}
+    for key, value in properties.items():
+        if key in {"RefractiveIndex.n", "RefractiveIndex.ki"}:
+            groups.setdefault("RefractiveIndex", {})[key.split(".")[1]] = value
+        else:
+            groups.setdefault("def", {})[key] = value
+    return groups
+
+
 def boundary_property_target(feature_type: str, key: str) -> tuple[str | None, str]:
     """Route only the default Electrode Reaction child. Preserve other Java keys."""
     if feature_type == "ElectrodeSurface" and key.startswith("er1."):
@@ -416,7 +442,7 @@ def export_verified_tags_doc() -> str:
         "material_presets": list(MATERIAL_PRESETS.keys()),
         "known_client_api_pitfalls": [
             "COMSOL 6.4 HeatTransfer crashes in stand-alone mode; use client-server.",
-            "Material properties must be set on mat.propertyGroup('def'), never mat.set().",
+            "Use propertyGroup('def') for ordinary properties and RefractiveIndex for n and ki.",
             "Selection types drop the 'Selection' suffix: Box, Ball, Explicit, Cylinder.",
             "Ball selection radius property is 'r', not 'radius'; entitydim must be a string.",
             "ThermalExpansion must be added as a sub-feature of SolidMechanics lemm1.",

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from comsol_mcp.guardrails.registry import boundary_property_target
+from comsol_mcp.guardrails.registry import boundary_property_target, material_property_groups
 from comsol_mcp.security import safe_ident
 from comsol_mcp.versions import release_line
 
@@ -144,9 +144,12 @@ class ScriptRecorder:
         self.lines.append(f"{mvar} = comp.material().create({tag!r}, 'Common')")
         self.lines.append(f"{mvar}.label({label!r})")
         self._append_selection_lines(mvar, selection_mode, selection_name, entities)
-        self.lines.append(f"{gvar} = {mvar}.propertyGroup('def')")
-        for key, val in properties.items():
-            self.lines.append(f"{gvar}.set({key!r}, {str(val)!r})")
+        for group, values in material_property_groups(properties).items():
+            if group != "def":
+                self.lines.append(f"{mvar}.propertyGroup().create({group!r}, 'Refractive index')")
+            self.lines.append(f"{gvar} = {mvar}.propertyGroup({group!r})")
+            for key, val in values.items():
+                self.lines.append(f"{gvar}.set({key!r}, {str(val)!r})")
 
     def record_physics(self, tag: str, interface: str, geom_tag: str) -> None:
         pvar = safe_ident("phys", tag)

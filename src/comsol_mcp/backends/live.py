@@ -32,6 +32,7 @@ from comsol_mcp.guardrails.registry import (
     STUDY_TYPES,
     boundary_property_target,
     get_material_preset,
+    material_property_groups,
     validate_boundary_tag,
     validate_physics_tag,
 )
@@ -930,9 +931,12 @@ class LiveBackend:
                     self._apply_selection(
                         mat, selection.mode, selection.name, selection.entities, jpype
                     )
-                    grp = mat.propertyGroup("def")
-                    for key, val in merged.items():
-                        grp.set(key, str(val))
+                    for group, values in material_property_groups(merged).items():
+                        if group != "def":
+                            mat.propertyGroup().create(group, "Refractive index")
+                        grp = mat.propertyGroup(group)
+                        for key, val in values.items():
+                            grp.set(key, str(val))
                 except Exception:
                     if created:
                         self._safe_remove(comp.material(), tag)

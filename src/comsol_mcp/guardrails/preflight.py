@@ -9,6 +9,7 @@ _REQUIRED_MATERIAL_PROPS: dict[str, tuple[str, ...]] = {
     "HeatTransferInFluids": ("thermalconductivity", "density", "heatcapacity"),
     "SolidMechanics": ("youngsmodulus", "poissonsratio"),
     "Electrostatics": ("relativepermittivity",),
+    "ElectromagneticWavesFrequencyDomain": ("refractiveindex.n", "refractiveindex.ki"),
     "PressureAcoustics": ("density", "soundspeed"),
     "ConductiveMedia": ("electricconductivity",),
     "LaminarFlow": ("density", "dynamicviscosity"),

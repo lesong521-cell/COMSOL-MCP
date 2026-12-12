@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a>
+  <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
 </p>
 
 ## Quick start
@@ -192,6 +192,16 @@ To build the model in a connected client, try this prompt.
 
 </details>
 
+<a name="wave-optics"></a>
+
+### Wave optics and thin-film interference
+
+![Reflectance and transmittance of a 200 nm film with solver samples over the analytical curves](docs/images/wave-optics.svg)
+
+At normal incidence, a lossless 200 nm film with index 1.5 reflects **14.81% at 400 nm and almost nothing at 600 nm**. Example 11 builds the model over MCP, sweeps nine wavelengths and extracts reflected and transmitted power fractions independently from the complex electric field. The largest difference from the analytical solution was **0.082 percentage points**. All nine samples passed the power balance check.
+
+[Run example 11](examples/11_wave_optics.py) · [Reproduction and numerical limits](docs/verification/wave-optics.md) · [Nine-point CSV](docs/verification/wave-optics.csv)
+
 <a name="duct-and-sofc"></a>
 
 ### Pressure acoustics and solid oxide fuel cells
@@ -296,6 +306,7 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | [08 · Joule heating at three voltages](examples/08_joule_heating.py) | Mock / Live 6.4 |
 | [09 · Closed-end duct frequency sweep](examples/09_acoustic_duct.py) | Mock / Live 6.4 |
 | [10 · Isothermal SOFC polarization](examples/10_sofc_polarization.py) | Mock / Live 6.4 |
+| [11 · Wave optics reflection and transmission sweep](examples/11_wave_optics.py) | Mock / Live 6.4 |
 | [Java · Standalone Joule heating cross-check](examples/java/README.md) | Live 6.4 |
 
 <a name="18-mcp-tools-overview"></a>
@@ -323,7 +334,7 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | `comsol://api/capabilities` | Release selectors, coupling bindings, and benchmark coverage |
 | `comsol://api/verified-tags/6.4` | Legacy API tag registry with version notes |
 | `comsol://guides/live-gui-session` | Guide for sharing a live COMSOL Desktop GUI session (`--comsol-port`) |
-| `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Thermal Expansion, Electrostatics, Laminar Flow, Acoustics, SOFC, PDEs |
+| `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Thermal Expansion, Electrostatics, Laminar Flow, Acoustics, Wave Optics, SOFC, PDEs |
 | `comsol://knowledge/troubleshooting` | Top COMSOL 6.4 / MPh / JPype failure modes and exact fixes |
 | `comsol://knowledge/best-practices` | Verification-first simulation checklist |
 | `comsol://model/{model_id}/tree` | Live structured model tree JSON |
@@ -352,7 +363,7 @@ comsol-mcp serve --comsol-version 6.4 --session client-server
 
 <a name="tests"></a>
 
-The source checkout with examples 09 and 10 passed 151 offline unit and Mock integration tests. The licensed Windows run separately passed 10 COMSOL 6.4 live tests. Run the following commands individually from source.
+The source checkout with example 11 passed 155 offline unit and Mock integration tests. The licensed Windows run separately passed 10 COMSOL 6.4 live tests. Run the following commands individually from source.
 
 ```bash
 # Offline unit + full 18-tool Mock E2E tests (runs in GitHub Actions CI)
