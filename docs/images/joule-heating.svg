@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 520" role="img" aria-labelledby="title desc">
+<title id="title">Joule heating in a solid conductor</title>
+<desc id="desc">The 2 V temperature peaks at 350 kelvin halfway along the bar. The measured temperature rise at 1 V is one quarter as large.</desc>
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#112742"/><stop offset="1" stop-color="#081423"/></linearGradient>
+<linearGradient id="heat">
+<stop offset="0" stop-color="rgb(43,111,234)"/>
+<stop offset="0.050028030999999994" stop-color="rgb(29,167,222)"/>
+<stop offset="0.09999999999999999" stop-color="rgb(36,196,207)"/>
+<stop offset="0.14997353" stop-color="rgb(59,211,189)"/>
+<stop offset="0.19999999999999998" stop-color="rgb(161,211,144)"/>
+<stop offset="0.25004867" stop-color="rgb(247,211,106)"/>
+<stop offset="0.3" stop-color="rgb(249,181,91)"/>
+<stop offset="0.35001538" stop-color="rgb(250,159,80)"/>
+<stop offset="0.39999999999999997" stop-color="rgb(251,142,72)"/>
+<stop offset="0.45000126" stop-color="rgb(252,132,67)"/>
+<stop offset="0.5" stop-color="rgb(252,129,65)"/>
+<stop offset="0.5500337799999999" stop-color="rgb(252,132,67)"/>
+<stop offset="0.6" stop-color="rgb(251,142,72)"/>
+<stop offset="0.65000383" stop-color="rgb(250,159,80)"/>
+<stop offset="0.7000000000000001" stop-color="rgb(249,181,91)"/>
+<stop offset="0.7499902199999999" stop-color="rgb(247,211,106)"/>
+<stop offset="0.7999999999999999" stop-color="rgb(161,211,144)"/>
+<stop offset="0.84997611" stop-color="rgb(59,211,189)"/>
+<stop offset="0.8999999999999999" stop-color="rgb(36,196,207)"/>
+<stop offset="0.94992638" stop-color="rgb(29,167,222)"/>
+<stop offset="1" stop-color="rgb(43,111,234)"/>
+</linearGradient><pattern id="grid" width="44" height="36" patternUnits="userSpaceOnUse">
+<path d="M0 0H44M0 36L22 0L44 36" fill="none" stroke="#10203d" stroke-opacity=".32" stroke-width="1.1"/>
+</pattern></defs><rect width="1360" height="520" rx="18" fill="url(#bg)"/>
+<g font-family="Inter,Segoe UI,Arial,sans-serif">
+<text x="54" y="59" text-anchor="start" fill="#61ddd3" font-size="18" font-weight="650">COMSOL  /  LIVE BENCHMARK</text>
+<text x="50" y="129" text-anchor="start" fill="#f5faff" font-size="62" font-weight="700">Joule heating</text>
+<text x="53" y="173" text-anchor="start" fill="#a9c1db" font-size="25" font-weight="400">Electric currents  →  Heat transfer in solids</text>
+<path d="M645 49 L645 469" stroke="#30455f" stroke-width="1"/>
+<g transform="translate(70 304) skewY(-5)">
+<g transform="translate(66.68 -54) skewX(-51)">
+<rect width="462" height="54" fill="url(#heat)"/>
+<rect width="462" height="54" fill="url(#grid)"/>
+<rect width="462" height="54" fill="white" opacity=".12"/></g>
+<rect width="462" height="88" fill="url(#heat)"/>
+<rect width="462" height="88" fill="url(#grid)"/>
+<path d="M462 0l66.68 -54v88L462 88Z" fill="#244c9a" stroke="#477acc"/>
+<path d="M0 0H462l66.68 -54" fill="none" stroke="#e1fcff" stroke-width="1.7" opacity=".65"/></g>
+<text x="69" y="423" text-anchor="start" fill="#a9c1db" font-size="20" font-weight="600">0 V</text>
+<text x="535" y="387" text-anchor="end" fill="#a9c1db" font-size="20" font-weight="600">2 V</text>
+<text x="53" y="470" text-anchor="start" fill="#cddcee" font-size="23" font-weight="500">100 × 20 × 20 mm   /   Both ends at 300 K</text>
+<text x="699" y="60" text-anchor="start" fill="#f5faff" font-size="25" font-weight="650">Temperature (K)</text>
+<path d="M958 52 L999 52" stroke="#a9c1db" stroke-width="3"/>
+<text x="1011" y="59" text-anchor="start" fill="#a9c1db" font-size="19" font-weight="400">Analytical</text>
+<circle cx="1154" cy="52" r="6" fill="#0c1b30" stroke="#eff7ff" stroke-width="2.5"/>
+<text x="1170" y="59" text-anchor="start" fill="#a9c1db" font-size="19" font-weight="400">COMSOL</text>
+<path d="M744 390 L1274 390" stroke="#2e435e" stroke-width="1"/>
+<text x="727" y="397" text-anchor="end" fill="#a9c1db" font-size="20" font-weight="400">300</text>
+<path d="M744 337.8 L1274 337.8" stroke="#2e435e" stroke-width="1"/>
+<text x="727" y="344.8" text-anchor="end" fill="#a9c1db" font-size="20" font-weight="400">310</text>
+<path d="M744 285.6 L1274 285.6" stroke="#2e435e" stroke-width="1"/>
+<text x="727" y="292.6" text-anchor="end" fill="#a9c1db" font-size="20" font-weight="400">320</text>
+<path d="M744 233.4 L1274 233.4" stroke="#2e435e" stroke-width="1"/>
+<text x="727" y="240.4" text-anchor="end" fill="#a9c1db" font-size="20" font-weight="400">330</text>
+<path d="M744 181.20000000000002 L1274 181.20000000000002" stroke="#2e435e" stroke-width="1"/>
+<text x="727" y="188.20000000000002" text-anchor="end" fill="#a9c1db" font-size="20" font-weight="400">340</text>
+<path d="M744 129 L1274 129" stroke="#2e435e" stroke-width="1"/>
+<text x="727" y="136" text-anchor="end" fill="#a9c1db" font-size="20" font-weight="400">350</text>
+<path d="M744 390 L744 129" stroke="#263c53" stroke-width="1"/>
+<text x="744" y="427" text-anchor="middle" fill="#a9c1db" font-size="20" font-weight="400">0</text>
+<path d="M876.5 390 L876.5 129" stroke="#263c53" stroke-width="1"/>
+<text x="876.5" y="427" text-anchor="middle" fill="#a9c1db" font-size="20" font-weight="400">25</text>
+<path d="M1009 390 L1009 129" stroke="#263c53" stroke-width="1"/>
+<text x="1009" y="427" text-anchor="middle" fill="#a9c1db" font-size="20" font-weight="400">50</text>
+<path d="M1141.5 390 L1141.5 129" stroke="#263c53" stroke-width="1"/>
+<text x="1141.5" y="427" text-anchor="middle" fill="#a9c1db" font-size="20" font-weight="400">75</text>
+<path d="M1274 390 L1274 129" stroke="#263c53" stroke-width="1"/>
+<text x="1274" y="427" text-anchor="middle" fill="#a9c1db" font-size="20" font-weight="400">100</text>
+<text x="1009" y="472" text-anchor="middle" fill="#cddcee" font-size="22" font-weight="500">Position along bar (mm)</text>
+<path d="M744 390 Q1009 390 1274 390" stroke="#8aa8d5" stroke-width="3.2" fill="none"/>
+<circle cx="770.51" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="797.00" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="823.49" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="850.00" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="876.53" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="903.00" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="929.51" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="956.00" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="982.50" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1009.00" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1035.52" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1062.00" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1088.50" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1115.00" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1141.49" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1168.00" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1194.49" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1221.00" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1247.46" cy="390.00" r="4.8" stroke="#8aa8d5" fill="#0c1b30" stroke-width="2.6"/>
+<text x="1104.4" y="375" text-anchor="middle" fill="#8aa8d5" font-size="22" font-weight="700">0 V</text>
+<path d="M744 390 Q1009 259.5 1274 390" stroke="#43d6cc" stroke-width="3.2" fill="none"/>
+<circle cx="770.51" cy="377.60" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="797.00" cy="366.51" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="823.49" cy="356.73" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="850.00" cy="348.24" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="876.53" cy="341.06" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="903.00" cy="335.19" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="929.51" cy="330.62" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="956.00" cy="327.36" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="982.50" cy="325.40" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1009.00" cy="324.75" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1035.52" cy="325.40" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1062.00" cy="327.36" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1088.50" cy="330.62" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1115.00" cy="335.19" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1141.49" cy="341.06" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1168.00" cy="348.24" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1194.49" cy="356.72" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1221.00" cy="366.51" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1247.46" cy="377.59" r="4.8" stroke="#43d6cc" fill="#0c1b30" stroke-width="2.6"/>
+<text x="1009" y="309.75" text-anchor="middle" fill="#43d6cc" font-size="22" font-weight="700">1 V</text>
+<path d="M744 390 Q1009 -132 1274 390" stroke="#ffb259" stroke-width="3.2" fill="none"/>
+<circle cx="770.51" cy="340.38" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="797.00" cy="296.04" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="823.49" cy="256.91" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="850.00" cy="222.96" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="876.53" cy="194.22" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="903.00" cy="170.76" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="929.51" cy="152.49" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="956.00" cy="139.44" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="982.50" cy="131.61" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1009.00" cy="129.00" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1035.52" cy="131.61" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1062.00" cy="139.44" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1088.50" cy="152.49" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1115.00" cy="170.76" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1141.49" cy="194.25" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1168.00" cy="222.96" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1194.49" cy="256.87" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1221.00" cy="296.04" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<circle cx="1247.46" cy="340.34" r="4.8" stroke="#ffb259" fill="#0c1b30" stroke-width="2.6"/>
+<text x="1009" y="114" text-anchor="middle" fill="#ffb259" font-size="22" font-weight="700">2 V</text>
+</g></svg>

@@ -1,4 +1,4 @@
-"""Standalone Python (mph) script recorder for reproducible COMSOL 6.4 workflows."""
+"""Standalone Python (mph) script recorder for reproducible COMSOL workflows."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from comsol_mcp.security import safe_ident
+from comsol_mcp.versions import release_line
 
 
 def _format_java_value(value: Any) -> str:
@@ -38,17 +39,34 @@ class ScriptRecorder:
     session_mode: str = "client-server"
     loaded_from: str | None = None
     lines: list[str] = field(default_factory=list)
+    comsol_version: str | None = None
+    cores: int | None = None
 
     def __post_init__(self) -> None:
         if not self.lines:
             header = [
+                "import re",
                 "import jpype",
                 "import mph",
                 "import numpy as np",
                 "",
                 f"mph.option('session', {self.session_mode!r})",
-                "client = mph.start()",
             ]
+            kwargs = []
+            if self.comsol_version:
+                kwargs.append(f"version={self.comsol_version!r}")
+            if self.cores is not None:
+                kwargs.append(f"cores={self.cores!r}")
+            header.append(f"client = mph.start({', '.join(kwargs)})")
+            if self.comsol_version:
+                header.extend(
+                    [
+                        r"runtime = re.search(r'\b(\d+\.\d+)', str(client.java.getComsolVersion()))",
+                        f"if (str(client.version) != {self.comsol_version!r} or not runtime",
+                        f"        or runtime.group(1) != {release_line(self.comsol_version)!r}):",
+                        "    raise RuntimeError('COMSOL version mismatch. Run in a new process.')",
+                    ]
+                )
             if self.loaded_from is not None:
                 header.extend(
                     [
@@ -146,12 +164,20 @@ class ScriptRecorder:
         selection_name: str | None = None,
         entities: list[int] | None = None,
     ) -> None:
-        pvar = safe_ident("phys", physics_tag)
+        pvar = f"comp.physics({physics_tag!r})" if self.loaded_from else safe_ident("phys", physics_tag)
         var = safe_ident("bc", physics_tag, feature_tag)
         self.lines.append(
             f"{var} = {pvar}.create({feature_tag!r}, {feature_type!r}, {dim})"
         )
         self._append_selection_lines(var, selection_mode, selection_name, entities)
+        for key, val in properties.items():
+            self.lines.append(f"{var}.set({key!r}, {_format_java_value(val)})")
+
+    def record_coupling(self, tag: str, java_type: str, properties: dict[str, Any]) -> None:
+        var = safe_ident("mp", tag)
+        self.lines.append(
+            f"{var} = comp.multiphysics().create({tag!r}, {java_type!r}, {self.geom_tag!r})"
+        )
         for key, val in properties.items():
             self.lines.append(f"{var}.set({key!r}, {_format_java_value(val)})")
 
@@ -164,7 +190,7 @@ class ScriptRecorder:
         temp_expr: str = "T",
         alpha: str | None = None,
     ) -> None:
-        pvar = safe_ident("phys", solid_tag)
+        pvar = f"comp.physics({solid_tag!r})" if self.loaded_from else safe_ident("phys", solid_tag)
         lvar = safe_ident("lemm", solid_tag)
         tvar = safe_ident("tef", tag)
         self.lines.extend(

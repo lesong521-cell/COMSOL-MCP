@@ -59,6 +59,7 @@ def test_mcp_surface_registration() -> None:
     prompts = asyncio.run(mcp.list_prompts())
     assert {str(r.uri) for r in resources} == {
         "comsol://api/verified-tags/6.4",
+        "comsol://api/capabilities",
         "comsol://guides/live-gui-session",
         "comsol://knowledge/physics-guides",
         "comsol://knowledge/troubleshooting",

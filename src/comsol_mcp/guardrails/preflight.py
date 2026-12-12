@@ -6,8 +6,10 @@ from typing import Any
 
 _REQUIRED_MATERIAL_PROPS: dict[str, tuple[str, ...]] = {
     "HeatTransfer": ("thermalconductivity",),
+    "HeatTransferInFluids": ("thermalconductivity", "density", "heatcapacity"),
     "SolidMechanics": ("youngsmodulus", "poissonsratio"),
     "Electrostatics": ("relativepermittivity",),
+    "ConductiveMedia": ("electricconductivity",),
     "LaminarFlow": ("density", "dynamicviscosity"),
 }
 
@@ -65,6 +67,27 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
                     )
 
     for mp in model_tree.get("multiphysics", []):
+        label = mp.get("tag", "<unknown>")
+        if mp.get("active") is False:
+            warnings.append(f"Coupling '{label}' is inactive in the model tree.")
+        elif mp.get("selected_entities") == 0:
+            # Native global or pair couplings can legitimately lack an entity selection.
+            issues = (
+                blocking
+                if mp.get("coupling")
+                in {
+                    "JouleHeating",
+                    "ElectromagneticHeating",
+                    "NonIsothermalFlow",
+                    "AcousticStructureBoundary",
+                }
+                else warnings
+            )
+            issues.append(
+                f"Coupling '{label}' has an empty selection. Check physics domains and boundaries."
+            )
+        if mp.get("partial"):
+            warnings.append(f"Coupling '{label}' was only partially inspected.")
         if mp.get("coupling") == "ThermalExpansion":
             opts = mp.get("options", {})
             if "alpha" not in opts and "thermalexpansioncoefficient" not in mat_keys:
@@ -85,8 +108,6 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
 
     studies = model_tree.get("studies", [])
     if not studies:
-        warnings.append(
-            "No study node created yet; study_solve will create a study automatically."
-        )
+        warnings.append("No study node created yet; study_solve will create a study automatically.")
 
     return blocking, warnings

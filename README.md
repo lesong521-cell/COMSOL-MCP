@@ -6,17 +6,30 @@ Build, solve, and inspect **COMSOL Multiphysics** models from Codex, Claude Code
 
 [Quick start](#quick-start) · [Live verification](#live-verification-results) · [Compatibility & roadmap](#comsol-version-compatibility--community) · [Releases](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [中文文档](README_ZH.md)
 
+![Joule heating at three voltages. The schematic shows the 2 V bar and the chart compares live COMSOL nodes with analytical profiles](docs/images/joule-heating.svg)
+
+When the voltage doubles from **1 V to 2 V**, the peak temperature rise in this constant-conductivity bar quadruples from **12.5 K to 50.0 K**. Markers sample exported COMSOL 6.4.0.293 nodes. Lines show the analytical profiles. The wireframe is illustrative.
+
+[Heating and flow results](docs/verification/multiphysics.md) · [Python / MCP benchmark](examples/08_joule_heating.py) · [Standalone Java benchmark](examples/java/README.md)
+
+<details>
+<summary>Watch the license-free Mock demo</summary>
+
 ![Animated Mock demo showing MCP connection, boundary selection, preflight, and temperature field export for 3D heat conduction](docs/images/mock-mcp-demo.gif)
 
 *An independent Python client calls the MCP server over stdio. Mock mode produces synthetic results and runs without a COMSOL installation.*
 
+</details>
+
 ## Live verification results
+
+The [new coupling tests](docs/verification/multiphysics.md) supplement the original matrix below. The current source passed nine licensed regression tests on Windows.
 
 On Windows with COMSOL 6.4.0.293, the MCP client completed **16 live cases** across steady heat conduction, electrostatics, cantilever bending, and coupled thermal expansion. **15 met the stated tolerances.**
 
 - The coarsest cantilever mesh exceeded the 3% tolerance with a 3.44% tip-displacement error. The finest mesh reduced that error to 0.67%.
 - At a 100 K temperature difference, the aluminum bar's mean axial tip displacement was **115.069 µm** against a **115.000 µm** one-dimensional reference. Two fresh stdio runs and one local HTTP run produced byte-identical nodal CSVs.
-- Eight live regression tests passed, including a new check for the Windows stdio JVM startup fix. Four saved COMSOL models reopened with identical field statistics.
+- The original eight live regression tests passed, including a new check for the Windows stdio JVM startup fix. Four saved COMSOL models reopened with identical field statistics.
 
 [Methods and figure](docs/verification/comsol-64-windows.md) · [All 16 cases (CSV)](docs/verification/cases.csv) · [Reproduction script](examples/05_live_verification_matrix.py)
 
@@ -197,7 +210,9 @@ Connect remotely through an HTTPS reverse proxy or an SSH tunnel. Non-loopback b
 - **Build and solve with COMSOL 6.4 safeguards.** The server defaults to `client-server` for `HeatTransfer`, handles verified Java tags and JPype types, and runs preflight checks before solving.
 - **Sweep existing models & share reproducible results.** Open `.mph` models, run parametric sweeps, keep automatic `.bak-*` backups on overwrites, attach SHA-256 provenance fingerprints to saved models/evaluations/exports, and export a runnable `mph` Python script, a nodal CSV, or a PNG field slice.
 
-## Supported multiphysics gallery
+<a name="supported-multiphysics-gallery"></a>
+
+## Illustrative gallery
 
 ![Illustrative 2x2 multiphysics gallery showing thermal TSV conduction, micro-electrode electrostatics, microchannel laminar flow, and acoustic resonator fields](docs/images/multiphysics-showcase.png)
 
@@ -237,14 +252,15 @@ More runnable examples:
 
 | Category | Tools |
 | :--- | :--- |
-| **Diagnostics & Model** | `comsol_doctor`, `model_create`, `model_manage` (`open`/`save`/`close`/`list`/`inspect`/`inspect_file`/`export_script`) |
+| **Diagnostics & Model** | `comsol_doctor`, `model_create`, `model_manage` (`open`/`save`/`close`/`list`/`inspect`/`inspect_file`/`export_script`/`export_java`) |
 | **Parameters & Geometry** | `param_set`, `geom_add_primitive`, `geom_operation`, `geom_build` |
 | **Physics & Materials** | `selection_create`, `material_define` (12 built-in presets), `physics_add`, `boundary_add`, `multiphysics_add` |
 | **Mesh & Solve** | `mesh_build`, `model_preflight_check`, `study_solve` (sync/async), `job_status` |
 | **Post-Processing** | `field_evaluate` (global stats + nearest-node point probes), `result_export` (PNG slice & CSV) |
 
 ### MCP Resources & Prompts
-- `comsol://api/verified-tags/6.4` — Verified physics, boundary, material, and study tag registry.
+- `comsol://api/capabilities` — Release selectors, coupling bindings and benchmark coverage.
+- `comsol://api/verified-tags/6.4` — Legacy API tag registry with version notes.
 - `comsol://guides/live-gui-session` — Guide for sharing a live COMSOL Desktop GUI session (`--comsol-port`).
 - `comsol://knowledge/physics-guides` — Quick setup recipes for Heat Transfer, Solid Mechanics, Thermal Expansion, Electrostatics, Laminar Flow, Acoustics, and PDEs.
 - `comsol://knowledge/troubleshooting` — Top COMSOL 6.4 / MPh / JPype failure modes and exact fixes.
@@ -255,7 +271,25 @@ More runnable examples:
 
 ## COMSOL Version Compatibility & Community
 
-API guardrails target **COMSOL Multiphysics 6.0–6.4**, with full 16-case live verification completed on **COMSOL 6.4.0.293 (Windows)**. Using COMSOL 6.0–6.3, Linux, or macOS? Run `comsol-mcp doctor --check-live` and share your environment or vote on upcoming physics priorities in GitHub Discussions:
+The current source accepts `6.1`, `6.2`, `6.3`, `6.4` or `auto` in `doctor`, `serve` and the verification scripts. The CLI overrides `COMSOL_MCP_COMSOL_VERSION`. Start a new process to switch versions. A missing or mismatched requested release is an error.
+
+| Version or workflow | Evidence |
+| --- | --- |
+| 6.1, 6.2, 6.3 | Offline startup, mismatch and Mock workflow checks. Live solves pending |
+| 6.4.0.293 on Windows | Live conduction, electrostatics, mechanics, thermal expansion, Joule heating and nonisothermal flow. See each benchmark for its criteria |
+| Acoustic–structure coupling | Node and binding checks only. The single-domain test had an empty selection |
+
+Run these commands from the source checkout. The published 0.4.0 package predates these features.
+
+```bash
+python -m pip install -e ".[dev,comsol]"
+comsol-mcp doctor --comsol-version 6.4 --check-live
+comsol-mcp serve --comsol-version 6.4 --session client-server
+```
+
+Substitute the installed release or use `auto` for MPh discovery. Check licensed modules and save older models to new paths. Use `model_manage(action="export_java", model_id=..., path="Bar2V.java")` for native Java source from a live model. Review local paths and history before sharing.
+
+[Reproduction and limits](docs/verification/multiphysics.md) · [Related projects (Chinese)](docs/research/comsol-projects.zh.md)
 
 - [v0.3.0 Release Announcement & Live Benchmark Summary](https://github.com/lesong521-cell/COMSOL-MCP/discussions/1)
 - [COMSOL 6.0–6.4 Compatibility Check-In & Physics Roadmap](https://github.com/lesong521-cell/COMSOL-MCP/discussions/2)
@@ -286,6 +320,8 @@ case in a fresh session.
 ---
 
 ## Citation & License
+
+<img src="docs/images/canva-joule.png" align="right" width="180" alt="Conceptual electrothermal illustration generated in Canva">
 
 If `comsol-mcp` helps your research, use GitHub's **Cite this repository** button (backed by [CITATION.cff](CITATION.cff)).
 

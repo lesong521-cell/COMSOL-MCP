@@ -1,0 +1,4 @@
+backend,comsol_version,voltage_V,elements,V_nodes,T_nodes,ec.Qh_nodes,status,max_abs_V_error_V,max_abs_T_error_K,T_max_K,Qh_min_W_m3,Qh_max_W_m3,Qh_ref_W_m3,Qh_limit_W_m3,uniform_power_W,power_ref_W
+live,COMSOL Multiphysics 6.4 (开发版本: 293),0,643,15191,15191,15191,PASS,0.0,2.0000000006348273e-05,299.99998,0.0,0.0,0.0,1.0,0.0,0.0
+live,COMSOL Multiphysics 6.4 (开发版本: 293),1,643,15191,15191,15191,PASS,1.099999998865897e-07,2.715708058076416e-05,312.49998,99999.98,99999.98,100000.0,1000.0,3.999999200000001,4.0
+live,COMSOL Multiphysics 6.4 (开发版本: 293),2,643,15191,15191,15191,PASS,2.400000000957192e-07,9.171186798084818e-05,349.99991,399999.92,399999.92,400000.0,4000.0,15.999996800000003,16.0

@@ -40,3 +40,7 @@ jobs:
 
       - name: Verify CLI doctor in mock mode
         run: comsol-mcp doctor --backend mock
+
+      - name: Exercise the cross-version stdio workflow without a license
+        if: matrix.python-version == '3.12'
+        run: python examples/08_joule_heating.py --comsol-version 6.1 --output-dir outputs/joule-ci

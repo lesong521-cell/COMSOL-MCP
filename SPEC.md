@@ -1,8 +1,8 @@
-# `comsol-mcp` Technical Specification (COMSOL Multiphysics 6.4 Edition)
+# `comsol-mcp` Technical Specification (COMSOL 6.1–6.4 targets)
 
 ## 1. Overview & Goals
 
-`comsol-mcp` is an open-source Model Context Protocol (MCP) server that enables AI coding and research agents (OpenAI Codex CLI, Claude Code, Cursor, Antigravity) to programmatically build, validate, mesh, solve, and post-process **COMSOL Multiphysics 6.0–6.4** models with deterministic guardrails and an offline Dry-Run/Mock backend.
+`comsol-mcp` is an open-source Model Context Protocol (MCP) server that enables AI coding and research agents (OpenAI Codex CLI, Claude Code, Cursor, Antigravity) to programmatically build, validate, mesh, solve, and post-process **COMSOL Multiphysics** models with deterministic guardrails and an offline Dry-Run/Mock backend.
 
 ### Design Differentiators
 1. **COMSOL 6.4 First & `client-server` by Default**: Resolves the COMSOL 6.4 `stand-alone` JVM crash in `HeatTransfer` (`SLF4JLoggerFactory` / ASHRAE SQLite initialization failure) by defaulting to `client-server` (`comsolmphserver`), while supporting `stand-alone` when explicitly requested.
@@ -11,6 +11,8 @@
 4. **Dual Transport (`stdio` + `streamable-http`)**: Supports local agent CLI execution as well as remote workstation-hosted COMSOL servers.
 
 ---
+
+The server accepts `--comsol-version` or `COMSOL_MCP_COMSOL_VERSION` for 6.1 through 6.4 and defaults to MPh discovery. Live numerical evidence is limited to 6.4. See [coupling checks](docs/verification/multiphysics.md) for the capability matrix, solver controls and reproduction steps. A new process is needed to change release.
 
 ## 2. Live-Verified COMSOL 6.4 Environment Facts
 
@@ -65,12 +67,12 @@ comsol-mcp/
 
 ---
 
-## 4. MCP Surface (18 Tools, 3 Resources, 1 Prompt)
+## 4. MCP Surface (18 Tools, 6 Resources, 2 Resource Templates, 2 Prompts)
 
 ### Tools
 1. `comsol_doctor` — Inspect installation, session mode, 6.4 compatibility warnings, and live modules.
 2. `model_create` — Create model + `comp1` + `geom1` in verified Java tree order.
-3. `model_manage` — `open`, `save`, `close`, `list`, `inspect`, `export_script`.
+3. `model_manage` — `open`, `save`, `close`, `list`, `inspect`, `inspect_file`, `export_script`, `export_java` (live only).
 4. `param_set` — Batch-set global parameters with unit bracket hinting.
 5. `geom_add_primitive` — Add primitive geometry (`Block`, `Cylinder`, `Sphere`, `Cone`, `Rectangle`, `Circle`, `Polygon`).
 6. `geom_operation` — Boolean/transform/import (`Union`, `Difference`, `Intersection`, `Move`, `Rotate`, `Array`, `Import`).
@@ -79,7 +81,7 @@ comsol-mcp/
 9. `material_define` — Create `Common` material via `propertyGroup("def")` with optional built-in presets (`aluminum`, `copper`, `steel`, `water`, `air`, `silicon`).
 10. `physics_add` — Add physics interface with tag validation & 6.4 `stand-alone` HeatTransfer guard.
 11. `boundary_add` — Add domain/boundary features with expression linting and selection binding.
-12. `multiphysics_add` — Couple physics interfaces (including `ThermalExpansion` `lemm1` workaround).
+12. `multiphysics_add` — Bind electric heating, nonisothermal flow, acoustic–structure interfaces, `ThermalExpansion` under `lemm1` or a native Java coupling.
 13. `mesh_build` — Configure global size / local refinements and execute `FreeTet`/`FreeTri`.
 14. `model_preflight_check` — Pre-solve static check for blocking gaps & warnings.
 15. `study_solve` — Execute `Stationary`, `Transient`, `Eigenfrequency`, or `FrequencyDomain` study (sync or async `job_id`).
@@ -87,8 +89,12 @@ comsol-mcp/
 17. `field_evaluate` — Evaluate field stats (`min`/`max`/`mean`/`std`) and optional nearest-node point probes.
 18. `result_export` — Export 2D slice PNG (`matplotlib` Agg) or nodal CSV.
 
-### Resources & Prompt
-- `comsol://api/verified-tags/6.4` — Machine- and agent-readable verified COMSOL 6.4 API tag reference.
+### Resources & Prompts
+- `comsol://guides/live-gui-session` — Attach to an existing COMSOL server.
+- `comsol://knowledge/physics-guides`, `comsol://knowledge/troubleshooting` and `comsol://knowledge/best-practices` — Setup and diagnostic notes.
+- Prompt `troubleshoot_comsol_issue` — Diagnose setup and solver failures.
+- `comsol://api/capabilities` — Release selectors, binding keys and project evidence levels.
+- `comsol://api/verified-tags/6.4` — Legacy tag catalog with per-interface version notes.
 - `comsol://model/{model_id}/tree` — Live JSON snapshot of a model tree.
 - `comsol://model/{model_id}/script` — Live standalone Python (`mph`) reproduction script.
 - Prompt `guided_simulation_workflow` — Enforces `doctor -> create -> geom -> material -> physics -> boundary -> mesh -> preflight -> solve -> evaluate/export`.

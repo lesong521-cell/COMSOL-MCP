@@ -21,6 +21,7 @@ from comsol_mcp.backends import create_backend
 from comsol_mcp.backends.postprocess import model_tree_fingerprint
 from comsol_mcp.backends.protocol import ComsolBackend
 from comsol_mcp.config import ComsolMcpConfig
+from comsol_mcp.guardrails.couplings import RECIPES
 from comsol_mcp.guardrails.preflight import run_preflight
 from comsol_mcp.guardrails.registry import export_verified_tags_doc
 from comsol_mcp.jobs import JobManager, JobUnavailableError
@@ -32,6 +33,7 @@ from comsol_mcp.knowledge import (
 from comsol_mcp.models import LocalSizeSpec, SelectionRef, err_response, ok_response
 from comsol_mcp.mph_inspector import inspect_mph_file
 from comsol_mcp.security import StaticBearerTokenVerifier, validate_http_security
+from comsol_mcp.versions import COMSOL_VERSIONS
 
 
 class _ComsolServer(FastMCP):
@@ -144,12 +146,13 @@ def create_server(
         description=(
             "Manage open COMSOL models: open, save, close, list, inspect model tree, "
             "inspect_file (.mph ZIP/XML offline without COMSOL), or export a standalone "
-            "runnable Python (mph) script."
+            "runnable Python (mph) script. Live only: export_java writes native model "
+            "source to a new ClassName.java file. Review paths and model history before sharing."
         )
     )
     def model_manage(
         action: Literal[
-            "open", "save", "close", "list", "inspect", "inspect_file", "export_script"
+            "open", "save", "close", "list", "inspect", "inspect_file", "export_script", "export_java"
         ],
         model_id: str | None = None,
         path: str | None = None,
@@ -171,6 +174,10 @@ def create_server(
             if not path:
                 return err_response("'path' is required for action='save'.")
             return active_backend.model_save(model_id=model_id, path=path)
+        if action == "export_java":
+            if not path:
+                return err_response("'path' is required for action='export_java'.")
+            return active_backend.model_export_java(model_id=model_id, path=path)
         if action == "close":
             return active_backend.model_close(model_id=model_id)
         if action == "inspect":
@@ -293,7 +300,7 @@ def create_server(
     @mcp.tool(
         description=(
             "Add a physics interface (e.g. HeatTransfer, SolidMechanics, Electrostatics, "
-            "LaminarFlow) with COMSOL 6.4 tag validation and alias auto-correction."
+            "ElectricCurrents, LaminarFlow) with version guidance and Java tag resolution."
         )
     )
     def physics_add(
@@ -336,8 +343,10 @@ def create_server(
 
     @mcp.tool(
         description=(
-            "Couple physics interfaces (e.g. ThermalExpansion routed safely through "
-            "SolidMechanics lemm1, ThermalStress, NonisothermalFlow, AcousticStructure)."
+            "Bind ThermalExpansion (solid_tag), JouleHeating (ec_tag, heat_tag), "
+            "NonIsothermalFlow (flow_tag, heat_tag), AcousticStructureBoundary "
+            "(acoustic_tag, solid_tag), or a native coupling with Java properties. "
+            "See comsol://api/capabilities and check the selection before solving."
         )
     )
     def multiphysics_add(
@@ -505,6 +514,49 @@ def create_server(
             slice_value=slice_value,
         )
 
+    @mcp.resource("comsol://api/capabilities", mime_type="application/json")
+    def capabilities_resource() -> str:
+        """Static project evidence. Use doctor to check local installations and licenses."""
+        return json.dumps(
+            {
+                "backend": cfg.backend,
+                "requested_version": cfg.comsol_version or "auto",
+                "version_selectors": ["auto", *COMSOL_VERSIONS],
+                "evidence": {
+                    "6.4.0.293 Windows": {
+                        "analytical_comparisons": [
+                            "HeatTransfer",
+                            "SolidMechanics",
+                            "Electrostatics",
+                            "ThermalExpansion",
+                            "JouleHeating",
+                        ],
+                        "flow_control_comparison": ["NonIsothermalFlow"],
+                        "node_creation_only": ["AcousticStructureBoundary"],
+                    }
+                },
+                "scope": "Comparisons cover specific examples. No live evidence for 6.1-6.3. "
+                "Mock fields are synthetic. Check modules and study activation separately.",
+                "couplings": {
+                    "ThermalExpansion": {
+                        "parent": "SolidMechanics/lemm1",
+                        "options": ["solid_tag", "Tref", "temp_expr", "alpha"],
+                    },
+                    **{
+                        name: {
+                            "java_type": recipe.java_type,
+                            "bindings": {
+                                option: {"interface": iface, "property": key}
+                                for option, iface, key in recipe.bindings
+                            },
+                        }
+                        for name, recipe in RECIPES.items()
+                    },
+                },
+            },
+            indent=2,
+        )
+
     @mcp.resource("comsol://api/verified-tags/6.4", mime_type="application/json")
     def verified_tags_resource() -> str:
         return export_verified_tags_doc()
@@ -550,14 +602,14 @@ def create_server(
             return f"# Error: {exc}\n"
 
     @mcp.prompt(
-        description="Guided COMSOL Multiphysics 6.4 modeling and verification workflow."
+        description="Guided COMSOL Multiphysics modeling and verification workflow."
     )
     def guided_simulation_workflow(
         goal: str = "3D steady-state heat transfer simulation",
     ) -> str:
         return (
             f"Run the following COMSOL Multiphysics workflow for goal: {goal}\n"
-            "1. Call comsol_doctor(check_live=False) to verify session mode (prefer client-server on 6.4).\n"
+            "1. Read comsol://api/capabilities and call comsol_doctor to check release and session.\n"
             "2. Call model_create, then param_set using explicit COMSOL unit brackets.\n"
             "3. Add geometry with geom_add_primitive/geom_operation and call geom_build.\n"
             "4. Define materials via material_define and physics via physics_add/boundary_add.\n"

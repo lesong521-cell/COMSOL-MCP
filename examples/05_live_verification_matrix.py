@@ -7,6 +7,7 @@ import asyncio
 import csv
 import json
 import math
+import os
 import sys
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -19,6 +20,8 @@ from typing import Any
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
+
+from comsol_mcp.versions import COMSOL_VERSIONS, parse_comsol_version
 
 
 @dataclass(frozen=True)
@@ -238,7 +241,9 @@ async def streams(server: StdioServerParameters, errlog: Any, endpoint: str | No
             yield reader, writer
 
 
-async def run(folder: Path, cases: tuple[Case, ...], endpoint: str | None) -> int:
+async def run(
+    folder: Path, cases: tuple[Case, ...], endpoint: str | None, version: str | None = None
+) -> int:
     folder.mkdir(parents=True, exist_ok=False)
     server = StdioServerParameters(
         command=sys.executable,
@@ -250,6 +255,8 @@ async def run(folder: Path, cases: tuple[Case, ...], endpoint: str | None) -> in
             "serve",
             "--backend",
             "live",
+            "--comsol-version",
+            version or "auto",
             "--session",
             "client-server",
             "--cores",
@@ -280,6 +287,10 @@ async def run(folder: Path, cases: tuple[Case, ...], endpoint: str | None) -> in
             )
             client = RecordedClient(session, folder / "calls.jsonl")
             doctor = await client.call("comsol_doctor", check_live=True)
+            if not doctor.get("live_connected") or doctor["backend"] != "live":
+                raise RuntimeError("This verification requires a live COMSOL connection.")
+            if version and doctor["comsol_version"] != version:
+                raise RuntimeError(f"Expected COMSOL {version}, got {doctor['comsol_version']}.")
             print(f"COMSOL {doctor['comsol_version']}, {len(tools.tools)} MCP tools", flush=True)
             for case in cases:
                 try:
@@ -309,9 +320,15 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, required=True, help="New evidence directory")
     parser.add_argument("--case", action="append", choices=[case.name for case in CASES])
     parser.add_argument("--endpoint", help="Optional URL of an already running local MCP server")
+    parser.add_argument(
+        "--comsol-version",
+        choices=("auto", *COMSOL_VERSIONS),
+        default=os.getenv("COMSOL_MCP_COMSOL_VERSION", "auto"),
+    )
     args = parser.parse_args()
     cases = tuple(case for case in CASES if args.case is None or case.name in args.case)
-    return asyncio.run(run(args.output_dir.resolve(), cases, args.endpoint))
+    version = parse_comsol_version(args.comsol_version)
+    return asyncio.run(run(args.output_dir.resolve(), cases, args.endpoint, version))
 
 
 if __name__ == "__main__":
