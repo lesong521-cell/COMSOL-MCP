@@ -106,11 +106,9 @@ def compute_field_stats_and_probes(
         dim = coords.shape[1]
         probes: list[dict[str, Any]] = []
         for pt in points:
-            target = np.asarray(pt[:dim], dtype=float)
-            if target.shape[0] < dim:
-                padded = np.zeros(dim, dtype=float)
-                padded[: target.shape[0]] = target
-                target = padded
+            target = np.asarray(pt, dtype=float)
+            if target.shape != (dim,) or not np.isfinite(target).all():
+                raise ValueError(f"Each probe must have exactly {dim} finite coordinates.")
             dists = np.linalg.norm(coords - target, axis=1)
             idx = int(np.argmin(dists))
             entry: dict[str, Any] = {
@@ -118,10 +116,10 @@ def compute_field_stats_and_probes(
                 "nearest_node": idx,
                 "nearest_coords": [float(v) for v in coords[idx]],
                 "distance": float(dists[idx]),
-                "value": float(latest[idx]),
+                "value": float(latest[idx]) if np.isfinite(latest[idx]) else None,
             }
             if arr.ndim == 2 and arr.shape[0] > 1:
-                entry["time_series"] = [float(v) for v in arr[:, idx]]
+                entry["time_series"] = [float(v) if np.isfinite(v) else None for v in arr[:, idx]]
             probes.append(entry)
         payload["probes"] = probes
 

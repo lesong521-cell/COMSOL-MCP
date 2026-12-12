@@ -15,6 +15,12 @@
 | [sim-plugin-comsol](https://github.com/svd-ai-lab/sim-plugin-comsol) | 76 · 10-19 · Apache-2.0 | 分离离线检查、实时会话与 Java 批处理。原库已归档，后续见 [sim-cli](https://github.com/svd-ai-lab/sim-cli/tree/main/plugins/comsol) | 提供无 Python 的 [Java 批处理例程](../../examples/java/README.md)，与 MCP 路径独立复核 |
 | [dsh-comsol](https://github.com/wzmstudio/dsh-comsol) | 28 · 12-09 · MIT | Windows 6.1 的安装发现和进程调度 | 补充低版本对照。复用 MPh 探测，缺安装明确失败，避免写死路径 |
 
+## 与高星 COMSOL MCP 服务的差距
+
+按上表的 GitHub 快照，[wjc9011](https://github.com/wjc9011/COMSOL_Multiphysics_MCP/tree/4cc1185d3a4612ce07e50f3d05b5ef1e31be14f7) 在 COMSOL 专用项目中居首。该项目 README 列出 100 多个工具，覆盖[电化学接口与特征](https://github.com/wjc9011/COMSOL_Multiphysics_MCP/blob/4cc1185d3a4612ce07e50f3d05b5ef1e31be14f7/src/tools/electrochemistry.py)、[多种 PDE](https://github.com/wjc9011/COMSOL_Multiphysics_MCP/blob/4cc1185d3a4612ce07e50f3d05b5ef1e31be14f7/src/tools/physics.py)、[模型差异比较](https://github.com/wjc9011/COMSOL_Multiphysics_MCP/blob/4cc1185d3a4612ce07e50f3d05b5ef1e31be14f7/src/tools/audit.py)和[扫参结果提取](https://github.com/wjc9011/COMSOL_Multiphysics_MCP/blob/4cc1185d3a4612ce07e50f3d05b5ef1e31be14f7/src/tools/results.py)。本项目的 18 个工具覆盖通用流程，电化学专用配置、已有模型的深度检查和外层扫参取值仍有差距。
+
+当前项目的重点是让用户先用 Mock 走通流程，再用实机结果和公开阈值复核。新增的[多研究与分区端面验证](../verification/field-results.md#中文说明)展示了两种会影响结论的错误。一次求解成功后仍可能取到旧研究的解，也可能只给部分端面施加热源。两项目尚未在相同模型、网格、求解器和容差下做对照，不能用工具数量或星数推断数值精度。
+
 ## 为什么保留 Python
 
 Python 负责编排、MCP 协议和离线测试。COMSOL 求解器执行有限元计算。增加 Java 是为了能从模型直接导出源文件、独立编译和比较批处理结果。可选的 JavaScript 工具把节点 CSV 生成为矢量图。服务端与普通用户都无需为此安装 Node.js。没有用这次试验推断重写语言能提高求解速度。

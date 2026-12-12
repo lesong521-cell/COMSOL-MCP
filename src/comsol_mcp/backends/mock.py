@@ -30,7 +30,7 @@ from comsol_mcp.guardrails.registry import (
     validate_physics_tag,
 )
 from comsol_mcp.guardrails.selections import normalize_selection_kind, normalize_selection_params
-from comsol_mcp.models import err_response, ok_response
+from comsol_mcp.models import SelectionRef, err_response, ok_response
 from comsol_mcp.security import CAD_IMPORT_SUFFIXES, validate_file_path, validate_tag
 from comsol_mcp.spatial import synthesize_mock_boundaries
 
@@ -234,9 +234,24 @@ class MockBackend:
         return state.to_tree()
 
     def model_inspect(self, model_id: str) -> dict[str, Any]:
-        if model_id not in self._models:
+        state = self._get(model_id)
+        if state is None:
             return self._missing_model(model_id)
-        return ok_response({"tree": self.get_model_tree(model_id)})
+        tree = state.to_tree()
+        tree["solution_datasets"] = [self._dataset(state)] if state.solved else []
+        return ok_response({"tree": tree})
+
+    @staticmethod
+    def _dataset(state: _MockModelState) -> dict[str, str]:
+        study = state.studies[-1]["study_tag"] if state.studies else "std1"
+        return {"dataset_tag": "dset1", "solution_tag": "sol1", "study_tag": study}
+
+    @staticmethod
+    def _check_source(dataset_tag: str | None, solution_index: int | None) -> None:
+        if dataset_tag not in (None, "dset1") or (
+            solution_index is not None and (type(solution_index) is not int or solution_index != 1)
+        ):
+            raise ValueError("Mock supplies only dataset_tag='dset1' and solution_index=1.")
 
     def get_model_script(self, model_id: str) -> str:
         state = self._get(model_id)
@@ -434,6 +449,7 @@ class MockBackend:
     ) -> dict[str, Any]:
         try:
             tag = validate_tag(tag, "tag")
+            selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
         except ValueError as exc:
             return err_response(str(exc))
 
@@ -458,11 +474,13 @@ class MockBackend:
             "tag": tag,
             "label": label,
             "properties": merged,
-            "selection": {"mode": selection_mode, "name": selection_name, "entities": entities},
+            "selection": selection.model_dump(),
         }
         state.materials.append(entry)
         state.solved = False
-        state.recorder.record_material(tag, label, merged, selection_mode, selection_name, entities)
+        state.recorder.record_material(
+            tag, label, merged, selection.mode, selection.name, selection.entities
+        )
         return ok_response({"model_id": model_id, "material": entry}, warnings=warnings)
 
     def physics_add(
@@ -517,6 +535,7 @@ class MockBackend:
         try:
             physics_tag = validate_tag(physics_tag, "physics_tag")
             feature_tag = validate_tag(feature_tag, "feature_tag")
+            selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
         except ValueError as exc:
             return err_response(str(exc))
 
@@ -536,7 +555,7 @@ class MockBackend:
             "type": resolved_type,
             "dim": dim,
             "properties": dict(properties),
-            "selection": {"mode": selection_mode, "name": selection_name, "entities": entities},
+            "selection": selection.model_dump(),
         }
         phys["boundaries"].append(bc)
         state.solved = False
@@ -546,9 +565,9 @@ class MockBackend:
             resolved_type,
             dim,
             properties,
-            selection_mode,
-            selection_name,
-            entities,
+            selection.mode,
+            selection.name,
+            selection.entities,
         )
         return ok_response({"model_id": model_id, "boundary": bc}, warnings=warnings)
 
@@ -673,6 +692,13 @@ class MockBackend:
             )
         if not state.mesh.get("built"):
             return err_response("Mesh must be built before solving (call mesh_build).")
+
+        for previous in state.studies:
+            if previous["study_tag"] == study_tag and previous["study_type"] != study_type:
+                return err_response(
+                    f"Study '{study_tag}' already uses {previous['study_type']}. "
+                    f"Use a new study_tag for {study_type}."
+                )
 
         study_entry = {
             "study_tag": study_tag,
@@ -799,16 +825,24 @@ class MockBackend:
         unit: str | None = None,
         points: list[list[float]] | None = None,
         stats_only: bool = False,
+        dataset_tag: str | None = None,
+        solution_index: int | None = None,
     ) -> dict[str, Any]:
         state = self._get(model_id)
         if state is None:
             return self._missing_model(model_id)
         if not state.solved:
             return err_response("Model has not been solved yet (call study_solve first).")
-        coords, vals = self._synthesize_field(state, expr)
-        result = compute_field_stats_and_probes(coords, vals, points=points, stats_only=stats_only)
+        try:
+            self._check_source(dataset_tag, solution_index)
+            coords, vals = self._synthesize_field(state, expr)
+            result = compute_field_stats_and_probes(coords, vals, points=points, stats_only=stats_only)
+        except ValueError as exc:
+            return err_response(str(exc))
         result.update(
             {
+                **self._dataset(state),
+                "solution_index": 1,
                 "model_id": model_id,
                 "expr": expr,
                 "unit": unit,
@@ -827,6 +861,8 @@ class MockBackend:
         unit: str | None = None,
         slice_axis: str | None = None,
         slice_value: float | None = None,
+        dataset_tag: str | None = None,
+        solution_index: int | None = None,
     ) -> dict[str, Any]:
         state = self._get(model_id)
         if state is None:
@@ -838,6 +874,7 @@ class MockBackend:
             return err_response(f"Unsupported export format '{fmt}'. Use 'png' or 'csv'.")
 
         try:
+            self._check_source(dataset_tag, solution_index)
             validated_out = validate_file_path(
                 output_path,
                 workspace_dir=self.config.workspace_dir,
@@ -860,7 +897,8 @@ class MockBackend:
                 slice_axis=slice_axis,
                 slice_value=slice_value,
             )
-        info.update({"model_id": model_id, "expr": expr, "backend": "mock"})
+        info.update(self._dataset(state))
+        info.update({"model_id": model_id, "expr": expr, "backend": "mock", "solution_index": 1})
         return ok_response(info)
 
     def shutdown(self) -> None:

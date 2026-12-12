@@ -244,24 +244,42 @@ class ScriptRecorder:
         )
         self.lines.append("mesh.run()")
 
+    @staticmethod
+    def study_step_type(study_type: str) -> str:
+        """Translate the public MCP study name to its COMSOL Java step type."""
+        return "Frequency" if study_type == "FrequencyDomain" else study_type
+
     def record_study_solve(
         self,
         study_tag: str,
         study_type: str,
         step_params: dict[str, Any] | None = None,
     ) -> None:
-        self.lines.append(
-            f"std = (j.study({study_tag!r}) if {study_tag!r} in map(str, j.study().tags()) "
-            f"else j.study().create({study_tag!r}))"
-        )
-        self.lines.append(f"std.label({study_tag!r})")
-        self.lines.append(
-            "step = (std.feature('step1') if 'step1' in map(str, std.feature().tags()) "
-            f"else std.create('step1', {study_type!r}))"
+        java_type = self.study_step_type(study_type)
+        self.lines.extend(
+            [
+                f"if {study_tag!r} in map(str, j.study().tags()):",
+                f"    std = j.study({study_tag!r})",
+                "else:",
+                f"    std = j.study().create({study_tag!r})",
+                f"    std.label({study_tag!r})",
+                "step_tags = list(map(str, std.feature().tags()))",
+                "if len(step_tags) > 1:",
+                "    raise ValueError('Study has multiple steps. Use a new study_tag.')",
+                "if step_tags:",
+                "    step = std.feature(step_tags[0])",
+                f"    if str(step.getType()) != {java_type!r} or not step.isActive():",
+                f"        raise ValueError('Expected an active {java_type} step. Use a new study_tag.')",
+                f"study_node = next((node for node in pymodel / 'studies' if node.tag() == {study_tag!r}), None)",
+                "if study_node is None:",
+                "    raise ValueError('Cannot resolve study in MPh.')",
+                "if not step_tags:",
+                f"    step = std.create('step1', {java_type!r})",
+            ]
         )
         for key, val in (step_params or {}).items():
             self.lines.append(f"step.set({key!r}, {_format_java_value(val)})")
-        self.lines.append(f"pymodel.solve({study_tag!r})")
+        self.lines.append("pymodel.solve(study_node)")
 
     def _append_selection_lines(
         self,

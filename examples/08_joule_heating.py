@@ -33,8 +33,28 @@ END_TEMP = 300  # K
 V_LIMIT, T_LIMIT = 0.001, 0.05  # V, K
 
 
+def read_field(path: Path, expr: str, exported_rows: int) -> np.ndarray:
+    """Require the coordinate and field columns promised by result_export."""
+    with path.open(encoding="utf-8", newline="") as stream:
+        if next(csv.reader(stream, strict=True), None) != ["x", "y", "z", expr]:
+            raise ValueError(f"Unexpected field header in {path.name}")
+        data = np.loadtxt(stream, delimiter=",", comments=None, ndmin=2)
+    if data.shape != (exported_rows, 4) or not data.size or not np.isfinite(data).all():
+        raise ValueError(f"Invalid field or node count in {path.name}")
+    return data
+
+
 def compare(fields: dict[str, np.ndarray], voltage: int) -> dict[str, Any]:
     """Compare every exported node in its own field's coordinate system."""
+    for name, data in fields.items():
+        coords = data[:, :3]
+        x = coords[:, 0]
+        if (
+            not np.allclose(coords.min(axis=0), 0, atol=1e-9, rtol=0)
+            or not np.allclose(coords.max(axis=0), [LENGTH, WIDTH, WIDTH], atol=1e-9, rtol=0)
+            or not ((x > LENGTH / 4) & (x < 3 * LENGTH / 4)).any()
+        ):
+            raise ValueError(f"Invalid bar extent or missing interior samples in {name}")
     v, t, q = (fields[name] for name in ("V", "T", "ec.Qh"))
     v_ref = voltage * v[:, 0] / LENGTH
     u = t[:, 0] / LENGTH
@@ -155,16 +175,7 @@ async def solve_case(
             exported = await tool(
                 "result_export", expr=expr, unit=unit, format="csv", output_path=str(path)
             )
-            data = np.loadtxt(path, delimiter=",", skiprows=1, ndmin=2)
-            if data.shape != (exported["rows"], 4) or not data.size or not np.isfinite(data).all():
-                raise ValueError(f"Invalid field or node count in {path.name}")
-            if live:
-                x = data[:, 0]
-                if (
-                    not np.allclose([x.min(), x.max()], [0, LENGTH], atol=1e-9, rtol=0)
-                    or not ((x > LENGTH / 4) & (x < 3 * LENGTH / 4)).any()
-                ):
-                    raise ValueError(f"Missing end or interior samples in {path.name}")
+            data = read_field(path, expr, exported["rows"])
             fields[expr] = data
             row[f"{expr}_nodes"] = len(data)
         row.update(compare(fields, voltage) if live else {"status": "MOCK_ONLY"})

@@ -84,10 +84,10 @@ comsol-mcp/
 12. `multiphysics_add` — Bind electric heating, nonisothermal flow, acoustic–structure interfaces, `ThermalExpansion` under `lemm1` or a native Java coupling.
 13. `mesh_build` — Configure global size / local refinements and execute `FreeTet`/`FreeTri`.
 14. `model_preflight_check` — Pre-solve static check for blocking gaps & warnings.
-15. `study_solve` — Execute `Stationary`, `Transient`, `Eigenfrequency`, or `FrequencyDomain` study (sync or async `job_id`).
+15. `study_solve` — Execute `Stationary`, `Transient`, `Eigenfrequency`, or `FrequencyDomain` (Java `Frequency`) synchronously or via `job_id`. Reuse requires a single active step of the requested type. Call preflight separately.
 16. `job_status` — Query async solve status, elapsed time, result, or error.
-17. `field_evaluate` — Evaluate field stats (`min`/`max`/`mean`/`std`) and optional nearest-node point probes.
-18. `result_export` — Export 2D slice PNG (`matplotlib` Agg) or nodal CSV.
+17. `field_evaluate` — Return nodal statistics and nearest-node probes from a real field. Optional `dataset_tag` and one-based `solution_index` select the data.
+18. `result_export` — Export a 2D slice PNG (`matplotlib` Agg) or nodal CSV using the [same result selectors](docs/verification/field-results.md).
 
 ### Resources & Prompts
 - `comsol://guides/live-gui-session` — Attach to an existing COMSOL server.

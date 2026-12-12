@@ -8,11 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Inspect solved datasets by study, select `dataset_tag` and one-based `solution_index` in field queries and exports, and report the source of each result.
 - Select COMSOL 6.1–6.4 with `--comsol-version`, inspect installations, and reject mismatched MPh and Java versions. Live numerical checks cover 6.4.
 - Add coupling bindings, a machine-readable capability resource, a three-bias electrical heating benchmark, nonisothermal flow controls and a reproducible SVG report.
 - Export native Java source with `model_manage(action="export_java")` and run an independent COMSOL Java batch example.
 
 ### Fixed
+- Map `FrequencyDomain` to the native `Frequency` step. Reuse only a compatible single active step in a study and in the generated Python script.
+- Evaluate coordinates and fields together on the selected solution. Reject ambiguous datasets, unprojected complex fields, invalid probe coordinates and contradictory material or boundary selections.
+- Check exported column names, node counts and spatial coverage in the verification scripts. Preserve microscopic boundary areas, include all split chip end faces and separate sweep parameter units from field units.
 - Resolve `ElectricCurrents` to `ConductiveMedia`. Include native coupling nodes in Python replay and recover native couplings and default elastic-material thermal expansion on reopen.
 - Preserve the requested core count and the selected installation in live replay scripts. Flag empty coupling selections at preflight.
 

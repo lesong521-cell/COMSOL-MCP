@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import csv
 import os
 import sys
 from collections.abc import Iterator
@@ -175,7 +176,8 @@ def test_live_3d_heat_transfer_and_exports(live_backend: LiveBackend, tmp_path: 
         live_backend.model_close(model_id)
 
 
-def test_live_3d_solid_mechanics_cantilever(live_backend: LiveBackend) -> None:
+@pytest.fixture
+def solved_beam(live_backend: LiveBackend) -> Iterator[str]:
     created = live_backend.model_create("LiveCantilever3D", dim=3)
     assert created["ok"] is True
     model_id = created["data"]["model_id"]
@@ -222,12 +224,62 @@ def test_live_3d_solid_mechanics_cantilever(live_backend: LiveBackend) -> None:
         assert mesh["ok"] is True, mesh
         solved = live_backend.study_solve(model_id)
         assert solved["ok"] is True, solved
-
-        ev = live_backend.field_evaluate(model_id, "solid.disp", unit="m", stats_only=True)
-        assert ev["ok"] is True, ev
-        assert ev["data"]["stats"]["max"] > 0.0
+        yield model_id
     finally:
-        live_backend.model_close(model_id)
+        if model_id in live_backend._models:
+            live_backend.model_close(model_id)
+
+
+def test_live_3d_solid_mechanics_cantilever(live_backend: LiveBackend, solved_beam: str) -> None:
+    ev = live_backend.field_evaluate(solved_beam, "solid.disp", unit="m", stats_only=True)
+    assert ev["ok"] is True, ev
+    assert ev["data"]["stats"]["max"] > 0.0
+
+
+def test_live_study_dataset_selection(
+    live_backend: LiveBackend, solved_beam: str, tmp_path: Path
+) -> None:
+    """A second solve must not read the first study's default dataset."""
+    b, mid = live_backend, solved_beam
+    static = b.field_evaluate(mid, "abs(w)", unit="m")["data"]
+    assert static["study_tag"] == "std1"
+    conflict = b.study_solve(mid, study_type="FrequencyDomain")
+    assert not conflict["ok"] and "Stationary" in conflict["errors"][0]
+    solved = b.study_solve(mid, "std2", "FrequencyDomain", {"plist": "10 20"})
+    assert solved["ok"], solved
+    catalog = b.model_inspect(mid)["data"]["tree"]["solution_datasets"]
+    tags = {row["study_tag"]: row["dataset_tag"] for row in catalog}
+    assert set(tags) == {"std1", "std2"}
+    latest = b.field_evaluate(mid, "abs(w)", unit="m", points=[[0.1, 0.01, 0.01]])
+    assert latest["ok"], latest
+    data = latest["data"]
+    assert data["dataset_tag"] == tags["std2"]
+    assert data["timesteps"] == data["solution_index"] == 2
+    assert data["probes"][0]["value"] == data["probes"][0]["time_series"][-1]
+    assert not b.field_evaluate(mid, "abs(w)", solution_index=3)["ok"]
+    first = b.field_evaluate(mid, "abs(w)", unit="m", solution_index=1)["data"]
+    assert first["solution_index"] == 1
+    assert first["stats"]["max"] != pytest.approx(data["stats"]["max"], rel=1e-6)
+    path = tmp_path / "first.csv"
+    out = b.result_export(mid, "abs(w)", str(path), "csv", "m", solution_index=1)
+    assert out["ok"] and out["data"]["dataset_tag"] == tags["std2"]
+    with path.open(encoding="utf-8", newline="") as stream:
+        maximum = max(float(row["abs(w)"]) for row in csv.DictReader(stream))
+    assert maximum == pytest.approx(first["stats"]["max"], rel=1e-7)
+    assert not b.field_evaluate(mid, "(3+4*i)*x")["ok"]
+    magnitude = b.field_evaluate(mid, "abs((3+4*i)*x)", unit="m")
+    assert magnitude["data"]["stats"]["max"] == pytest.approx(0.5)
+    saved = b.model_save(mid, str(tmp_path / "two_studies.mph"))
+    assert saved["ok"], saved
+    b.model_close(mid)
+    reopened = b.model_open(saved["data"]["saved_path"])["data"]["model_id"]
+    try:
+        ambiguous = b.field_evaluate(reopened, "abs(w)")
+        assert not ambiguous["ok"] and "dataset_tag" in ambiguous["errors"][0]
+        original = b.field_evaluate(reopened, "abs(w)", unit="m", dataset_tag=tags["std1"])
+        assert original["data"]["stats"]["max"] == pytest.approx(static["stats"]["max"])
+    finally:
+        b.model_close(reopened)
 
 
 def test_live_3d_electrostatics(live_backend: LiveBackend) -> None:

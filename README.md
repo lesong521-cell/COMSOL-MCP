@@ -23,19 +23,21 @@ When the voltage doubles from **1 V to 2 V**, the peak temperature rise in this 
 
 ## Live verification results
 
-The [new coupling tests](docs/verification/multiphysics.md) supplement the original matrix below. The current source passed nine licensed regression tests on Windows.
+The current source passed **10 licensed regression tests** on Windows. See the [coupling checks](docs/verification/multiphysics.md) and [selection of results from different studies](docs/verification/field-results.md) for the additional checks.
 
 On Windows with COMSOL 6.4.0.293, the MCP client completed **16 live cases** across steady heat conduction, electrostatics, cantilever bending, and coupled thermal expansion. **15 met the stated tolerances.**
 
 - The coarsest cantilever mesh exceeded the 3% tolerance with a 3.44% tip-displacement error. The finest mesh reduced that error to 0.67%.
 - At a 100 K temperature difference, the aluminum bar's mean axial tip displacement was **115.069 µm** against a **115.000 µm** one-dimensional reference. Two fresh stdio runs and one local HTTP run produced byte-identical nodal CSVs.
-- The original eight live regression tests passed, including a new check for the Windows stdio JVM startup fix. Four saved COMSOL models reopened with identical field statistics.
+- In a model with a stationary study and a frequency sweep, the server distinguished the static solution, 10 Hz and 20 Hz. The test also checks CSV export and reopening the model.
 
 [Methods and figure](docs/verification/comsol-64-windows.md) · [All 16 cases (CSV)](docs/verification/cases.csv) · [Reproduction script](examples/05_live_verification_matrix.py)
 
 ## Quick start
 
 ### 1. Install and check the CLI
+
+**Using multiple studies or COMSOL versions?** Follow the [source installation steps](#comsol-version-compatibility--community). PyPI 0.4.0 predates the dataset selectors, frequency-step fix and version selector.
 
 Try the offline Mock server immediately with `uvx` (no global install needed), or install from [PyPI](https://pypi.org/project/comsol-mcp/):
 
@@ -207,7 +209,8 @@ Connect remotely through an HTTPS reverse proxy or an SSH tunnel. Non-loopback b
 ## What you can do
 
 - **Find the right boundary before applying a load.** The spatial catalog reports face IDs, bounds, centroids, and labels such as `x_min`. Named selection creation reports the number of matched entities.
-- **Build and solve with COMSOL 6.4 safeguards.** The server defaults to `client-server` for `HeatTransfer`, handles verified Java tags and JPype types, and runs preflight checks before solving.
+- **Build and solve with COMSOL 6.4 safeguards.** The server defaults to `client-server` for `HeatTransfer` and handles verified Java tags and JPype types. Call `model_preflight_check` explicitly before `study_solve`.
+- **Check which solution you are reading.** Run `model_manage(action="inspect")` to list solution datasets. Pass the same `dataset_tag` and one-based `solution_index` to `field_evaluate` and `result_export`. [Worked example and limits](docs/verification/field-results.md)
 - **Sweep existing models & share reproducible results.** Open `.mph` models, run parametric sweeps, keep automatic `.bak-*` backups on overwrites, attach SHA-256 provenance fingerprints to saved models/evaluations/exports, and export a runnable `mph` Python script, a nodal CSV, or a PNG field slice.
 
 <a name="supported-multiphysics-gallery"></a>
@@ -246,7 +249,7 @@ More runnable examples:
 - [Cantilever bending](examples/02_cantilever_beam_3d.py)
 - [Parallel-plate electrostatics](examples/03_parallel_plate_capacitor_3d.py)
 - [Existing model parametric sweep (CSV + curve plot)](examples/06_parametric_sweep.py)
-- [3D silicon chip with Through-Silicon Via (TSV) thermal model](examples/07_chip_tsv_thermal.py)
+- [Split-face silicon chip conduction control](examples/07_chip_tsv_thermal.py) · [Before and after nodal data](docs/verification/field-results.md#split-chip-faces)
 
 ## 18 MCP Tools Overview
 
@@ -256,7 +259,7 @@ More runnable examples:
 | **Parameters & Geometry** | `param_set`, `geom_add_primitive`, `geom_operation`, `geom_build` |
 | **Physics & Materials** | `selection_create`, `material_define` (12 built-in presets), `physics_add`, `boundary_add`, `multiphysics_add` |
 | **Mesh & Solve** | `mesh_build`, `model_preflight_check`, `study_solve` (sync/async), `job_status` |
-| **Post-Processing** | `field_evaluate` (global stats + nearest-node point probes), `result_export` (PNG slice & CSV) |
+| **Post-Processing** | `field_evaluate` (nodal statistics and nearest-node probes), `result_export` (PNG slice or CSV). Both accept a dataset and inner solution index. |
 
 ### MCP Resources & Prompts
 - `comsol://api/capabilities` — Release selectors, coupling bindings and benchmark coverage.

@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 
 from comsol_mcp.backends.base_state import BaseModelState
+from comsol_mcp.backends.fields import evaluate_nodes, select_dataset, solution_datasets
 from comsol_mcp.backends.postprocess import (
     backup_existing_file,
     compute_field_stats_and_probes,
@@ -34,7 +35,7 @@ from comsol_mcp.guardrails.registry import (
     validate_physics_tag,
 )
 from comsol_mcp.guardrails.selections import normalize_selection_kind, normalize_selection_params
-from comsol_mcp.models import err_response, ok_response
+from comsol_mcp.models import SelectionRef, err_response, ok_response
 from comsol_mcp.security import CAD_IMPORT_SUFFIXES, validate_file_path, validate_tag
 from comsol_mcp.spatial import classify_boundaries
 from comsol_mcp.versions import release_line, verify_runtime
@@ -577,9 +578,17 @@ class LiveBackend:
 
     def model_inspect(self, model_id: str) -> dict[str, Any]:
         try:
-            tree = self.get_model_tree(model_id)
+            with self._lock:
+                tree = self.get_model_tree(model_id)
+                state = self._models[model_id]
+                tree["solution_datasets"] = (
+                    [ds.describe() for ds in solution_datasets(state.pymodel)]
+                    if state.solved else []
+                )
         except KeyError:
             return self._missing_model(model_id)
+        except Exception as exc:
+            return err_response(f"Failed to inspect model: {exc}")
         return ok_response({"tree": tree})
 
     def get_model_script(self, model_id: str) -> str:
@@ -887,6 +896,7 @@ class LiveBackend:
     ) -> dict[str, Any]:
         try:
             tag = validate_tag(tag, "tag")
+            selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
         except ValueError as exc:
             return err_response(str(exc))
 
@@ -916,7 +926,9 @@ class LiveBackend:
                     mat = comp.material().create(tag, "Common")
                     created = tag not in existing
                     mat.label(label)
-                    self._apply_selection(mat, selection_mode, selection_name, entities, jpype)
+                    self._apply_selection(
+                        mat, selection.mode, selection.name, selection.entities, jpype
+                    )
                     grp = mat.propertyGroup("def")
                     for key, val in merged.items():
                         grp.set(key, str(val))
@@ -929,16 +941,12 @@ class LiveBackend:
                     "tag": tag,
                     "label": label,
                     "properties": merged,
-                    "selection": {
-                        "mode": selection_mode,
-                        "name": selection_name,
-                        "entities": entities,
-                    },
+                    "selection": selection.model_dump(),
                 }
                 state.materials.append(entry)
                 state.solved = False
                 state.recorder.record_material(
-                    tag, label, merged, selection_mode, selection_name, entities
+                    tag, label, merged, selection.mode, selection.name, selection.entities
                 )
         except Exception as exc:
             return err_response(f"Failed to define material '{tag}': {exc}")
@@ -1013,6 +1021,7 @@ class LiveBackend:
         try:
             physics_tag = validate_tag(physics_tag, "physics_tag")
             feature_tag = validate_tag(feature_tag, "feature_tag")
+            selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
         except ValueError as exc:
             return err_response(str(exc))
 
@@ -1039,7 +1048,9 @@ class LiveBackend:
                 try:
                     feat = phys.create(feature_tag, resolved_type, dim)
                     created = feature_tag not in existing
-                    self._apply_selection(feat, selection_mode, selection_name, entities, jpype)
+                    self._apply_selection(
+                        feat, selection.mode, selection.name, selection.entities, jpype
+                    )
                     for key, val in properties.items():
                         self._set_java_prop(feat, key, val, jpype)
                 except Exception:
@@ -1052,11 +1063,7 @@ class LiveBackend:
                     "type": resolved_type,
                     "dim": dim,
                     "properties": dict(properties),
-                    "selection": {
-                        "mode": selection_mode,
-                        "name": selection_name,
-                        "entities": entities,
-                    },
+                    "selection": selection.model_dump(),
                 }
                 phys_entry["boundaries"].append(bc)
                 state.solved = False
@@ -1066,9 +1073,9 @@ class LiveBackend:
                     resolved_type,
                     dim,
                     properties,
-                    selection_mode,
-                    selection_name,
-                    entities,
+                    selection.mode,
+                    selection.name,
+                    selection.entities,
                 )
         except Exception as exc:
             return err_response(
@@ -1312,23 +1319,41 @@ class LiveBackend:
                     return err_response("Mesh must be built before solving (call mesh_build).")
 
                 j = state.pymodel.java
-                existing_studies = {str(t) for t in j.study().tags()}
-                std = (
-                    j.study(study_tag)
-                    if study_tag in existing_studies
-                    else j.study().create(study_tag)
+                java_type = ScriptRecorder.study_step_type(study_type)
+                if study_tag in map(str, j.study().tags()):
+                    std = j.study(study_tag)
+                else:
+                    std = j.study().create(study_tag)
+                    std.label(study_tag)
+                # A study runs its entire sequence. Never append a second step
+                # to an imported study or silently solve a different problem.
+                step_tags = list(map(str, std.feature().tags()))
+                if len(step_tags) > 1:
+                    return err_response(
+                        f"Study '{study_tag}' has multiple steps {step_tags}. Use a new study_tag."
+                    )
+                if step_tags:
+                    step = std.feature(step_tags[0])
+                    current_type = str(step.getType())
+                    if current_type != java_type or not step.isActive():
+                        return err_response(
+                            f"Study '{study_tag}' step '{step_tags[0]}' ({current_type}) "
+                            f"must be an active {java_type} step. Use a new study_tag."
+                        )
+
+                # MPh resolves string arguments by label. Match the actual node
+                # by tag so existing labels (including slashes) remain intact.
+                study_node = next(
+                    (node for node in state.pymodel / "studies" if node.tag() == study_tag), None
                 )
+                if study_node is None:
+                    return err_response(f"Cannot resolve study '{study_tag}' in MPh.")
                 state.solved = False
-                std.label(study_tag)
-                existing_steps = {str(t) for t in std.feature().tags()}
-                step = (
-                    std.feature("step1")
-                    if "step1" in existing_steps
-                    else std.create("step1", study_type)
-                )
+                if not step_tags:
+                    step = std.create("step1", java_type)
                 for key, val in (step_params or {}).items():
                     self._set_java_prop(step, key, val, jpype)
-                state.pymodel.solve(study_tag)
+                state.pymodel.solve(study_node)
 
                 entry = {
                     "study_tag": study_tag,
@@ -1356,18 +1381,19 @@ class LiveBackend:
         self,
         state: _LiveModelState,
         expr: str,
-        unit: str | None = None,
-    ) -> tuple[np.ndarray, np.ndarray]:
-        vals = state.pymodel.evaluate(expr, unit) if unit else state.pymodel.evaluate(expr)
-        axis_names = ["x", "y", "z"][: state.dim]
-        cols = []
-        for ax in axis_names:
-            c_arr = np.asarray(state.pymodel.evaluate(ax), dtype=float)
-            if c_arr.ndim > 1:
-                c_arr = c_arr[0]
-            cols.append(c_arr)
-        coords = np.column_stack(cols)
-        return coords, np.asarray(vals, dtype=float)
+        unit: str | None,
+        dataset_tag: str | None,
+        solution_index: int | None,
+    ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
+        last = state.studies[-1] if state.studies else {}
+        # Study order in a reopened file does not tell us which study ran last.
+        latest = last.get("study_tag") if last.get("study_type") != "loaded" else None
+        dataset = select_dataset(state.pymodel, dataset_tag, latest)
+        coords, vals = evaluate_nodes(
+            state.pymodel, state.dim, dataset, expr, unit, solution_index
+        )
+        index = solution_index or (vals.shape[0] if vals.ndim == 2 else 1)
+        return coords, vals, {**dataset.describe(), "solution_index": index}
 
     def field_evaluate(
         self,
@@ -1376,6 +1402,8 @@ class LiveBackend:
         unit: str | None = None,
         points: list[list[float]] | None = None,
         stats_only: bool = False,
+        dataset_tag: str | None = None,
+        solution_index: int | None = None,
     ) -> dict[str, Any]:
         try:
             with self._lock:
@@ -1384,12 +1412,15 @@ class LiveBackend:
                     return self._missing_model(model_id)
                 if not state.solved:
                     return err_response("Model has not been solved yet (call study_solve first).")
-                coords, vals = self._extract_coords_and_values_locked(state, expr, unit)
+                coords, vals, source = self._extract_coords_and_values_locked(
+                    state, expr, unit, dataset_tag, solution_index
+                )
                 fingerprint = model_tree_fingerprint(state.to_tree())
+            result = compute_field_stats_and_probes(coords, vals, points=points, stats_only=stats_only)
         except Exception as exc:
             return err_response(f"Failed to evaluate expression '{expr}': {exc}")
 
-        result = compute_field_stats_and_probes(coords, vals, points=points, stats_only=stats_only)
+        result.update(source)
         result.update(
             {
                 "model_id": model_id,
@@ -1410,6 +1441,8 @@ class LiveBackend:
         unit: str | None = None,
         slice_axis: str | None = None,
         slice_value: float | None = None,
+        dataset_tag: str | None = None,
+        solution_index: int | None = None,
     ) -> dict[str, Any]:
         fmt_lower = fmt.strip().lower()
         if fmt_lower not in {"png", "csv"}:
@@ -1432,7 +1465,9 @@ class LiveBackend:
                     return self._missing_model(model_id)
                 if not state.solved:
                     return err_response("Model has not been solved yet (call study_solve first).")
-                coords, vals = self._extract_coords_and_values_locked(state, expr, unit)
+                coords, vals, source = self._extract_coords_and_values_locked(
+                    state, expr, unit, dataset_tag, solution_index
+                )
         except Exception as exc:
             return err_response(f"Failed to evaluate expression '{expr}': {exc}")
 
@@ -1449,7 +1484,7 @@ class LiveBackend:
                 slice_value=slice_value,
             )
 
-        info.update({"model_id": model_id, "expr": expr, "backend": "live"})
+        info.update({"model_id": model_id, "expr": expr, "backend": "live", **source})
         return ok_response(info)
 
     def shutdown(self) -> None:
