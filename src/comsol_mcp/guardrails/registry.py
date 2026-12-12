@@ -1,4 +1,4 @@
-"""Verified COMSOL 6.0-6.4 Java API tag registry, alias correction, and material presets."""
+"""COMSOL Java API tag registry, alias correction, and material presets."""
 
 from __future__ import annotations
 
@@ -6,8 +6,13 @@ import json
 
 VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
     "HeatTransfer": {
-        "description": "Heat Transfer in Solids / Fluids",
+        "description": "Heat Transfer in Solids",
         "verified_in": "6.2, 6.4 (client-server required in 6.4)",
+        "primary_field": "T",
+    },
+    "HeatTransferInFluids": {
+        "description": "Heat Transfer in Fluids",
+        "verified_in": "6.4",
         "primary_field": "T",
     },
     "SolidMechanics": {
@@ -25,9 +30,9 @@ VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
         "verified_in": "6.4",
         "primary_field": "spf.U",
     },
-    "ElectricCurrents": {
+    "ConductiveMedia": {
         "description": "Electric Currents (conductive media)",
-        "verified_in": "6.2",
+        "verified_in": "6.4",
         "primary_field": "V",
     },
     "MagneticFields": {
@@ -72,6 +77,7 @@ PHYSICS_ALIASES: dict[str, str] = {
     "heattransfersolids": "HeatTransfer",
     "heat_transfer": "HeatTransfer",
     "ht": "HeatTransfer",
+    "htf": "HeatTransferInFluids",
     "structuralmechanics": "SolidMechanics",
     "solid": "SolidMechanics",
     "solid_mechanics": "SolidMechanics",
@@ -81,7 +87,8 @@ PHYSICS_ALIASES: dict[str, str] = {
     "cfd": "LaminarFlow",
     "spf": "LaminarFlow",
     "laminar": "LaminarFlow",
-    "ec": "ElectricCurrents",
+    "ec": "ConductiveMedia",
+    "electriccurrents": "ConductiveMedia",
     "mf": "MagneticFields",
     "acoustics": "PressureAcoustics",
     "pressure_acoustics": "PressureAcoustics",
@@ -142,7 +149,7 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
         "WeakContribution": "Weak-form boundary contribution (property: weak)",
         "PeriodicCondition": "Periodic boundary condition",
     },
-    "ElectricCurrents": {
+    "ConductiveMedia": {
         "ElectricPotential": "Fixed electric potential (property: V0)",
         "Ground": "Zero-potential ground boundary",
         "NormalCurrentDensity": "Normal current density (property: Jn)",
@@ -171,6 +178,11 @@ BOUNDARY_ALIASES: dict[str, dict[str, str]] = {
         "absorbingboundary": "LowReflectingBoundary",
     },
     "Electrostatics": {
+        "voltage": "ElectricPotential",
+        "potential": "ElectricPotential",
+        "gnd": "Ground",
+    },
+    "ConductiveMedia": {
         "voltage": "ElectricPotential",
         "potential": "ElectricPotential",
         "gnd": "Ground",
@@ -323,16 +335,22 @@ def validate_physics_tag(
         alias = PHYSICS_ALIASES.get(raw.lower())
         if alias is not None:
             warnings.append(
-                f"Auto-corrected physics interface tag '{raw}' to verified tag '{alias}'."
+                f"Auto-corrected physics interface tag '{raw}' to Java tag '{alias}'."
             )
             resolved = alias
         else:
             warnings.append(
-                f"Physics tag '{raw}' is not in the verified 6.4 registry; "
+                f"Physics tag '{raw}' is not in the API registry; "
                 "passing through directly to COMSOL Java API."
             )
 
-    if resolved == "HeatTransfer" and session_mode == "stand-alone":
+    if comsol_version and not comsol_version.startswith("6.4") and resolved in VERIFIED_PHYSICS:
+        warnings.append(
+            f"{resolved} on COMSOL {comsol_version} requires local verification. "
+            "Published numerical benchmarks used 6.4."
+        )
+
+    if resolved in ("HeatTransfer", "HeatTransferInFluids") and session_mode == "stand-alone":
         ver_note = comsol_version or "6.4"
         if ver_note.startswith("6.4"):
             warnings.append(
@@ -348,6 +366,8 @@ def validate_boundary_tag(physics_interface: str, feature_type: str) -> tuple[st
     """Resolve common LLM hallucinated boundary/domain feature tags."""
     warnings: list[str] = []
     raw = feature_type.strip()
+    if physics_interface == "HeatTransferInFluids":
+        physics_interface = "HeatTransfer"
     aliases = BOUNDARY_ALIASES.get(physics_interface, {})
     verified = VERIFIED_BOUNDARY_FEATURES.get(physics_interface, {})
 
@@ -357,7 +377,7 @@ def validate_boundary_tag(physics_interface: str, feature_type: str) -> tuple[st
     alias = aliases.get(raw.lower())
     if alias is not None:
         warnings.append(
-            f"Auto-corrected {physics_interface} feature '{raw}' to verified tag '{alias}'."
+            f"Auto-corrected {physics_interface} feature '{raw}' to Java tag '{alias}'."
         )
         return alias, warnings
 
@@ -365,10 +385,12 @@ def validate_boundary_tag(physics_interface: str, feature_type: str) -> tuple[st
 
 
 def export_verified_tags_doc() -> str:
-    """Render verified COMSOL 6.4 tags and pitfalls as JSON for MCP resource clients."""
+    """Render the legacy tag catalog with per-interface version notes and pitfalls as JSON for MCP resource clients."""
     payload = {
         "comsol_version": "6.4",
         "recommended_session_mode": "client-server",
+        "scope": "Legacy tag catalog. Version notes are not numerical validation. "
+                 "See comsol://api/capabilities for benchmark coverage.",
         "verified_physics": VERIFIED_PHYSICS,
         "physics_aliases": PHYSICS_ALIASES,
         "verified_boundary_features": VERIFIED_BOUNDARY_FEATURES,

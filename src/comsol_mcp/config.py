@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from comsol_mcp.versions import parse_comsol_version
+
 BackendMode = Literal["live", "mock"]
 SessionMode = Literal["client-server", "stand-alone"]
 TransportMode = Literal["stdio", "streamable-http"]
@@ -45,9 +47,13 @@ class ComsolMcpConfig:
     unsafe_no_auth: bool = False
     comsol_host: str = "localhost"
     comsol_port: int | None = None
+    comsol_version: str | None = None
+
+    def __post_init__(self) -> None:
+        self.comsol_version = parse_comsol_version(self.comsol_version)
 
     @classmethod
-    def from_env(cls) -> ComsolMcpConfig:
+    def from_env(cls, *, comsol_version: str | None = None) -> ComsolMcpConfig:
         """Build configuration from COMSOL_MCP_* environment variables."""
         backend_raw = os.getenv("COMSOL_MCP_BACKEND", "live").strip().lower()
         backend: BackendMode = "mock" if backend_raw == "mock" else "live"
@@ -69,6 +75,8 @@ class ComsolMcpConfig:
         unsafe_no_auth = _parse_bool(os.getenv("COMSOL_MCP_UNSAFE_NO_AUTH"))
         comsol_host = os.getenv("COMSOL_MCP_COMSOL_HOST", "localhost").strip() or "localhost"
         comsol_port = _parse_int(os.getenv("COMSOL_MCP_COMSOL_PORT"))
+        if comsol_version is None:
+            comsol_version = os.getenv("COMSOL_MCP_COMSOL_VERSION")
 
         return cls(
             backend=backend,
@@ -82,4 +90,5 @@ class ComsolMcpConfig:
             unsafe_no_auth=unsafe_no_auth,
             comsol_host=comsol_host,
             comsol_port=comsol_port,
+            comsol_version=comsol_version,
         )

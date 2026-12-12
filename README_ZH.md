@@ -6,17 +6,30 @@
 
 [快速开始](#快速开始) · [真机验证结果](#真机验证结果) · [版本兼容与社区](#comsol-版本兼容性与社区) · [发行版](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [English](README.md)
 
+![焦耳热实测。左图为 2 V 棒体温度示意，右图比较不同电压下的 COMSOL 节点值与解析解](docs/images/joule-heating.svg)
+
+电压从 **1 V 增至 2 V**，这根恒电导率棒的峰值温升从 **12.5 K 增至 50.0 K**。右图圆点来自 COMSOL 6.4.0.293 的节点导出，实线为解析解。左图网格为示意。
+
+[电热与非等温流实测](docs/verification/multiphysics.md#中文说明) · [Python / MCP 算例](examples/08_joule_heating.py) · [独立 Java 算例](examples/java/README.md#中文说明)
+
+<details>
+<summary>查看免许可证的 Mock 演示</summary>
+
 ![三维稳态导热的 Mock 动态演示，包括连接 MCP、选择边界、求解前预检和导出温度场](docs/images/mock-mcp-demo.gif)
 
 *独立 Python 客户端通过 stdio 调用 MCP 服务。Mock 模式无需安装 COMSOL，演示中的场值为合成结果。*
 
+</details>
+
 ## 真机验证结果
+
+当前源码版在 Windows 上通过 9 项真机回归测试。[新增电热与流热验证](docs/verification/multiphysics.md#中文说明)单独列出，保留下方原始基准数据。
 
 在 Windows 与 COMSOL 6.4.0.293 环境中，独立 MCP 客户端完成了稳态导热、静电、悬臂梁弯曲和热力耦合 **4 组共 16 个工况**，其中 **15 个达到设定容差**。
 
 - 悬臂梁粗网格的梁端位移误差为 **3.44%**，超过 3% 容差。加密到 421 个单元后，误差降至 **0.67%**。
 - 两端温差为 100 K 时，铝棒自由端平均轴向位移为 **115.069 µm**，一维参考值为 **115.000 µm**。两个独立 stdio 进程与一个本机 HTTP 进程导出的节点 CSV 完全一致。
-- **8 项 COMSOL 实机回归测试全部通过**，其中包含 Windows stdio 启动 JVM 的修复验证。4 个代表性模型重开后，场值统计与保存前一致。
+- **原版 8 项 COMSOL 实机回归测试全部通过**，其中包含 Windows stdio 启动 JVM 的修复验证。4 个代表性模型重开后，场值统计与保存前一致。
 
 [实验方法与结果图](docs/verification/comsol-64-windows.md#中文说明) · [16 个工况汇总 CSV](docs/verification/cases.csv) · [复现脚本](examples/05_live_verification_matrix.py)
 
@@ -197,7 +210,9 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 - **按 COMSOL 6.4 已验证的方式建模和求解。** 默认使用 `client-server` 运行传热，处理已验证的 Java 标签与 JPype 类型，并支持求解前预检。
 - **接管现有模型扫参，并复现分享结果。** 支持打开已有 `.mph` 文件做参数化扫描，覆盖保存时自动生成 `.bak-*` 时间戳备份，为预检、场评估与导出文件附带 SHA-256 溯源指纹，并可导出可独立运行的 `mph` Python 脚本、节点 CSV 和 PNG 场切片。
 
-## 支持的多物理场场景示例
+<a name="支持的多物理场场景示例"></a>
+
+## 多物理场概念图
 
 ![多物理场可视化示意：硅芯片 TSV 导热、微电极静电场、微通道层流与压力声学谐振腔](docs/images/multiphysics-showcase.png)
 
@@ -237,14 +252,15 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 
 | 分类 | 工具列表 |
 | :--- | :--- |
-| **系统体检与模型管理** | `comsol_doctor`, `model_create`, `model_manage`（支持 `open`/`save`/`close`/`list`/`inspect`/`inspect_file`/`export_script`） |
+| **系统体检与模型管理** | `comsol_doctor`, `model_create`, `model_manage`（支持 `open`/`save`/`close`/`list`/`inspect`/`inspect_file`/`export_script`/`export_java`） |
 | **参数与几何** | `param_set`, `geom_add_primitive`, `geom_operation`, `geom_build` |
 | **选择集、材料与物理场** | `selection_create`, `material_define`（内置 12 种常见工程材料模板）, `physics_add`, `boundary_add`, `multiphysics_add` |
 | **网格、预检与求解** | `mesh_build`, `model_preflight_check`, `study_solve`（支持同步/异步 `job_id`）, `job_status` |
 | **后处理与导出** | `field_evaluate`（场统计 + NumPy 最近网格节点探针）, `result_export`（2D 切片 PNG 云图 / CSV 数据） |
 
 ### MCP Resources & Prompts
-- `comsol://api/verified-tags/6.4` — 已验证物理场、边界、材料和研究标签注册表。
+- `comsol://api/capabilities` — 可选版本、各耦合所需物理场、绑定参数及实测范围。
+- `comsol://api/verified-tags/6.4` — 旧版 API 标签注册表，附各接口版本备注。
 - `comsol://guides/live-gui-session` — 共享实时 COMSOL Desktop GUI 会话操作指南（`--comsol-port`）。
 - `comsol://knowledge/physics-guides` — 内置物理场快速配置指南（传热、力学、热膨胀、静电、层流、声学、PDE）。
 - `comsol://knowledge/troubleshooting` — COMSOL 6.4 / MPh / JPype 高频报错与解决方案库。
@@ -255,7 +271,25 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 
 ## COMSOL 版本兼容性与社区
 
-API 校验层覆盖 **COMSOL Multiphysics 6.0–6.4**，并已在 **COMSOL 6.4.0.293 (Windows)** 完成 16 组真机算例验证。如果你使用的是 **COMSOL 6.0–6.3** 或 **Linux / macOS** 工作站，欢迎运行 `comsol-mcp doctor --check-live` 并在 GitHub Discussions 打卡反馈或投票后续物理场优先级：
+在源码版中，`doctor`、`serve` 和验证脚本可选 `6.1`、`6.2`、`6.3`、`6.4` 或 `auto`。可通过环境变量 `COMSOL_MCP_COMSOL_VERSION` 设定默认值。命令行优先。切换版本要启动新进程。未安装指定版本或运行时版本不符时会报错。
+
+| 版本或场景 | 已核实范围 |
+| --- | --- |
+| 6.1、6.2、6.3 | 启动参数、错版拦截与 Mock 流程通过离线测试。尚无对应真机求解记录 |
+| 6.4.0.293 Windows | 已做导热、静电、固体、热膨胀、电热及非等温流实测。各算例判据见验证页 |
+| 声固耦合 | 已查验节点与接口绑定。单一实体上选区为空，未验证声固求解 |
+
+从源码仓库根目录运行以下命令。已发布的 0.4.0 不包含本次新增功能。
+
+```bash
+python -m pip install -e ".[dev,comsol]"
+comsol-mcp doctor --comsol-version 6.4 --check-live
+comsol-mcp serve --comsol-version 6.4 --session client-server
+```
+
+将 `6.4` 换成安装版本即可。`auto` 使用 MPh 的自动发现。先核对许可模块，再用新目录验证。旧版模型请另存副本，避免覆盖后无法用原版本打开。`model_manage(action="export_java", model_id=..., path="Bar2V.java")` 可从真机导出原生 Java 源文件。分享前检查本地路径和历史操作。
+
+[完整复现步骤及能力边界](docs/verification/multiphysics.md#中文说明) · [同类项目调研](docs/research/comsol-projects.zh.md)
 
 - [v0.3.0 PyPI 发布公告与真机验证摘要](https://github.com/lesong521-cell/COMSOL-MCP/discussions/1)
 - [COMSOL 6.0–6.4 版本兼容打卡与路线图投票](https://github.com/lesong521-cell/COMSOL-MCP/discussions/2)
@@ -282,6 +316,8 @@ python examples/05_live_verification_matrix.py --output-dir outputs/live-verific
 ---
 
 ## 学术引用与开源协议
+
+<img src="docs/images/canva-joule.png" align="right" width="180" alt="项目电热概念插画，由 Canva 生成">
 
 如果本项目对你的科研或工程有帮助，可使用 GitHub 页面右侧的 **Cite this repository** 引用（基于 [CITATION.cff](CITATION.cff)）。
 

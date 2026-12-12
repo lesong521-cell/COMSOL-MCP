@@ -20,6 +20,7 @@ from comsol_mcp.backends.postprocess import (
 )
 from comsol_mcp.codegen import ScriptRecorder
 from comsol_mcp.config import ComsolMcpConfig
+from comsol_mcp.guardrails.couplings import resolve_coupling
 from comsol_mcp.guardrails.expressions import check_unit_hint, lint_expression
 from comsol_mcp.guardrails.registry import (
     MATERIAL_PRESETS,
@@ -57,7 +58,8 @@ class MockBackend:
 
     def doctor(self, check_live: bool = False) -> dict[str, Any]:
         warnings = []
-        if self.config.session == "stand-alone":
+        selected = self.config.comsol_version or "6.4"
+        if self.config.session == "stand-alone" and selected == "6.4":
             warnings.append(
                 "Session is set to 'stand-alone'; COMSOL 6.4 HeatTransfer crashes in stand-alone "
                 "mode. Prefer 'client-server'."
@@ -71,9 +73,12 @@ class MockBackend:
                 "workspace_dir": (
                     str(self.config.workspace_dir) if self.config.workspace_dir else None
                 ),
-                "comsol_version": "6.4 (mocked)",
+                "requested_version": self.config.comsol_version or "auto",
+                "selected_version": selected,
+                "comsol_version": f"{selected} (mocked)",
+                "live_connected": False,
                 "check_live_requested": check_live,
-                "licensed_modules_count": 47 if check_live else None,
+                "licensed_modules_count": None,
                 "open_models": len(self._models),
             },
             warnings=warnings,
@@ -100,6 +105,8 @@ class MockBackend:
             component_tag=component_tag,
             geom_tag=geom_tag,
             session_mode=self.config.session,
+            cores=self.config.cores,
+            comsol_version=self.config.comsol_version,
         )
         self._models[model_id] = _MockModelState(
             model_id=model_id,
@@ -141,6 +148,8 @@ class MockBackend:
             component_tag="comp1",
             geom_tag="geom1",
             session_mode=self.config.session,
+            cores=self.config.cores,
+            comsol_version=self.config.comsol_version,
             loaded_from=str(target),
         )
         self._models[model_id] = _MockModelState(
@@ -198,6 +207,14 @@ class MockBackend:
         return ok_response(
             save_data,
             warnings=["MockBackend wrote a dry-run placeholder file instead of binary .mph."],
+        )
+
+    def model_export_java(self, model_id: str, path: str) -> dict[str, Any]:
+        if model_id not in self._models:
+            return self._missing_model(model_id)
+        return err_response(
+            "Native Java export requires the live COMSOL backend.",
+            next_steps=["Use model_manage(action='export_script') for a Python script in Mock mode."],
         )
 
     def model_close(self, model_id: str) -> dict[str, Any]:
@@ -465,7 +482,9 @@ class MockBackend:
         if state is None:
             return self._missing_model(model_id)
         resolved, warnings, errors = validate_physics_tag(
-            interface, session_mode=self.config.session, comsol_version="6.4"
+            interface,
+            session_mode=self.config.session,
+            comsol_version=self.config.comsol_version or "6.4",
         )
         if errors:
             return err_response(errors, warnings=warnings)
@@ -548,17 +567,16 @@ class MockBackend:
         state = self._get(model_id)
         if state is None:
             return self._missing_model(model_id)
-        opts = dict(options or {})
-        warnings: list[str] = []
+        if any(mp["tag"] == tag for mp in state.multiphysics):
+            return err_response(f"Duplicate coupling tag '{tag}'.")
+        try:
+            coupling, java_type, opts, warnings = resolve_coupling(
+                state.physics, coupling, options, state.geom_tag
+            )
+        except ValueError as exc:
+            return err_response(str(exc))
         if coupling == "ThermalExpansion":
-            try:
-                solid_tag = validate_tag(str(opts.get("solid_tag", "solid")), "solid_tag")
-            except ValueError as exc:
-                return err_response(str(exc))
-            if solid_tag not in state.physics:
-                return err_response(
-                    f"ThermalExpansion requires an existing SolidMechanics interface '{solid_tag}'."
-                )
+            solid_tag = opts["solid_tag"]
             tref = str(opts.get("Tref", "293.15 [K]"))
             temp_expr = str(opts.get("temp_expr", "T"))
             alpha = str(opts["alpha"]) if opts.get("alpha") is not None else None
@@ -574,7 +592,11 @@ class MockBackend:
                 "Routed ThermalExpansion via SolidMechanics lemm1 sub-feature "
                 "(COMSOL 6.4 verified)."
             )
+        else:
+            state.recorder.record_coupling(tag, java_type, opts)
         entry = {"tag": tag, "coupling": coupling, "options": opts}
+        if coupling != "ThermalExpansion":
+            entry["java_type"] = java_type
         state.multiphysics.append(entry)
         state.solved = False
         return ok_response({"model_id": model_id, "multiphysics": entry}, warnings=warnings)

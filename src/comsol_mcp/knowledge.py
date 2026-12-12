@@ -1,11 +1,14 @@
-"""Embedded COMSOL Multiphysics 6.0-6.4 knowledge guides and troubleshooting references."""
+"""Embedded COMSOL Multiphysics knowledge guides and troubleshooting references."""
 
 from __future__ import annotations
 
 
 def get_physics_guides_markdown() -> str:
-    """Return concise physics setup recipes verified against COMSOL 6.0-6.4."""
-    return """# COMSOL Physics Quick Guides (6.0–6.4)
+    """Describe recipes and their evidence limits."""
+    return """# COMSOL Physics Quick Guides
+
+Use comsol://api/capabilities for evidence. Target 6.1–6.4 with --comsol-version.
+Live benchmarks cover specific models on 6.4. Check modules with comsol_doctor(check_live=True).
 
 ## 1. Heat Transfer (`HeatTransfer`)
 - **Session requirement (6.4)**: Always use `--session client-server` (default). `stand-alone` triggers an ASHRAE SQLite/SLF4J crash in the embedded JVM.
@@ -31,7 +34,18 @@ def get_physics_guides_markdown() -> str:
 - **Required material properties**: `density`, `dynamicviscosity`.
 - **Verified boundaries**: `InletBoundary` (`U0in`), `OutletBoundary` (`p0`), `Wall`.
 
-## 5. Pressure Acoustics (`PressureAcoustics`) & PDE Interfaces
+## 5. Coupled models
+- Joule heating uses ElectricCurrents (Java ConductiveMedia), HeatTransfer and
+  multiphysics_add(coupling="JouleHeating", options={"ec_tag":"ec","heat_tag":"ht"}).
+  Specify electricconductivity and thermalconductivity. Check V, ec.Qh and T.
+- For a single fluid region use LaminarFlow and HeatTransferInFluids with
+  NonIsothermalFlow (flow_tag, heat_tag). Inspect the selected domain count.
+- AcousticStructureBoundary (acoustic_tag, solid_tag) needs a fluid-solid boundary.
+  Node creation has been checked. No acoustic solve has been validated here.
+- With multiple interfaces, bind the intended tags explicitly. For native COMSOL
+  types outside these recipes, pass Java properties and verify them in the model.
+
+## 6. Pressure Acoustics (`PressureAcoustics`) & PDE Interfaces
 - **Acoustics**: `SoundHard`, `SoundSoft`, `Pressure` (`p0`), `Impedance` (`Zn`), `NormalVelocity` (`nvel`), `PlaneWaveRadiation`, `SphericalWaveRadiation`.
 - **PDE interfaces**: `CoefficientFormPDE`, `GeneralFormPDE`, `WeakFormPDE` with `DirichletBoundary` (`r`), `FluxBoundary` (`g`, `q`), `ZeroFluxBoundary`.
 """

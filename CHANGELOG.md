@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Select COMSOL 6.1–6.4 with `--comsol-version`, inspect installations, and reject mismatched MPh and Java versions. Live numerical checks cover 6.4.
+- Add coupling bindings, a machine-readable capability resource, a three-bias electrical heating benchmark, nonisothermal flow controls and a reproducible SVG report.
+- Export native Java source with `model_manage(action="export_java")` and run an independent COMSOL Java batch example.
+
+### Fixed
+- Resolve `ElectricCurrents` to `ConductiveMedia`. Include native coupling nodes in Python replay and recover native couplings and default elastic-material thermal expansion on reopen.
+- Preserve the requested core count and the selected installation in live replay scripts. Flag empty coupling selections at preflight.
+
 ## [0.4.0] - 2026-12-11
 
 ### Added

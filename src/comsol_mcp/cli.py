@@ -13,6 +13,7 @@ from comsol_mcp.config import ComsolMcpConfig
 from comsol_mcp.mph_inspector import inspect_mph_file
 from comsol_mcp.security import validate_http_security
 from comsol_mcp.server import create_server
+from comsol_mcp.versions import COMSOL_VERSIONS
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -112,6 +113,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Workspace directory to report in diagnostics",
     )
 
+    for command in (serve_p, doc_p):
+        command.add_argument(
+            "--comsol-version",
+            choices=("auto", *COMSOL_VERSIONS),
+            help="Select a COMSOL installation (default: COMSOL_MCP_COMSOL_VERSION or auto)",
+        )
+
     insp_p = sub.add_parser(
         "inspect",
         help="Inspect a saved .mph archive offline without launching COMSOL",
@@ -131,7 +139,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
 
-    cfg = ComsolMcpConfig.from_env()
+    try:
+        cfg = ComsolMcpConfig.from_env(comsol_version=getattr(args, "comsol_version", "auto"))
+    except ValueError as exc:
+        parser.error(str(exc))
     if getattr(args, "backend", None):
         cfg.backend = args.backend
     if getattr(args, "session", None):

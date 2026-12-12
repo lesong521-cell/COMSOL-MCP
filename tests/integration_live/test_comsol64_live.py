@@ -1,8 +1,9 @@
-"""Live COMSOL 6.4 integration tests using a single shared client-server session."""
+"""Live COMSOL tests. Pin COMSOL_MCP_COMSOL_VERSION to test one installation per process."""
 
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from collections.abc import Iterator
 from datetime import timedelta
@@ -21,18 +22,25 @@ pytestmark = pytest.mark.live_comsol
 
 @pytest.fixture(scope="module")
 def live_backend() -> Iterator[LiveBackend]:
-    backend = LiveBackend(ComsolMcpConfig(backend="live", session="client-server", cores=2))
+    version = os.getenv("COMSOL_MCP_COMSOL_VERSION")
+    backend = LiveBackend(
+        ComsolMcpConfig(backend="live", session="client-server", cores=2, comsol_version=version)
+    )
     doc = backend.doctor(check_live=True)
     if not doc.get("ok"):
-        pytest.skip(f"Local COMSOL 6.4 unavailable: {doc.get('errors')}")
+        if backend.config.comsol_version:
+            pytest.fail(f"Requested COMSOL installation unavailable: {doc.get('errors')}")
+        pytest.skip(f"Local COMSOL unavailable: {doc.get('errors')}")
     yield backend
     backend.shutdown()
 
 
-def test_live_doctor_reports_64_and_modules(live_backend: LiveBackend) -> None:
+def test_live_doctor_reports_selected_version_and_modules(live_backend: LiveBackend) -> None:
     doc = live_backend.doctor(check_live=True)
     assert doc["ok"] is True
-    assert str(doc["data"]["comsol_version"]).startswith("6.4")
+    expected = live_backend.config.comsol_version or doc["data"]["selected_version"]
+    assert doc["data"]["comsol_version"] == expected
+    assert expected in doc["data"]["runtime_version"]
     assert doc["data"]["licensed_modules_count"] > 0
 
 
@@ -41,7 +49,19 @@ def test_live_windows_stdio_starts_jvm(live_backend: LiveBackend, tmp_path: Path
     # The fixture confirms that failures in the subprocess are specific to the stdio path.
     server = StdioServerParameters(
         command=sys.executable,
-        args=["-X", "utf8", "-m", "comsol_mcp.cli", "serve", "--backend", "live", "--cores", "2"],
+        args=[
+            "-X",
+            "utf8",
+            "-m",
+            "comsol_mcp.cli",
+            "serve",
+            "--backend",
+            "live",
+            "--cores",
+            "2",
+            "--comsol-version",
+            live_backend.config.comsol_version or "auto",
+        ],
     )
 
     async def check() -> None:
@@ -268,7 +288,7 @@ def test_live_3d_electrostatics(live_backend: LiveBackend) -> None:
         live_backend.model_close(model_id)
 
 
-def test_live_3d_coupled_thermal_expansion(live_backend: LiveBackend) -> None:
+def test_live_3d_coupled_thermal_expansion(live_backend: LiveBackend, tmp_path: Path) -> None:
     created = live_backend.model_create("LiveCoupledThermalExp3D", dim=3)
     assert created["ok"] is True
     model_id = created["data"]["model_id"]
@@ -360,6 +380,17 @@ def test_live_3d_coupled_thermal_expansion(live_backend: LiveBackend) -> None:
         assert 1.0e-4 < ev_d["data"]["stats"]["max"] < 1.35e-4
 
         compile(live_backend.get_model_script(model_id), "<live_coupled>", "exec")
+        saved = live_backend.model_save(model_id, str(tmp_path / "expansion.mph"))
+        assert saved["ok"], saved
+        live_backend.model_close(model_id)
+        opened = live_backend.model_open(saved["data"]["saved_path"])
+        assert opened["ok"], opened
+        model_id = opened["data"]["model_id"]
+        terms = live_backend.get_model_tree(model_id)["multiphysics"]
+        assert len(terms) == 1, opened
+        assert terms[0]["coupling"] == "ThermalExpansion"
+        assert terms[0]["options"]["solid_tag"] == "solid"
+        assert terms[0]["options"]["temp_expr"] == "T"
     finally:
         live_backend.model_close(model_id)
 
@@ -497,3 +528,89 @@ def test_live_save_and_reopen_solved_mph(live_backend: LiveBackend, tmp_path: Pa
             live_backend.model_close(model_id)
         if reopened_id:
             live_backend.model_close(reopened_id)
+
+
+def test_live_nonisothermal_flow_against_zero_flow(
+    live_backend: LiveBackend, tmp_path: Path
+) -> None:
+    """With an imposed downstream hot face, advection should cool the channel center."""
+    b = live_backend
+    mid = b.model_create("HeatedChannel")["data"]["model_id"]
+    try:
+        assert b.param_set(mid, {"U_in": "0[m/s]"})["ok"]
+        assert b.geom_add_primitive(mid, "Block", "bar", {"size": ["0.1", "0.02", "0.02"]})["ok"]
+        faces = b.geom_build(mid)["data"]["boundaries"]
+        ends = {
+            label: [f["id"] for f in faces if label in f["labels"]] for label in ("x_min", "x_max")
+        }
+        assert len(ends["x_min"]) == len(ends["x_max"]) == 1
+        props = {
+            "density": "1000[kg/m^3]",
+            "dynamicviscosity": "0.001[Pa*s]",
+            "thermalconductivity": "0.6[W/(m*K)]",
+            "heatcapacity": "4180[J/(kg*K)]",
+            "ratioofspecificheat": "1",
+            "thermalexpansioncoefficient": "0.0002[1/K]",
+        }
+        assert b.material_define(mid, "mat1", "Fluid", props)["ok"]
+        assert b.physics_add(mid, "ht", "HeatTransferInFluids")["ok"]
+        assert b.physics_add(mid, "spf", "LaminarFlow")["ok"]
+        for tag, key, feature, values, side in [
+            ("ht", "tin", "TemperatureBoundary", {"T0": "300[K]"}, "x_min"),
+            ("ht", "tout", "TemperatureBoundary", {"T0": "310[K]"}, "x_max"),
+            ("spf", "inl", "InletBoundary", {"U0in": "U_in"}, "x_min"),
+            ("spf", "outl", "OutletBoundary", {"p0": "0[Pa]"}, "x_max"),
+        ]:
+            bc = b.boundary_add(mid, tag, key, feature, 2, values, "entities", entities=ends[side])
+            assert bc["ok"], bc
+        failed = b.multiphysics_add(mid, "nitf", "NonIsothermalFlow", {"invalidPropForTest": "1"})
+        assert not failed["ok"]
+        assert b.get_model_tree(mid)["multiphysics"] == []
+        result = b.multiphysics_add(mid, "nitf", "NonIsothermalFlow")
+        assert result["ok"], result
+        node = result["data"]["multiphysics"]
+        assert node["selected_entities"] == 1 and node["active"]
+        mesh = b.mesh_build(mid, preset="normal")
+        assert mesh["ok"], mesh
+        assert not run_preflight(b.get_model_tree(mid))[0]
+
+        def solve() -> tuple[float, float]:
+            solved = b.study_solve(mid, step_params={"usestol": "on", "stol": "1e-6"})
+            assert solved["ok"], solved
+            t = b.field_evaluate(mid, "T", unit="K", points=[[0.05, 0.01, 0.01]])["data"]
+            assert 299.99 < t["stats"]["min"] < 300.01
+            assert 309.99 < t["stats"]["max"] < 310.01
+            probe = t["probes"][0]
+            assert probe["distance"] < 0.005
+            residual = probe["value"] - (300 + 100 * probe["nearest_coords"][0])
+            speed = b.field_evaluate(mid, "spf.U", unit="m/s", stats_only=True)["data"]["stats"][
+                "max"
+            ]
+            print("Flow check", probe, "residual_K", residual, "max_speed_m_s", speed)
+            return residual, speed
+
+        zero, stationary_speed = solve()
+        assert abs(zero) < 0.01 and stationary_speed < 1e-10
+        assert b.param_set(mid, {"U_in": "1e-6[m/s]"})["ok"]
+        # A parameter change invalidates the geometry and mesh, even for a BC input.
+        assert b.geom_build(mid)["ok"]
+        assert b.mesh_build(mid, preset="normal")["ok"]
+        flowing, speed = solve()
+        assert flowing < -0.1 and 0.5e-6 < speed < 4e-6
+
+        path = tmp_path / "HeatedChannel.java"
+        java = b.model_export_java(mid, str(path))
+        assert java["ok"], java
+        assert b"NonIsothermalFlow" in path.read_bytes()
+        saved = b.model_save(mid, str(tmp_path / "flow.mph"))
+        assert saved["ok"], saved
+        b.model_close(mid)
+        opened = b.model_open(saved["data"]["saved_path"])
+        assert opened["ok"], opened
+        mid = opened["data"]["model_id"]
+        reloaded = b.get_model_tree(mid)["multiphysics"][0]
+        assert reloaded["coupling"] == "NonIsothermalFlow"
+        assert reloaded["active"] and reloaded["selected_entities"] == 1
+        assert reloaded["options"] == {"Fluid_physics": "spf", "Heat_physics": "ht"}
+    finally:
+        b.model_close(mid)

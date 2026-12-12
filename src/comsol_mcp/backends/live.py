@@ -1,11 +1,14 @@
-"""COMSOL Multiphysics 6.0-6.4 LiveBackend powered by mph and JPype."""
+"""COMSOL Multiphysics LiveBackend powered by MPh and JPype."""
 
 from __future__ import annotations
 
+import re
 import threading
 import uuid
-from dataclasses import dataclass
+from contextlib import suppress
+from dataclasses import dataclass, replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import numpy as np
@@ -21,6 +24,7 @@ from comsol_mcp.backends.postprocess import (
 )
 from comsol_mcp.codegen import ScriptRecorder
 from comsol_mcp.config import ComsolMcpConfig
+from comsol_mcp.guardrails.couplings import read_coupling, read_expansion_features, resolve_coupling
 from comsol_mcp.guardrails.expressions import check_unit_hint, lint_expression
 from comsol_mcp.guardrails.registry import (
     MATERIAL_PRESETS,
@@ -33,6 +37,7 @@ from comsol_mcp.guardrails.selections import normalize_selection_kind, normalize
 from comsol_mcp.models import err_response, ok_response
 from comsol_mcp.security import CAD_IMPORT_SUFFIXES, validate_file_path, validate_tag
 from comsol_mcp.spatial import classify_boundaries
+from comsol_mcp.versions import release_line, verify_runtime
 
 
 @dataclass
@@ -53,13 +58,16 @@ def _serialize_discovered(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 class LiveBackend:
-    """Thread-safe COMSOL 6.4 backend defaulting to client-server mode."""
+    """Thread-safe COMSOL backend defaulting to client-server mode."""
 
     def __init__(self, config: ComsolMcpConfig | None = None) -> None:
         self.config = config or ComsolMcpConfig.from_env()
+        if self.config.comsol_port is not None:
+            self.config = replace(self.config, session="client-server")
         self._lock = threading.RLock()
         self._client: Any | None = None
-        self._comsol_version: str = "6.4"
+        self._comsol_version = self.config.comsol_version
+        self._runtime_version: str | None = None
         self._models: dict[str, _LiveModelState] = {}
 
     @staticmethod
@@ -71,25 +79,38 @@ class LiveBackend:
 
     def _ensure_client(self) -> Any:
         with self._lock:
+            requested = self.config.comsol_version
             if self._client is not None:
+                if requested and self._comsol_version != requested:
+                    raise RuntimeError("Switching COMSOL versions requires a fresh process.")
                 return self._client
             mph, _ = self._import_comsol()
+            selected = requested or str(mph.discovery.backend()["name"])
             kwargs: dict[str, Any] = {}
             if self.config.cores is not None:
                 kwargs["cores"] = self.config.cores
+            if requested is not None:
+                kwargs["version"] = requested
+            mph.option("session", self.config.session)
             if self.config.comsol_port is not None:
-                mph.option("session", "client-server")
-                self._client = mph.Client(
+                client = mph.Client(
                     port=self.config.comsol_port,
                     host=self.config.comsol_host,
                     **kwargs,
                 )
             else:
-                mph.option("session", self.config.session)
-                self._client = mph.start(**kwargs)
-            ver = getattr(self._client, "version", None)
-            if ver:
-                self._comsol_version = str(ver)
+                client = mph.start(**kwargs)
+            try:
+                self._runtime_version = verify_runtime(client, selected)
+            except Exception:
+                # Only detach our own explicit connection. mph.start may have
+                # returned a pre-existing client that belongs to another caller.
+                if self.config.comsol_port is not None:
+                    with suppress(Exception):
+                        client.disconnect()
+                raise
+            self._comsol_version = release_line(self._runtime_version)
+            self._client = client
             return self._client
 
     def _missing_model(self, model_id: str) -> dict[str, Any]:
@@ -142,41 +163,58 @@ class LiveBackend:
 
     def doctor(self, check_live: bool = False) -> dict[str, Any]:
         warnings: list[str] = []
+        info: dict[str, Any] = {
+            "backend": "live",
+            "session": self.config.session,
+            "requested_version": self.config.comsol_version or "auto",
+        }
         try:
             mph, jpype = self._import_comsol()
         except ImportError as exc:
             return err_response(
                 f"COMSOL live dependencies missing ({exc}).",
-                data={"backend": "live", "session": self.config.session},
+                data=info,
                 next_steps=['Install live dependencies via: pip install "comsol-mcp[comsol]"'],
             )
 
         with self._lock:
-            open_count = len(self._models)
-
-        info: dict[str, Any] = {
-            "backend": "live",
-            "session": self.config.session,
-            "comsol_host": self.config.comsol_host,
-            "comsol_port": self.config.comsol_port,
-            "workspace_dir": str(self.config.workspace_dir) if self.config.workspace_dir else None,
-            "mph_version": getattr(mph, "__version__", "unknown"),
-            "jpype_version": getattr(jpype, "__version__", "unknown"),
-            "open_models": open_count,
-        }
+            info.update(
+                comsol_host=self.config.comsol_host,
+                comsol_port=self.config.comsol_port,
+                workspace_dir=str(self.config.workspace_dir) if self.config.workspace_dir else None,
+                mph_version=getattr(mph, "__version__", "unknown"),
+                jpype_version=getattr(jpype, "__version__", "unknown"),
+                open_models=len(self._models),
+                live_connected=self._client is not None,
+            )
+            if self._client is not None:
+                info["comsol_version"] = str(self._client.version)
+                info["runtime_version"] = self._runtime_version
 
         try:
-            discovered = mph.discovery.backend()
+            info["installed_versions"] = [str(b["name"]) for b in mph.discovery.find_backends()]
+        except Exception:
+            # find_backends is an internal MPh convenience. Older releases may lack it.
+            info["installed_versions"] = None
+            warnings.append("Installation list unavailable. Checking the selected release directly.")
+        try:
+            discovered = mph.discovery.backend(self.config.comsol_version)
             info["discovered"] = _serialize_discovered(discovered)
-            self._comsol_version = str(discovered.get("name", self._comsol_version))
+            selected = str(discovered["name"])
+            info["selected_version"] = selected
         except Exception as exc:
             return err_response(
                 f"Could not locate COMSOL installation: {exc}",
                 data=info,
-                next_steps=["Verify COMSOL 6.0-6.4 is installed or use '--backend mock'."],
+                next_steps=["Check installed_versions, use --comsol-version auto or --backend mock."],
             )
 
-        if self.config.session == "stand-alone" and self._comsol_version.startswith("6.4"):
+        if release_line(selected) != "6.4":
+            warnings.append(
+                "This project's published live benchmarks cover COMSOL 6.4. "
+                "Validate this installation with representative models before relying on results."
+            )
+        elif self.config.session == "stand-alone":
             warnings.append(
                 "COMSOL 6.4 detected in 'stand-alone' mode: HeatTransfer fails due to ASHRAE "
                 "SQLite/SLF4J initialization in embedded JVM. Use '--session client-server'."
@@ -189,6 +227,7 @@ class LiveBackend:
                     modules = list(client.modules())
                     info["live_connected"] = True
                     info["comsol_version"] = str(client.version)
+                    info["runtime_version"] = self._runtime_version
                     info["comsol_server_host"] = getattr(client, "host", None)
                     info["comsol_server_port"] = getattr(client, "port", None)
                     info["licensed_modules_count"] = len(modules)
@@ -230,6 +269,8 @@ class LiveBackend:
                     component_tag=component_tag,
                     geom_tag=geom_tag,
                     session_mode=self.config.session,
+                    cores=self.config.cores,
+                    comsol_version=str(client.version),
                 )
                 self._models[model_id] = _LiveModelState(
                     model_id=model_id,
@@ -286,6 +327,10 @@ class LiveBackend:
 
                 materials: list[dict[str, Any]] = []
                 physics_map: dict[str, dict[str, Any]] = {}
+                couplings: list[dict[str, Any]] = []
+                warnings: list[str] = []
+                if len(comp_tags) > 1:
+                    warnings.append("Model tree and preflight cover only the first component.")
                 mesh_info: dict[str, Any] = {"built": False}
                 if comp_tags:
                     comp = j.component(comp_tag)
@@ -298,12 +343,22 @@ class LiveBackend:
                             iface = str(comp.physics(ptag).getType())
                         except Exception:
                             iface = "loaded"
+                        if iface == "SolidMechanics":
+                            try:
+                                couplings.extend(read_expansion_features(comp.physics(ptag), ptag))
+                            except Exception:
+                                warnings.append(f"Could not inspect thermal strain terms in {ptag}.")
                         physics_map[ptag] = {
                             "tag": ptag,
                             "interface": iface,
                             "geom_tag": geom_tag,
                             "boundaries": [],
                         }
+                    try:
+                        for ct in comp.multiphysics().tags():
+                            couplings.append(read_coupling(comp.multiphysics(str(ct))))
+                    except Exception:
+                        warnings.append("Could not fully enumerate native multiphysics nodes.")
                     mesh_tags = [str(t) for t in comp.mesh().tags()]
                     if mesh_tags:
                         m0 = comp.mesh(mesh_tags[0])
@@ -330,6 +385,8 @@ class LiveBackend:
                     component_tag=comp_tag,
                     geom_tag=geom_tag,
                     session_mode=self.config.session,
+                    cores=self.config.cores,
+                    comsol_version=str(client.version),
                     loaded_from=str(target),
                 )
                 self._models[model_id] = _LiveModelState(
@@ -344,6 +401,7 @@ class LiveBackend:
                     bounds=bounds,
                     materials=materials,
                     physics=physics_map,
+                    multiphysics=couplings,
                     mesh=mesh_info,
                     studies=studies,
                     solved=solved,
@@ -361,7 +419,9 @@ class LiveBackend:
                 "mesh_built": bool(mesh_info.get("built")),
                 "solved": solved,
                 "opened_from": str(target),
-            }
+                "multiphysics": couplings,
+            },
+            warnings=warnings,
         )
 
     def model_save(self, model_id: str, path: str) -> dict[str, Any]:
@@ -408,6 +468,67 @@ class LiveBackend:
             save_data["backup_path"] = str(backup_path)
         return ok_response(save_data, warnings=warnings)
 
+    # Java keywords, restricted type names and classes used by COMSOL's generated code.
+    _JAVA_RESERVED = frozenset(
+        """
+        abstract assert boolean break byte case catch char class const continue default do
+        double else enum extends final finally float for goto if implements import instanceof
+        int interface long native new package private protected public return short static
+        strictfp super switch synchronized this throw throws transient try void volatile while
+        _ true false null var yield record sealed permits Model ModelUtil String
+        """.split()
+    )
+
+    def model_export_java(self, model_id: str, path: str) -> dict[str, Any]:
+        """Export COMSOL's native model history to a new Java source file."""
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                return self._missing_model(model_id)
+            try:
+                requested = Path(path).expanduser()
+                name = requested.stem
+                if (
+                    not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*\.java", requested.name)
+                    or name in self._JAVA_RESERVED
+                    or re.fullmatch(r"CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]", name, re.I)
+                ):
+                    return err_response("Expected a non-reserved Java class name, e.g. Bar2V.java.")
+                if requested.is_symlink():
+                    return err_response("Java export cannot target a symbolic link.")
+                target = validate_file_path(
+                    path, workspace_dir=self.config.workspace_dir, allowed_suffixes={".java"}
+                )
+                if target.exists() or target.name != requested.name:
+                    return err_response("Java export requires a new file. Choose a different name.")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                # MPh overwrites files and derives the class name from the basename.
+                # Stage under the same name and publish atomically without replacing
+                # a file or symlink created during the export.
+                with TemporaryDirectory(dir=target.parent) as directory:
+                    staged = Path(directory) / target.name
+                    state.pymodel.save(str(staged), format="Java")
+                    if staged.is_symlink() or not staged.is_file() or not staged.stat().st_size:
+                        return err_response("COMSOL did not produce a Java source file.")
+                    digest = file_sha256(staged)
+                    target.hardlink_to(staged)
+            except Exception as exc:
+                return err_response(f"Failed to export Java source: {exc}")
+
+        return ok_response(
+            {
+                "model_id": model_id,
+                "saved_path": str(target),
+                "sha256": digest,
+                "class_name": name,
+                "format": "Java",
+            },
+            warnings=[
+                "COMSOL exports may contain local paths and model history. "
+                "Review the source before sharing, compiling or running it."
+            ],
+        )
+
     def model_close(self, model_id: str) -> dict[str, Any]:
         with self._lock:
             state = self._models.get(model_id)
@@ -431,6 +552,27 @@ class LiveBackend:
             state = self._models.get(model_id)
             if state is None:
                 raise KeyError(f"Unknown model_id '{model_id}'")
+            # Domains may change after a geometry rebuild. Do not reuse an old selection count.
+            for entry in state.multiphysics:
+                if "selected_entities" not in entry:
+                    continue
+                keys = tuple(k for k in entry["options"] if k.endswith("_physics"))
+                for key in keys:
+                    del entry["options"][key]
+                try:
+                    comp = state.pymodel.java.component(state.component_tag)
+                    observed = read_coupling(comp.multiphysics(entry["tag"]), keys)
+                    entry.update(
+                        active=observed.get("active"),
+                        selected_entities=observed["selected_entities"],
+                    )
+                    entry["options"].update(observed["options"])
+                    if observed.get("partial"):
+                        entry["partial"] = True
+                    else:
+                        entry.pop("partial", None)
+                except Exception:
+                    entry.update(active=None, selected_entities=None, partial=True)
             return state.to_tree()
 
     def model_inspect(self, model_id: str) -> dict[str, Any]:
@@ -948,7 +1090,6 @@ class LiveBackend:
         except ValueError as exc:
             return err_response(str(exc))
 
-        opts = dict(options or {})
         warnings: list[str] = []
         try:
             _, jpype = self._import_comsol()
@@ -956,13 +1097,15 @@ class LiveBackend:
                 state = self._models.get(model_id)
                 if state is None:
                     return self._missing_model(model_id)
+                if any(mp["tag"] == tag for mp in state.multiphysics):
+                    return err_response(f"Duplicate coupling tag '{tag}'.")
+                coupling, java_type, opts, warnings = resolve_coupling(
+                    state.physics, coupling, options, state.geom_tag
+                )
+                entry: dict[str, Any] = {"tag": tag, "coupling": coupling, "options": opts}
                 comp = state.pymodel.java.component(state.component_tag)
                 if coupling == "ThermalExpansion":
-                    solid_tag = validate_tag(str(opts.get("solid_tag", "solid")), "solid_tag")
-                    if solid_tag not in state.physics:
-                        return err_response(
-                            f"ThermalExpansion requires an existing SolidMechanics '{solid_tag}'."
-                        )
+                    solid_tag = opts["solid_tag"]
                     tref = str(opts.get("Tref", "293.15 [K]"))
                     temp_expr = str(opts.get("temp_expr", "T"))
                     alpha = str(opts["alpha"]) if opts.get("alpha") is not None else None
@@ -1001,16 +1144,37 @@ class LiveBackend:
                     existing = {str(t) for t in comp.multiphysics().tags()}
                     created = False
                     try:
-                        mp = comp.multiphysics().create(tag, coupling, state.geom_tag)
+                        mp = comp.multiphysics().create(tag, java_type, state.geom_tag)
                         created = tag not in existing
                         for key, val in opts.items():
                             self._set_java_prop(mp, key, val, jpype)
+                        keys = tuple(k for k in opts if k.endswith("_physics"))
+                        observed = read_coupling(mp, keys)
+                        for key in keys:
+                            actual = observed["options"].get(key)
+                            if actual is not None and actual != opts[key]:
+                                raise ValueError(f"COMSOL did not bind {key} to '{opts[key]}'.")
+                        entry["options"] = {
+                            **{k: v for k, v in opts.items() if k not in keys},
+                            **observed["options"],
+                        }
+                        entry.update(
+                            java_type=java_type,
+                            active=observed.get("active"),
+                            selected_entities=observed["selected_entities"],
+                        )
+                        if observed.get("partial"):
+                            entry["partial"] = True
+                            warnings.append("Could not fully read back coupling properties.")
+                        if entry["selected_entities"] == 0:
+                            warnings.append("Empty coupling selection. Check the domain assignments.")
                     except Exception:
                         if created:
                             self._safe_remove(comp.multiphysics(), tag)
                         raise
 
-                entry = {"tag": tag, "coupling": coupling, "options": opts}
+                    state.recorder.record_coupling(tag, java_type, opts)
+
                 state.multiphysics.append(entry)
                 state.solved = False
         except Exception as exc:
