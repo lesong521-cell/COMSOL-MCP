@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="294" viewBox="0 0 1220 294" role="img" aria-labelledby="title desc">
+  <title id="title">From MCP client to simulation results</title>
+  <desc id="desc">The client sends modeling and preflight requests to comsol-mcp. Choose synthetic fields in Mock or solve with licensed COMSOL, then export results.</desc>
+  <style>
+    svg { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Helvetica, Arial, sans-serif }
+    .paper { fill: #f3f7fc }
+    text { fill: #112443 }
+    .note { fill: #435976 }
+    .blue { color: #1864da }
+    .teal { color: #00817e }
+    .orange { color: #c7440a }
+    .grid { stroke: #bfd0e3 }
+    .wire { stroke: #7091b2 }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #0b172a }
+      text { fill: #edf5ff }
+      .note { fill: #bcd0e6 }
+      .blue { color: #6faaff }
+      .teal { color: #49e2cf }
+      .orange { color: #ff9954 }
+      .grid { stroke: #2a405d }
+      .wire { stroke: #7a9dc2 }
+    }
+  </style>
+  <rect width="1220" height="294" rx="19" class="paper"/>
+  <defs>
+    <linearGradient id="heat" x1="0" x2="1" y1="1" y2="0">
+      <stop stop-color="#2954dd"/><stop offset=".36" stop-color="#159bec"/><stop offset=".62" stop-color="#28dac1"/><stop offset=".8" stop-color="#ffcd57"/><stop offset="1" stop-color="#ff6422"/>
+    </linearGradient>
+    <path id="arrow" d="m-9-7 9 7-9 7" stroke="currentColor" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <g id="cube" stroke="currentColor" stroke-linejoin="round" stroke-width="2.7">
+      <path d="M0-31 29-15V16L0 32-29 16V-15Z"/>
+      <path d="M-29-15 0 1 29-15M0 1V32" fill="none"/>
+    </g>
+  </defs>
+  <g class="blue" fill="none" stroke-width="2.5" stroke-linecap="round">
+    <path d="M218 144H302M542 144H562Q582 144 582 124V91Q582 72 602 72H632M582 144V202Q582 222 602 222H632M902 72H918Q938 72 938 92V202Q938 222 918 222H902M938 144H982" class="wire"/>
+    <use href="#arrow" x="302" y="144"/><use href="#arrow" x="632" y="72"/><use href="#arrow" x="632" y="222"/><use href="#arrow" x="982" y="144"/>
+    <circle cx="582" cy="144" r="5" fill="currentColor"/>
+    <circle cx="938" cy="144" r="5" fill="currentColor"/>
+  </g>
+  <g transform="translate(133 102)" class="blue" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <rect x="-59" y="-46" width="118" height="92" rx="12" fill="currentColor" fill-opacity=".08"/>
+    <path d="M-57-20H58M-33-2l17 14-17 14M-4 26H20"/>
+    <path d="M-41-33h1m11 0h1m11 0h1" stroke-width="6"/>
+  </g>
+  <text x="133" y="209" text-anchor="middle" class="" font-weight="700" font-size="31">MCP client</text>
+  <text x="133" y="246" text-anchor="middle" class="note" font-weight="450" font-size="24">stdio / HTTP</text>
+  <g transform="translate(423 105)" class="blue" stroke="currentColor" stroke-width="3.8" stroke-linejoin="round">
+    <path d="M-62 18 0 49 62 18V31L0 62-62 31Z" fill="currentColor" opacity=".33" stroke="none"/>
+    <path d="M-62 9 0 40 62 9M-62-7 0 24 62-7" fill="none"/>
+    <path d="M0-55 62-24 0 7-62-24Z" fill="currentColor" fill-opacity=".16"/>
+    <path d="m-19-24 13 12 26-25" stroke-linecap="round" fill="none" stroke-width="6"/>
+  </g>
+  <text x="423" y="209" text-anchor="middle" class="" font-weight="700" font-size="31">comsol-mcp</text>
+  <text x="423" y="246" text-anchor="middle" class="note" font-weight="450" font-size="24">Model &amp; preflight</text>
+  <g class="teal" transform="translate(683 72)" fill="none">
+    <use href="#cube"/>
+    <path d="M0-31V0L-29 16M0 0 29 16" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4"/>
+  </g>
+  <g class="blue" transform="translate(683 222)" fill="url(#heat)" color="#154ba0"><use href="#cube"/></g>
+  <text x="811" y="66" text-anchor="middle" class="" font-weight="700" font-size="30">Mock</text>
+  <text x="811" y="100" text-anchor="middle" class="note" font-weight="450" font-size="24">Synthetic</text>
+  <text x="811" y="216" text-anchor="middle" class="" font-weight="700" font-size="30">COMSOL</text>
+  <text x="811" y="250" text-anchor="middle" class="note" font-weight="450" font-size="24">Live solve</text>
+  <g transform="translate(1090 103)" class="blue" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-52-38V43H55M-38 22L-9-11 11 6 47-35" />
+    <path d="M-38 22L-9-11 11 6 47-35V35H-38Z" stroke="none" fill="currentColor" opacity=".11"/>
+    <circle cx="-9" cy="-11" r="5.5" class="paper"/><circle cx="11" cy="6" r="5.5" class="paper"/><circle cx="47" cy="-35" r="7" class="orange" fill="currentColor" stroke="none"/>
+  </g>
+  <text x="1090" y="209" text-anchor="middle" class="" font-weight="700" font-size="31">Export</text>
+  <text x="1090" y="246" text-anchor="middle" class="note" font-weight="450" font-size="24">PNG / CSV</text>
+</svg>

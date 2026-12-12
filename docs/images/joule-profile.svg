@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="438" viewBox="0 0 1260 438" role="img" aria-labelledby="title desc">
+  <title id="title">Joule heating at 0, 1 and 2 V</title>
+  <desc id="desc">At 2 V, the midpoint of the 100 mm conductor reaches approximately 350 K. Left, an analytical illustration with a schematic mesh. Right, solid analytical profiles and sampled COMSOL 6.4 nodes. Both ends are at 300 K.</desc>
+  <style>
+    svg { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Helvetica, Arial, sans-serif }
+    .paper { fill: #f3f7fc }
+    text { fill: #112443 }
+    .note { fill: #435976 }
+    .blue { color: #1864da }
+    .teal { color: #00817e }
+    .orange { color: #c7440a }
+    .grid { stroke: #bfd0e3 }
+    .wire { stroke: #7091b2 }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #0b172a }
+      text { fill: #edf5ff }
+      .note { fill: #bcd0e6 }
+      .blue { color: #6faaff }
+      .teal { color: #49e2cf }
+      .orange { color: #ff9954 }
+      .grid { stroke: #2a405d }
+      .wire { stroke: #7a9dc2 }
+    }
+  </style>
+  <rect width="1260" height="438" rx="19" class="paper"/>
+  <defs>
+    <linearGradient id="field">
+      <stop stop-color="#174bc6"/><stop offset=".065" stop-color="#0c9af9"/><stop offset=".15" stop-color="#13d2c1"/><stop offset=".235" stop-color="#e1e967"/><stop offset=".32" stop-color="#ff9b32"/><stop offset=".5" stop-color="#f3351e"/><stop offset=".68" stop-color="#ff9b32"/><stop offset=".765" stop-color="#e1e967"/><stop offset=".85" stop-color="#13d2c1"/><stop offset=".935" stop-color="#0c9af9"/><stop offset="1" stop-color="#174bc6"/>
+    </linearGradient>
+    <pattern id="mesh" width="32" height="27.713" patternUnits="userSpaceOnUse">
+      <path d="M0 0H32L16 27.713ZM0 0V27.713" stroke="#092349" stroke-opacity=".29" stroke-width=".95" fill="none"/>
+    </pattern>
+    <g id="face">
+      <rect width="424" height="83" fill="url(#field)"/>
+      <rect width="424" height="83" fill="url(#mesh)"/>
+    </g>
+  </defs>
+  <path d="M576 39V399" fill="none" class="grid" stroke-width="1.5"/>
+  <g text-anchor="middle">
+    <text x="284" y="68" font-size="33" font-weight="700">2 V</text>
+    <text x="284" y="107" font-size="26" class="note">≈ 350 K</text>
+    <path d="M284 122V211" class="wire" stroke-width="2" stroke-dasharray="5 4"/>
+    <g transform="translate(48 231) skewY(-10)">
+      <use href="#face"/>
+      <rect width="424" height="83" fill="#0e1e4b" opacity=".13"/>
+      <g transform="matrix(1 0 -.62 .42 51.46 -34.86)">
+        <use href="#face"/>
+        <rect width="424" height="83" fill="#ffffff" opacity=".15"/>
+      </g>
+      <path d="M424 0 475.46-34.86V48.14L424 83Z" fill="#12398d"/>
+      <path d="M0 0H424L475.46-34.86M424 0V83" stroke="white" stroke-opacity=".62" stroke-width="1.4" fill="none"/>
+    </g>
+    <circle cx="284" cy="169" r="6.5" fill="white" stroke="#a83a05" stroke-width="3"/>
+    <text x="88" y="351" font-size="25" class="note">300 K</text>
+    <text x="480" y="283" font-size="25" class="note">300 K</text>
+    <text x="284" y="402" class="note" font-size="25">100 × 20 × 20 mm</text>
+  </g>
+  <g font-size="23">
+    <text x="615" y="57" font-size="26" font-weight="650">T (K)</text>
+    <path d="M792 49h38" class="wire" stroke-width="4"/>
+    <text x="841" y="57">T(x)</text>
+    <circle cx="974" cy="49" r="6" class="paper wire" stroke-width="3"/>
+    <text x="992" y="57">COMSOL 6.4</text>
+    <path d="M683 335h476" class="grid"/><text x="662" y="343" text-anchor="end" class="note">300</text>
+    <path d="M683 291.8h476" class="grid"/><text x="662" y="299.8" text-anchor="end" class="note">310</text>
+    <path d="M683 248.6h476" class="grid"/><text x="662" y="256.6" text-anchor="end" class="note">320</text>
+    <path d="M683 205.39999999999998h476" class="grid"/><text x="662" y="213.39999999999998" text-anchor="end" class="note">330</text>
+    <path d="M683 162.2h476" class="grid"/><text x="662" y="170.2" text-anchor="end" class="note">340</text>
+    <path d="M683 119h476" class="grid"/><text x="662" y="127" text-anchor="end" class="note">350</text>
+    <path d="M683 119V335" stroke-dasharray="4 5" class="grid"/><text x="683" y="371" text-anchor="middle" class="note">0</text>
+    <path d="M802 119V335" stroke-dasharray="4 5" class="grid"/><text x="802" y="371" text-anchor="middle" class="note">25</text>
+    <path d="M921 119V335" stroke-dasharray="4 5" class="grid"/><text x="921" y="371" text-anchor="middle" class="note">50</text>
+    <path d="M1040 119V335" stroke-dasharray="4 5" class="grid"/><text x="1040" y="371" text-anchor="middle" class="note">75</text>
+    <path d="M1159 119V335" stroke-dasharray="4 5" class="grid"/><text x="1159" y="371" text-anchor="middle" class="note">100</text>
+    <text x="921" y="412" text-anchor="middle" font-size="25">x (mm)</text>
+    <g class="orange" stroke="currentColor" stroke-width="3">
+      <path fill="none" d="M683 335Q921 -97 1159 335"/>
+      <circle cx="683" cy="335" r="5.6" class="paper"/>
+      <circle cx="706.813" cy="293.938" r="5.6" class="paper"/>
+      <circle cx="730.6" cy="257.24" r="5.6" class="paper"/>
+      <circle cx="754.387" cy="224.856" r="5.6" class="paper"/>
+      <circle cx="778.2" cy="196.76" r="5.6" class="paper"/>
+      <circle cx="802.023" cy="172.979" r="5.6" class="paper"/>
+      <circle cx="825.8" cy="153.56" r="5.6" class="paper"/>
+      <circle cx="849.607" cy="138.436" r="5.6" class="paper"/>
+      <circle cx="873.4" cy="127.64" r="5.6" class="paper"/>
+      <circle cx="897.201" cy="121.16" r="5.6" class="paper"/>
+      <circle cx="921" cy="119" r="5.6" class="paper"/>
+      <circle cx="944.816" cy="121.163" r="5.6" class="paper"/>
+      <circle cx="968.6" cy="127.64" r="5.6" class="paper"/>
+      <circle cx="992.402" cy="138.441" r="5.6" class="paper"/>
+      <circle cx="1016.2" cy="153.56" r="5.6" class="paper"/>
+      <circle cx="1039.995" cy="172.996" r="5.6" class="paper"/>
+      <circle cx="1063.8" cy="196.76" r="5.6" class="paper"/>
+      <circle cx="1087.589" cy="224.826" r="5.6" class="paper"/>
+      <circle cx="1111.4" cy="257.24" r="5.6" class="paper"/>
+      <circle cx="1135.165" cy="293.903" r="5.6" class="paper"/>
+      <circle cx="1159" cy="335" r="5.6" class="paper"/>
+      <text x="943" y="104" font-size="25" font-weight="700" style="fill:currentColor" stroke="none">2 V</text>
+    </g>
+    <g class="teal" stroke="currentColor" stroke-width="3">
+      <path fill="none" d="M683 335Q921 227 1159 335"/>
+      <circle cx="683" cy="335" r="5.6" class="paper"/>
+      <circle cx="706.813" cy="324.735" r="5.6" class="paper"/>
+      <circle cx="730.6" cy="315.56" r="5.6" class="paper"/>
+      <circle cx="754.387" cy="307.464" r="5.6" class="paper"/>
+      <circle cx="778.2" cy="300.44" r="5.6" class="paper"/>
+      <circle cx="802.023" cy="294.495" r="5.6" class="paper"/>
+      <circle cx="825.8" cy="289.64" r="5.6" class="paper"/>
+      <circle cx="849.607" cy="285.859" r="5.6" class="paper"/>
+      <circle cx="873.4" cy="283.16" r="5.6" class="paper"/>
+      <circle cx="897.201" cy="281.54" r="5.6" class="paper"/>
+      <circle cx="921" cy="281" r="5.6" class="paper"/>
+      <circle cx="944.816" cy="281.541" r="5.6" class="paper"/>
+      <circle cx="968.6" cy="283.16" r="5.6" class="paper"/>
+      <circle cx="992.402" cy="285.86" r="5.6" class="paper"/>
+      <circle cx="1016.2" cy="289.64" r="5.6" class="paper"/>
+      <circle cx="1039.995" cy="294.499" r="5.6" class="paper"/>
+      <circle cx="1063.8" cy="300.44" r="5.6" class="paper"/>
+      <circle cx="1087.589" cy="307.456" r="5.6" class="paper"/>
+      <circle cx="1111.4" cy="315.56" r="5.6" class="paper"/>
+      <circle cx="1135.165" cy="324.726" r="5.6" class="paper"/>
+      <circle cx="1159" cy="335" r="5.6" class="paper"/>
+      <text x="943" y="265" font-size="25" font-weight="700" style="fill:currentColor" stroke="none">1 V</text>
+    </g>
+    <g class="blue" stroke="currentColor" stroke-width="3">
+      <path fill="none" d="M683 335Q921 335 1159 335"/>
+      <circle cx="683" cy="335" r="5.6" class="paper"/>
+      <circle cx="706.813" cy="335" r="5.6" class="paper"/>
+      <circle cx="730.6" cy="335" r="5.6" class="paper"/>
+      <circle cx="754.387" cy="335" r="5.6" class="paper"/>
+      <circle cx="778.2" cy="335" r="5.6" class="paper"/>
+      <circle cx="802.023" cy="335" r="5.6" class="paper"/>
+      <circle cx="825.8" cy="335" r="5.6" class="paper"/>
+      <circle cx="849.607" cy="335" r="5.6" class="paper"/>
+      <circle cx="873.4" cy="335" r="5.6" class="paper"/>
+      <circle cx="897.201" cy="335" r="5.6" class="paper"/>
+      <circle cx="921" cy="335" r="5.6" class="paper"/>
+      <circle cx="944.816" cy="335" r="5.6" class="paper"/>
+      <circle cx="968.6" cy="335" r="5.6" class="paper"/>
+      <circle cx="992.402" cy="335" r="5.6" class="paper"/>
+      <circle cx="1016.2" cy="335" r="5.6" class="paper"/>
+      <circle cx="1039.995" cy="335" r="5.6" class="paper"/>
+      <circle cx="1063.8" cy="335" r="5.6" class="paper"/>
+      <circle cx="1087.589" cy="335" r="5.6" class="paper"/>
+      <circle cx="1111.4" cy="335" r="5.6" class="paper"/>
+      <circle cx="1135.165" cy="335" r="5.6" class="paper"/>
+      <circle cx="1159" cy="335" r="5.6" class="paper"/>
+      <text x="1181" y="342" font-size="25" font-weight="700" style="fill:currentColor" stroke="none">0 V</text>
+    </g>
+  </g>
+</svg>
