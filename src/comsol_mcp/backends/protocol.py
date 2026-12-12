@@ -134,6 +134,8 @@ class ComsolBackend(Protocol):
         unit: str | None = None,
         points: list[list[float]] | None = None,
         stats_only: bool = False,
+        dataset_tag: str | None = None,
+        solution_index: int | None = None,
     ) -> dict[str, Any]: ...
 
     def result_export(
@@ -145,6 +147,8 @@ class ComsolBackend(Protocol):
         unit: str | None = None,
         slice_axis: str | None = None,
         slice_value: float | None = None,
+        dataset_tag: str | None = None,
+        solution_index: int | None = None,
     ) -> dict[str, Any]: ...
 
     def shutdown(self) -> None: ...

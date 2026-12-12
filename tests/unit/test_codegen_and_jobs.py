@@ -51,10 +51,10 @@ def test_script_recorder_generates_client_server_mph_script() -> None:
     assert "if 'mesh1' in map(str, comp.mesh().tags())" in script
     assert "if 'el1' not in map(str, mesh.feature().tags())" in script
     assert "if 'std1' in map(str, j.study().tags())" in script
-    assert "if 'step1' in map(str, std.feature().tags())" in script
+    assert "step = std.feature(step_tags[0])" in script
     assert "std.label('std1')" in script
     assert "step.set('useparam', jpype.JBoolean(True))" in script
-    assert "pymodel.solve('std1')" in script
+    assert "pymodel.solve(study_node)" in script
 
 
 def test_job_manager_runs_async_and_tracks_failure() -> None:

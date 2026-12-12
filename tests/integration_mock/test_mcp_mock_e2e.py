@@ -216,6 +216,11 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
             time.sleep(0.02)
         assert final_job["data"]["status"] == "succeeded"
 
+        inspected = _decode_tool_result(
+            await mcp.call_tool("model_manage", {"action": "inspect", "model_id": model_id})
+        )
+        source = inspected["data"]["tree"]["solution_datasets"][0]
+        assert source["dataset_tag"] == "dset1"
         ev = _decode_tool_result(
             await mcp.call_tool(
                 "field_evaluate",
@@ -224,10 +229,14 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
                     "expr": "T",
                     "unit": "K",
                     "points": [[0.05, 0.05, 0.05]],
+                    "dataset_tag": source["dataset_tag"],
+                    "solution_index": 1,
                 },
             )
         )
         assert ev["ok"] is True
+        assert ev["data"]["study_tag"] == source["study_tag"]
+        assert ev["data"]["solution_index"] == 1
         assert ev["data"]["stats"]["min"] == 300.0
         assert ev["data"]["stats"]["max"] == 400.0
         assert abs(ev["data"]["probes"][0]["value"] - 350.0) < 1e-6
@@ -255,6 +264,8 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
                     "expr": "T",
                     "output_path": str(csv_path),
                     "format": "csv",
+                    "dataset_tag": source["dataset_tag"],
+                    "solution_index": 1,
                 },
             )
         )
@@ -262,6 +273,7 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
         assert csv_res["ok"] is True and csv_path.exists() and csv_path.stat().st_size > 100
         assert len(png_res["data"]["sha256"]) == 64
         assert len(csv_res["data"]["sha256"]) == 64
+        assert csv_res["data"]["dataset_tag"] == source["dataset_tag"]
 
         script_res = _decode_tool_result(
             await mcp.call_tool(

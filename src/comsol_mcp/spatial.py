@@ -28,7 +28,7 @@ def classify_boundaries(
             b_max = bbox[2 * idx + 1]
             g_min = float(global_bbox[2 * idx])
             g_max = float(global_bbox[2 * idx + 1])
-            centroid.append(round(0.5 * (b_min + b_max), 8))
+            centroid.append(0.5 * (b_min + b_max))
 
             tol = max(spans[idx] * 1e-4, 1e-9)
             if abs(b_max - b_min) <= tol:
@@ -44,9 +44,9 @@ def classify_boundaries(
         enriched.append(
             {
                 "id": int(item["id"]),
-                "bbox": [round(v, 8) for v in bbox],
+                "bbox": bbox,
                 "centroid": centroid,
-                "measure": round(float(item["measure"]), 8),
+                "measure": float(item["measure"]),
                 "labels": labels,
             }
         )

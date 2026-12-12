@@ -17,6 +17,7 @@ from statistics import mean
 from time import monotonic
 from typing import Any
 
+import numpy as np
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
@@ -52,6 +53,30 @@ CASES = (
     Case("coupled_reverse", "coupled", 0.1, -50),
 )
 WIDTH = 0.02
+COORD_TOL = 1e-9  # m
+
+
+def read_field(
+    path: Path, expr: str, exported_rows: int, evaluation: dict[str, Any]
+) -> list[tuple[float, float]]:
+    """Keep axial samples only after checking the full 3D export."""
+    with path.open(encoding="utf-8", newline="") as stream:
+        if next(csv.reader(stream, strict=True), None) != ["x", "y", "z", expr]:
+            raise ValueError(f"Unexpected field header in {path.name}")
+        data = np.loadtxt(stream, delimiter=",", comments=None, ndmin=2)
+    if not (
+        data.size
+        and data.shape == (exported_rows, 4)
+        and exported_rows == evaluation["nodes"] == evaluation["stats"]["finite_nodes"]
+    ):
+        raise ValueError(f"Empty field or inconsistent node counts in {path.name}")
+    yz = data[:, 1:3]
+    if not (
+        np.allclose(yz.min(axis=0), 0, atol=COORD_TOL, rtol=0)
+        and np.allclose(yz.max(axis=0), WIDTH, atol=COORD_TOL, rtol=0)
+    ):
+        raise ValueError(f"Invalid cross-section coordinates in {path.name}")
+    return list(zip(data[:, 0].tolist(), data[:, 3].tolist(), strict=True))
 
 
 class RecordedClient:
@@ -102,10 +127,12 @@ async def solve_case(client: RecordedClient, case: Case, folder: Path) -> dict[s
             },
         )
         built = await tool("geom_build")
-        ends = {
-            side: next(face["id"] for face in built["boundaries"] if side in face["labels"])
-            for side in ("x_min", "x_max")
-        }
+        ends = {}
+        for side in ("x_min", "x_max"):
+            faces = [face["id"] for face in built["boundaries"] if side in face["labels"]]
+            if len(faces) != 1:
+                raise ValueError(f"Expected one {side} face, found {faces}")
+            ends[side] = faces[0]
         if case.family == "electric":
             await tool(
                 "material_define", tag="mat1", label="Air", properties={"relativepermittivity": "1"}
@@ -166,11 +193,10 @@ async def solve_case(client: RecordedClient, case: Case, folder: Path) -> dict[s
         exported = await tool(
             "result_export", expr=expr, unit=unit, format="csv", output_path=str(csv_path)
         )
-        with csv_path.open(encoding="utf-8", newline="") as stream:
-            field = [(float(row["x"]), float(row[expr])) for row in csv.DictReader(stream)]
-        if len(field) != exported["rows"] or len(field) != stats["stats"]["finite_nodes"]:
-            raise ValueError("Export and evaluation node counts differ")
-        exit_values = [value for x, value in field if math.isclose(x, case.length_m, abs_tol=1e-9)]
+        field = read_field(csv_path, expr, exported["rows"], stats)
+        exit_values = [value for x, value in field if abs(x - case.length_m) <= COORD_TOL]
+        if not exit_values:
+            raise ValueError(f"Missing free-end samples in {csv_path.name}")
         measured = mean(exit_values)
         reference, error, limit = compare(case, field, measured)
         if case.name in {"heat_100K", "electric_10V", "beam_fine", "coupled_100K"}:
@@ -212,6 +238,17 @@ async def solve_case(client: RecordedClient, case: Case, folder: Path) -> dict[s
 def compare(
     case: Case, field: list[tuple[float, float]], measured: float
 ) -> tuple[float, float, float]:
+    if not math.isfinite(measured) or not all(
+        math.isfinite(x) and math.isfinite(value) for x, value in field
+    ):
+        raise ValueError(f"Non-finite field or coordinate in {case.name}")
+    if (
+        not field
+        or abs(min(x for x, _ in field)) > COORD_TOL
+        or abs(max(x for x, _ in field) - case.length_m) > COORD_TOL
+        or not any(case.length_m / 4 < x < 3 * case.length_m / 4 for x, _ in field)
+    ):
+        raise ValueError(f"Invalid axial extent or missing interior samples in {case.name}")
     if case.family in {"heat", "electric"}:
         offset = 300.0 if case.family == "heat" else 0.0
         gradient = case.input_value / case.length_m

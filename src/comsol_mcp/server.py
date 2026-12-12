@@ -8,13 +8,13 @@ import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from typing import Any, Literal, cast
+from typing import Annotated, Any, Literal, cast
 
 from anyio import wrap_file
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.stdio import stdio_server
-from pydantic import AnyHttpUrl
+from pydantic import AnyHttpUrl, Field
 from starlette.applications import Starlette
 
 from comsol_mcp.backends import create_backend
@@ -34,6 +34,8 @@ from comsol_mcp.models import LocalSizeSpec, SelectionRef, err_response, ok_resp
 from comsol_mcp.mph_inspector import inspect_mph_file
 from comsol_mcp.security import StaticBearerTokenVerifier, validate_http_security
 from comsol_mcp.versions import COMSOL_VERSIONS
+
+SolutionIndex = Annotated[int, Field(strict=True, gt=0)]
 
 
 class _ComsolServer(FastMCP):
@@ -472,7 +474,9 @@ def create_server(
     @mcp.tool(
         description=(
             "Evaluate solved field expression statistics (min/max/mean/std) and optional "
-            "nearest-mesh-node point probes via pymodel.evaluate()."
+            "nearest-node probes. Use model_manage inspect for dataset_tag. "
+            "solution_index selects one time/frequency sample (1-based), default last with "
+            "probe history. Use abs(), real() or imag() for complex fields."
         )
     )
     def field_evaluate(
@@ -481,6 +485,8 @@ def create_server(
         unit: str | None = None,
         points: list[list[float]] | None = None,
         stats_only: bool = False,
+        dataset_tag: str | None = None,
+        solution_index: SolutionIndex | None = None,
     ) -> dict[str, Any]:
         return active_backend.field_evaluate(
             model_id=model_id,
@@ -488,11 +494,14 @@ def create_server(
             unit=unit,
             points=points,
             stats_only=stats_only,
+            dataset_tag=dataset_tag,
+            solution_index=solution_index,
         )
 
     @mcp.tool(
         description=(
-            "Export solved field data to a 2D slice contour PNG plot or nodal CSV table."
+            "Export a real nodal field to PNG or CSV. Use model_manage inspect for dataset_tag. "
+            "solution_index selects a 1-based time/frequency sample (default last)."
         )
     )
     def result_export(
@@ -503,6 +512,8 @@ def create_server(
         unit: str | None = None,
         slice_axis: Literal["x", "y", "z"] | None = None,
         slice_value: float | None = None,
+        dataset_tag: str | None = None,
+        solution_index: SolutionIndex | None = None,
     ) -> dict[str, Any]:
         return active_backend.result_export(
             model_id=model_id,
@@ -512,6 +523,8 @@ def create_server(
             unit=unit,
             slice_axis=slice_axis,
             slice_value=slice_value,
+            dataset_tag=dataset_tag,
+            solution_index=solution_index,
         )
 
     @mcp.resource("comsol://api/capabilities", mime_type="application/json")

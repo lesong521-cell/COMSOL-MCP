@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from comsol_mcp.security import TAG_RE
 
 
 class ToolResponse(BaseModel):
@@ -53,11 +55,33 @@ def err_response(
 
 
 class SelectionRef(BaseModel):
-    """Unified selection reference passed to materials, physics, and boundaries."""
+    """Omit for all entities, or use mode='named' with a tag or mode='entities' with IDs."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
 
     mode: Literal["all", "named", "entities"] = "all"
-    name: str | None = None
-    entities: list[int] | None = None
+    name: str | None = Field(default=None, pattern=TAG_RE.pattern)
+    # COMSOL entity numbers are one-based and passed to Java as signed JInts.
+    entities: list[Annotated[int, Field(gt=0, le=2**31 - 1)]] | None = Field(
+        default=None, min_length=1
+    )
+
+    @model_validator(mode="after")
+    def check_selection(self) -> SelectionRef:
+        if self.mode == "all" and (self.name is not None or self.entities is not None):
+            raise ValueError("Use mode='named' for a selection name or mode='entities' for IDs.")
+        if self.mode == "named" and (self.name is None or self.entities is not None):
+            raise ValueError("A named selection requires a name and cannot include entities.")
+        if self.mode == "entities" and (self.entities is None or self.name is not None):
+            raise ValueError("An entity selection requires IDs and cannot include a name.")
+        if self.entities and len(set(self.entities)) != len(self.entities):
+            raise ValueError("Entity IDs must be unique.")
+        return self
+
+    @classmethod
+    def from_parts(cls, mode: str, name: str | None, entities: list[int] | None) -> SelectionRef:
+        """Apply the same validation to direct Python backend calls as to MCP input."""
+        return cls.model_validate({"mode": mode, "name": name, "entities": entities})
 
 
 class LocalSizeSpec(BaseModel):

@@ -23,19 +23,21 @@
 
 ## 真机验证结果
 
-当前源码版在 Windows 上通过 9 项真机回归测试。[新增电热与流热验证](docs/verification/multiphysics.md#中文说明)单独列出，保留下方原始基准数据。
+当前源码版在 Windows 上通过 **10 项真机回归测试**。另见[电热与流热验证](docs/verification/multiphysics.md#中文说明)和[多研究取值及导出验证](docs/verification/field-results.md#中文说明)。
 
 在 Windows 与 COMSOL 6.4.0.293 环境中，独立 MCP 客户端完成了稳态导热、静电、悬臂梁弯曲和热力耦合 **4 组共 16 个工况**，其中 **15 个达到设定容差**。
 
 - 悬臂梁粗网格的梁端位移误差为 **3.44%**，超过 3% 容差。加密到 421 个单元后，误差降至 **0.67%**。
 - 两端温差为 100 K 时，铝棒自由端平均轴向位移为 **115.069 µm**，一维参考值为 **115.000 µm**。两个独立 stdio 进程与一个本机 HTTP 进程导出的节点 CSV 完全一致。
-- **原版 8 项 COMSOL 实机回归测试全部通过**，其中包含 Windows stdio 启动 JVM 的修复验证。4 个代表性模型重开后，场值统计与保存前一致。
+- 同一模型先做稳态求解，再扫频 10 Hz 和 20 Hz。回归测试区分了这三组结果，并核对了指定频点的 CSV 导出和模型重开后的取值。
 
 [实验方法与结果图](docs/verification/comsol-64-windows.md#中文说明) · [16 个工况汇总 CSV](docs/verification/cases.csv) · [复现脚本](examples/05_live_verification_matrix.py)
 
 ## 快速开始
 
 ### 1. 安装并检查命令行
+
+**需要多研究取值或指定 COMSOL 版本时，请按[源码安装步骤](#comsol-版本兼容性与社区)操作。** PyPI 0.4.0 尚未包含数据集选择、频域研究修复和选版参数。
 
 可直接通过 `uvx` 零安装体验离线 Mock 模式，或从 [PyPI](https://pypi.org/project/comsol-mcp/) 安装：
 
@@ -207,7 +209,8 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 ## 适合用来做什么
 
 - **施加边界条件前先查找几何面。** 空间边界目录返回面编号、包围盒、质心和 `x_min` 等位置标签。创建命名选择集后，可查看实际匹配数量。
-- **按 COMSOL 6.4 已验证的方式建模和求解。** 默认使用 `client-server` 运行传热，处理已验证的 Java 标签与 JPype 类型，并支持求解前预检。
+- **按 COMSOL 6.4 已验证的方式建模和求解。** 默认使用 `client-server` 运行传热，处理已验证的 Java 标签与 JPype 类型。请在 `study_solve` 前单独调用 `model_preflight_check`。
+- **确认读到的是哪次求解。** 用 `model_manage(action="inspect")` 查看解数据集。取值与导出时使用同一个 `dataset_tag` 和从 1 开始的 `solution_index`。[调用示例与适用范围](docs/verification/field-results.md#中文说明)
 - **接管现有模型扫参，并复现分享结果。** 支持打开已有 `.mph` 文件做参数化扫描，覆盖保存时自动生成 `.bak-*` 时间戳备份，为预检、场评估与导出文件附带 SHA-256 溯源指纹，并可导出可独立运行的 `mph` Python 脚本、节点 CSV 和 PNG 场切片。
 
 <a name="支持的多物理场场景示例"></a>
@@ -246,7 +249,7 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 - [悬臂梁弯曲](examples/02_cantilever_beam_3d.py)
 - [平行板静电场](examples/03_parallel_plate_capacitor_3d.py)
 - [已有模型参数化扫描（输出汇总 CSV 与对比曲线图）](examples/06_parametric_sweep.py)
-- [硅芯片硅通孔（TSV）三维热分析算例](examples/07_chip_tsv_thermal.py)
+- [带圆柱分区的均匀硅片导热对照](examples/07_chip_tsv_thermal.py) · [修复前后节点数据](docs/verification/field-results.md#split-chip-faces)
 
 ## 18 个核心 MCP 工具一览
 
@@ -256,7 +259,7 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | **参数与几何** | `param_set`, `geom_add_primitive`, `geom_operation`, `geom_build` |
 | **选择集、材料与物理场** | `selection_create`, `material_define`（内置 12 种常见工程材料模板）, `physics_add`, `boundary_add`, `multiphysics_add` |
 | **网格、预检与求解** | `mesh_build`, `model_preflight_check`, `study_solve`（支持同步/异步 `job_id`）, `job_status` |
-| **后处理与导出** | `field_evaluate`（场统计 + NumPy 最近网格节点探针）, `result_export`（2D 切片 PNG 云图 / CSV 数据） |
+| **后处理与导出** | `field_evaluate`（节点统计与最近节点探针）、`result_export`（PNG 切片或 CSV）。两者均支持指定数据集和内层解序号 |
 
 ### MCP Resources & Prompts
 - `comsol://api/capabilities` — 可选版本、各耦合所需物理场、绑定参数及实测范围。
