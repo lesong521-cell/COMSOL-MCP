@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
 ### Added
 - Inspect solved datasets by study, select `dataset_tag` and one-based `solution_index` in field queries and exports, and report the source of each result.
 - Select COMSOL 6.1–6.4 with `--comsol-version`, inspect installations, and reject mismatched MPh and Java versions. Live numerical checks cover 6.4.

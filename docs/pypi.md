@@ -12,6 +12,12 @@ codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 
 On a workstation with a licensed COMSOL installation, install `comsol-mcp[comsol]` and run `comsol-mcp doctor --check-live`.
 
+## What changed in 0.5.0
+
+Choose a COMSOL installation with `--comsol-version` and select the study dataset and sample for field queries and exports. For example, after solving a stationary study and a frequency sweep, you can [export just the 10 Hz result](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.5.0/docs/verification/field-results.md).
+
+The live backend can export native Java model source. The [Joule heating benchmark](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.5.0/docs/verification/multiphysics.md) compares three voltages against analytical profiles. Live numerical checks cover COMSOL 6.4 on Windows. Versions 6.1–6.3 have offline coverage.
+
 On Windows with COMSOL 6.4.0.293, 15 of 16 live cases met their stated tolerances across heat conduction, electrostatics, cantilever bending, and thermal expansion. The coarsest cantilever mesh had a 3.44% tip-displacement error against a 3% tolerance.
 
 [GitHub and demo](https://github.com/lesong521-cell/COMSOL-MCP) · [中文文档](https://github.com/lesong521-cell/COMSOL-MCP/blob/main/README_ZH.md) · [Live verification and reproducible results](https://github.com/lesong521-cell/COMSOL-MCP/blob/main/docs/verification/comsol-64-windows.md)

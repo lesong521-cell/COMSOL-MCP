@@ -43,7 +43,7 @@ On Windows with COMSOL 6.4.0.293, the MCP client completed **16 live cases** acr
 
 ### 1. Install and check the CLI
 
-Install from [source on `main`](#comsol-version-compatibility--community) for study and dataset selection, the frequency-step fix, and the COMSOL version selector. These features landed after v0.4.0.
+**New in v0.5.0** — Select a COMSOL version, choose a study dataset and export a specific frequency sample. Upgrade with `python -m pip install -U comsol-mcp`.
 
 Try the offline Mock server immediately with `uvx` (no global install needed), or install from [PyPI](https://pypi.org/project/comsol-mcp/):
 
@@ -71,7 +71,7 @@ docker run -i --rm ghcr.io/lesong521-cell/comsol-mcp:latest
 
 ```bash
 # GitHub Releases wheel
-python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.4.0/comsol_mcp-0.4.0-py3-none-any.whl
+python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.5.0/comsol_mcp-0.5.0-py3-none-any.whl
 
 # From source and run the animated Mock demo locally
 git clone https://github.com/lesong521-cell/COMSOL-MCP.git comsol-mcp
@@ -288,7 +288,7 @@ The current source accepts `6.1`, `6.2`, `6.3`, `6.4` or `auto` in `doctor`, `se
 | 6.4.0.293 on Windows | Live conduction, electrostatics, mechanics, thermal expansion, Joule heating and nonisothermal flow. See each benchmark for its criteria |
 | Acoustic–structure coupling | Node and binding checks only. The single-domain test had an empty selection |
 
-Run these commands from the source checkout. The published 0.4.0 package predates these features.
+Run these commands from the repository root to install from source and check the selected COMSOL version.
 
 ```bash
 python -m pip install -e ".[dev,comsol]"

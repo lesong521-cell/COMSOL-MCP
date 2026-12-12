@@ -43,7 +43,7 @@
 
 ### 1. 安装并检查命令行
 
-多研究和数据集选择、频域研究修复、COMSOL 版本选择均在 v0.4.0 之后加入。使用这些功能时，请按 [`main` 分支的源码安装步骤](#comsol-版本兼容性与社区)操作。
+从 **v0.5.0** 起，可指定 COMSOL 版本、按研究选择数据集，并在取值和导出时指定频点。已有安装可运行 `python -m pip install -U comsol-mcp`。
 
 可直接通过 `uvx` 零安装体验离线 Mock 模式，或从 [PyPI](https://pypi.org/project/comsol-mcp/) 安装：
 
@@ -71,7 +71,7 @@ docker run -i --rm ghcr.io/lesong521-cell/comsol-mcp:latest
 
 ```bash
 # 从 GitHub Release Wheel 安装
-python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.4.0/comsol_mcp-0.4.0-py3-none-any.whl
+python -m pip install https://github.com/lesong521-cell/COMSOL-MCP/releases/download/v0.5.0/comsol_mcp-0.5.0-py3-none-any.whl
 
 # 从源码安装并运行上方动态演示
 git clone https://github.com/lesong521-cell/COMSOL-MCP.git comsol-mcp
@@ -288,7 +288,7 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | 6.4.0.293 Windows | 已做导热、静电、固体、热膨胀、电热及非等温流实测。各算例判据见验证页 |
 | 声固耦合 | 已查验节点与接口绑定。单一实体上选区为空，未验证声固求解 |
 
-从源码仓库根目录运行以下命令。已发布的 0.4.0 不包含本次新增功能。
+在仓库根目录运行以下命令，安装源码并检查指定版本。
 
 ```bash
 python -m pip install -e ".[dev,comsol]"
