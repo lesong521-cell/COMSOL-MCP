@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a>
+  <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a>
 </p>
 
 ## 快速开始
@@ -192,6 +192,18 @@ python examples/08_joule_heating.py --live --comsol-version 6.4 --export-java --
 
 </details>
 
+<a name="duct-and-sofc"></a>
+
+### 压力声学与固体氧化物燃料电池（SOFC）
+
+![三个频点的声管轴向声压，以及 800 °C 下 SOFC 的八点极化曲线](docs/images/acoustics-sofc-zh.svg)
+
+圆点为 **COMSOL 6.4 真机结果**，曲线为参考解。400 Hz 时，声管封闭端与入口反相，导出声压实部能保留这个符号变化。三个频点的最大绝对误差为 **0.000178 Pa**。
+
+等温 SOFC 算例采用固定气体活度和示例参数。在八个采样点中，**0.50 V** 下的功率密度最高，为 **0.478 W/cm²**。保留电极反应的默认温度时，七个带载点全部超差。
+
+[复现步骤与模型边界](docs/verification/acoustics-sofc.md#中文说明) · [声管 CSV](docs/verification/acoustic-duct.csv) · [SOFC CSV](docs/verification/sofc.csv) · [温度设置失败对照](docs/verification/sofc-default-reaction.csv)
+
 ### 另外 16 个稳态工况
 
 导热、静电、悬臂梁和热膨胀共 **15/16** 个工况达到容差。唯一超差的是 36 单元悬臂梁，位移误差 **3.44%**，超过 3% 限值。加密到 421 个单元后误差降至 **0.67%**。
@@ -282,6 +294,8 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | [06 · 已有模型的参数扫描](examples/06_parametric_sweep.py) | Mock / 真机 6.4 |
 | [07 · 分区硅片导热](examples/07_chip_tsv_thermal.py) | Mock / 真机 6.4 |
 | [08 · 三档电压下的焦耳热](examples/08_joule_heating.py) | Mock / 真机 6.4 |
+| [09 · 封闭端声管频域扫描](examples/09_acoustic_duct.py) | Mock / 真机 6.4 |
+| [10 · 等温 SOFC 极化曲线](examples/10_sofc_polarization.py) | Mock / 真机 6.4 |
 | [Java · 独立复算焦耳热](examples/java/README.md#中文说明) | 真机 6.4 |
 
 <a name="18-个核心-mcp-工具一览"></a>
@@ -309,7 +323,7 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | `comsol://api/capabilities` | 可选版本、各耦合所需物理场、绑定参数与实测覆盖范围 |
 | `comsol://api/verified-tags/6.4` | 旧版 API 标签注册表，附版本备注 |
 | `comsol://guides/live-gui-session` | 共享实时 COMSOL Desktop GUI 会话操作指南（`--comsol-port`） |
-| `comsol://knowledge/physics-guides` | 内置物理场快速配置指南（传热、力学、热膨胀、静电、层流、声学、PDE） |
+| `comsol://knowledge/physics-guides` | 内置物理场快速配置指南（传热、力学、热膨胀、静电、层流、声学、SOFC、PDE） |
 | `comsol://knowledge/troubleshooting` | COMSOL 6.4 / MPh / JPype 高频报错与精准排查库 |
 | `comsol://knowledge/best-practices` | 校验优先的仿真工程规范清单 |
 | `comsol://model/{model_id}/tree` | 实时结构化模型树 JSON |
@@ -338,7 +352,7 @@ comsol-mcp serve --comsol-version 6.4 --session client-server
 
 <a name="测试"></a>
 
-v0.5.0 的离线单元和 Mock 集成测试共 147 项通过。另有 10 项由 Windows 工作站完成的 COMSOL 6.4 真机测试通过。以下命令可在源码目录按需单独运行。
+加入示例 09 和 10 后，源码的 151 项离线单元与 Mock 集成测试全部通过。另有 10 项由 Windows 工作站完成的 COMSOL 6.4 真机测试通过。以下命令可在源码目录按需单独运行。
 
 ```bash
 # 离线单元测试 + 18 工具端到端 Mock 集成测试（GitHub Actions CI 默认运行）

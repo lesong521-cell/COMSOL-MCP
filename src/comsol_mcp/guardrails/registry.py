@@ -41,9 +41,14 @@ VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
         "primary_field": "mf.normB",
     },
     "PressureAcoustics": {
-        "description": "Pressure Acoustics (frequency/transient)",
-        "verified_in": "6.2",
+        "description": "Pressure Acoustics, Frequency Domain",
+        "verified_in": "6.2, 6.4",
         "primary_field": "acpr.p_t",
+    },
+    "SecondaryCurrentDistribution": {
+        "description": "Electrolyte conduction with electrode kinetics",
+        "verified_in": "6.4",
+        "primary_field": "phil",
     },
     "CoefficientFormPDE": {
         "description": "Coefficient Form PDE (general custom PDE)",
@@ -92,6 +97,7 @@ PHYSICS_ALIASES: dict[str, str] = {
     "mf": "MagneticFields",
     "acoustics": "PressureAcoustics",
     "pressure_acoustics": "PressureAcoustics",
+    "secondary_current_distribution": "SecondaryCurrentDistribution",
     "pde": "CoefficientFormPDE",
     "coefficient_form_pde": "CoefficientFormPDE",
     "general_form_pde": "GeneralFormPDE",
@@ -141,6 +147,10 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
         "NormalAcceleration": "Normal acoustic acceleration (property: nacc)",
         "PlaneWaveRadiation": "Plane-wave non-reflecting radiation boundary",
         "SphericalWaveRadiation": "Spherical-wave radiation boundary",
+    },
+    "SecondaryCurrentDistribution": {
+        "Electrolyte": "Ionic conductivity (sigmal_mat=userdef and sigmal)",
+        "ElectrodeSurface": "External electrode potential phisext0 and er1.* reaction properties",
     },
     "CoefficientFormPDE": {
         "DirichletBoundary": "Prescribed field value u=r (property: r)",
@@ -360,6 +370,13 @@ def validate_physics_tag(
             )
 
     return resolved, warnings, errors
+
+
+def boundary_property_target(feature_type: str, key: str) -> tuple[str | None, str]:
+    """Route only the default Electrode Reaction child. Preserve other Java keys."""
+    if feature_type == "ElectrodeSurface" and key.startswith("er1."):
+        return "er1", key[4:]
+    return None, key
 
 
 def validate_boundary_tag(physics_interface: str, feature_type: str) -> tuple[str, list[str]]:

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Run a three-frequency pressure acoustics example and an eight-point isothermal SOFC example over MCP stdio. See [live checks and model limits](docs/verification/acoustics-sofc.md).
+- Configure the default reaction on `ElectrodeSurface` with `er1.*` properties through `boundary_add` and replay the same settings in generated Python.
+
 ## [0.5.0] - 2026-12-12
 
 ### Added

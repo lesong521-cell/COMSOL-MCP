@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from comsol_mcp.guardrails.registry import boundary_property_target
 from comsol_mcp.security import safe_ident
 from comsol_mcp.versions import release_line
 
@@ -171,7 +172,9 @@ class ScriptRecorder:
         )
         self._append_selection_lines(var, selection_mode, selection_name, entities)
         for key, val in properties.items():
-            self.lines.append(f"{var}.set({key!r}, {_format_java_value(val)})")
+            child, prop = boundary_property_target(feature_type, key)
+            target = f"{var}.feature({child!r})" if child else var
+            self.lines.append(f"{target}.set({prop!r}, {_format_java_value(val)})")
 
     def record_coupling(self, tag: str, java_type: str, properties: dict[str, Any]) -> None:
         var = safe_ident("mp", tag)

@@ -302,7 +302,8 @@ def create_server(
     @mcp.tool(
         description=(
             "Add a physics interface (e.g. HeatTransfer, SolidMechanics, Electrostatics, "
-            "ElectricCurrents, LaminarFlow) with version guidance and Java tag resolution."
+            "ElectricCurrents, LaminarFlow, PressureAcoustics, SecondaryCurrentDistribution) "
+            "with version guidance and Java tag resolution."
         )
     )
     def physics_add(
@@ -318,7 +319,9 @@ def create_server(
     @mcp.tool(
         description=(
             "Add a boundary or domain feature to a physics interface with expression "
-            "linting, tag resolution, and automatic JArray/named selection binding."
+            "linting, tag resolution, and automatic JArray/named selection binding. "
+            "For ElectrodeSurface, prefix default reaction properties with er1. "
+            "(e.g. er1.ElectrodeKinetics, er1.i0)."
         )
     )
     def boundary_add(
@@ -543,7 +546,9 @@ def create_server(
                             "Electrostatics",
                             "ThermalExpansion",
                             "JouleHeating",
+                            "PressureAcoustics",
                         ],
+                        "reduced_model_comparisons": ["SecondaryCurrentDistribution (SOFC)"],
                         "flow_control_comparison": ["NonIsothermalFlow"],
                         "node_creation_only": ["AcousticStructureBoundary"],
                     }

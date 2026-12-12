@@ -26,7 +26,7 @@ MCP estimates power from mean nodal `ec.Qh` times volume, valid for this uniform
 
 The [live flow test](../../tests/integration_live/test_comsol64_live.py) couples `LaminarFlow` and `HeatTransferInFluids` in one 100 × 20 × 20 mm fluid region with a 300 K inlet and a 310 K outlet at 0 Pa. The probe uses the nearest node at (50.3405, 10.6277, 9.6149) mm, 0.8113 mm from the center. At zero inlet speed the reading was 305.033823 K, 0.000225 K below the linear conduction profile. At 1 µm/s inlet speed the same node reached 304.428509 K and peak speed reached 1.658 µm/s. The test checks the zero-flow profile within 0.01 K, end temperatures within 0.01 K and a drop exceeding 0.1 K relative to conduction at that node. This checks advective response. A full CFD accuracy study would require mesh refinement and independent flow references.
 
-The acoustic–structure check created `AcousticStructureBoundary` and inspected its two bindings. The single-domain probe lacked a valid fluid–solid boundary. No acoustic result is claimed. A node can also be [disabled for a study step](https://doc.comsol.com/6.4/doc/com.comsol.help.comsol/comsol_api_solver.51.59.html). Check the selected entity count and the actual fields.
+The acoustic–structure check created `AcousticStructureBoundary` and inspected its two bindings. The single-domain probe lacked a valid fluid–solid boundary. The [separate duct example](acoustics-sofc.md) checks pressure acoustics alone. A coupled acoustic–structure solve remains unverified. A node can also be [disabled for a study step](https://doc.comsol.com/6.4/doc/com.comsol.help.comsol/comsol_api_solver.51.59.html). Check the selected entity count and the actual fields.
 
 ## Reproduction
 
@@ -67,5 +67,5 @@ Use these `multiphysics_add` arguments after adding the physics. Each distinct m
 - **版本范围**　6.1–6.4 可选，默认 `auto`。本机只发现 6.4.0.293。指定未安装版本会失败。切版请重启服务进程。上方复现命令可直接替换版本号，已发布的 0.4.0 不含新增参数。
 - **电热**　导体两端恒温 300 K，侧面绝热绝缘，电导率恒定，属于单向耦合。默认求解设置下 0 V 的温度残差为 0.0548 K，超过 0.05 K。将稳态相对容差收紧至 10⁻⁶ 后，三组均按原判据通过。2 V 时最高温度 349.99991 K。MCP 以均匀热源估算功率，Java 程序另用体积分。禁用耦合的负对照按预期失败。
 - **流热**　入口静止时，距几何中心 0.8113 mm 的最近节点为 305.033823 K。入口速度为 1 µm/s 时，同一节点降至 304.428509 K。已验证流动引起的温度响应，未做完整流场精度和网格收敛验证。
-- **声固**　实测创建节点并核对绑定，单一实体的界面选区为空，尚无声固求解结果。表中的接口选项可供已有正确分域的模型使用。预检需单独调用。
+- **声固**　实测创建节点并核对绑定，单一实体的界面选区为空，尚无声固求解结果。[独立声管算例](acoustics-sofc.md#中文说明)只验证压力声学。表中的接口选项可供已有正确分域的模型使用。预检需单独调用。
 - **复现与分享**　上方 `--export-java` 会额外导出 `Bar2V.java`，只写新文件，目标文件系统须支持硬链接。分享前检查本地路径与历史操作。脚本、源码和原生模型应分别验证。节点顺序可能随并行度变化，回放脚本保留了请求的版本与核数。
