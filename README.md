@@ -30,6 +30,8 @@
   <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
 </p>
 
+**v0.6.1 · Two-way fluid–structure interaction**　[Example 12](docs/verification/fsi.md) runs the installed COMSOL 6.4 microchannel model over MCP and checks how the fluid mesh follows the bending obstacle.
+
 **v0.6.0 · Inspect before applying a load**　[Chip example 07](#chip-inspect) finds split end faces, checks their combined area and reads the selection back from COMSOL. [Migrate existing calls](docs/verification/field-results.md#boundary-inspection)
 
 **Offline demo (Mock)** · Select a boundary, run preflight and export a temperature slice using synthetic data.
@@ -196,6 +198,12 @@ To build the model in a connected client, try this prompt.
 
 </details>
 
+### Two-way fluid–structure interaction in a microchannel
+
+Example 12 checks the flow and solid bindings, four selected edges and `FullyCoupled` mode before a transient solve. Maximum structural displacement was **15.37 µm** at 0.215 s and **8.26 µm** at 4 s. The maximum horizontal motions of the fluid mesh and solid agreed within 5% in both frames. The installed tutorial supplies the ALE mesh and physics setup.
+
+[Run example 12](examples/12_fsi.py) · [Scope and checks](docs/verification/fsi.md) · [Three samples](docs/verification/fsi.csv)
+
 <a name="wave-optics"></a>
 
 ### Wave optics and thin-film interference
@@ -315,6 +323,7 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | [09 · Closed-end duct frequency sweep](examples/09_acoustic_duct.py) | Mock / Live 6.4 |
 | [10 · Isothermal SOFC polarization](examples/10_sofc_polarization.py) | Mock / Live 6.4 |
 | [11 · Wave optics reflection and transmission sweep](examples/11_wave_optics.py) | Mock / Live 6.4 |
+| [12 · Two-way fluid–structure interaction](examples/12_fsi.py) | Live 6.4 with installed tutorial |
 | [Java · Standalone Joule heating cross-check](examples/java/README.md) | Live 6.4 |
 
 <a name="18-mcp-tools-overview"></a>

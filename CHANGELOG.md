@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-13
+
+### Fixed
+- Read back the coupling direction and both bindings for native `FluidStructureInteractionBC` nodes. Preflight flags empty interfaces and unresolved physics tags.
+- Reuse existing FreeTri or FreeTet operations with nondefault tags when building meshes and replaying generated scripts.
+
+### Added
+- [Example 12](docs/verification/fsi.md) runs an existing COMSOL 6.4 transient two-way FSI tutorial over MCP stdio and compares fluid mesh motion with structural displacement.
+
 ## [0.6.0] - 2026-12-13
 
 ### Changed

@@ -40,6 +40,10 @@ Live benchmarks cover specific models on 6.4. Check modules with comsol_doctor(c
   Specify electricconductivity and thermalconductivity. Check V, ec.Qh and T.
 - For a single fluid region use LaminarFlow and HeatTransferInFluids with
   NonIsothermalFlow (flow_tag, heat_tag). Inspect the selected domain count.
+- For a preconfigured fluid-structure model, open a copy and inspect
+  FluidStructureInteractionBC. Check Fluid_physics, Structure_physics, CouplingType,
+  selected_entities and study activation. FullyCoupled requires a suitable moving
+  mesh setup for large deformations. See example 12 for a transient MEMS case.
 - AcousticStructureBoundary (acoustic_tag, solid_tag) needs a fluid-solid boundary.
   Node creation has been checked. The duct benchmark below has no structural coupling.
 - With multiple interfaces, bind the intended tags explicitly. For native COMSOL

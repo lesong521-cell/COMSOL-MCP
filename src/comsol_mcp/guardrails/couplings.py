@@ -121,6 +121,8 @@ def read_coupling(node: Any, expected: tuple[str, ...] = ()) -> dict[str, Any]:
     try:
         entry["coupling"] = str(node.getType())
         entry["active"] = bool(node.isActive())
+        if entry["coupling"] == "FluidStructureInteractionBC":
+            keys.update(("Fluid_physics", "Structure_physics", "CouplingType"))
         keys.update(str(k) for k in node.properties() if str(k).endswith("_physics"))
     except Exception:
         entry.setdefault("coupling", "loaded")
@@ -128,7 +130,7 @@ def read_coupling(node: Any, expected: tuple[str, ...] = ()) -> dict[str, Any]:
     for key in sorted(keys):
         try:
             value = node.getString(key)
-            if value is None:
+            if value is None or not str(value):
                 entry["partial"] = True
             else:
                 entry["options"][key] = str(value)

@@ -12,6 +12,10 @@ codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 
 On a workstation with a licensed COMSOL installation, install `comsol-mcp[comsol]` and run `comsol-mcp doctor --check-live`.
 
+## What changed in 0.6.1
+
+Inspect the flow and solid bindings, coupling direction and selected boundary count in an existing fluid–structure model. [Example 12](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.6.1/docs/verification/fsi.md) uses the installed COMSOL 6.4 MEMS tutorial with its preconfigured moving mesh.
+
 ## What changed in 0.6.0
 
 Call `boundary_inspect` before applying numbered boundary conditions. Pass its `inspection_id` and the selected IDs to `boundary_add`. All MCP boundary calls now require explicit selection. [Example 07 and migration guide](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.6.0/docs/verification/field-results.md#boundary-inspection) show how two small missing patches affected 7,136 nodes, how to check the total area and how to verify what COMSOL selected.
