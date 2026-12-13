@@ -346,6 +346,7 @@ def _build_alkaline2d(backend: Any, initial_v: float) -> tuple[str, dict[str, An
     backend.mesh_build(model_id, preset="normal")
     return model_id, {
         "current_expr": "we.itot",
+        "cathode": bnd_cat,
         "integrate_op": "average",
         "integrate_dim": 1,
         "integrate_entities": [bnd_ano],
@@ -497,6 +498,7 @@ def run_benchmark(
     output_dir: Path | None,
 ) -> int:
     if output_dir is not None:
+        output_dir = output_dir.resolve()
         output_dir.mkdir(parents=True, exist_ok=True)
     cfg = ComsolMcpConfig(
         backend="live" if backend_mode == "live" else "mock",
@@ -566,6 +568,19 @@ def run_benchmark(
 
             h2_flux = j_abs / (2.0 * FARADAY_C_PER_MOL)
             v_eff = min(100.0, (THERMONEUTRAL_V / max(v_cell, 1e-6)) * 100.0)
+            checks = {}
+            if mode == "alkaline2d" and backend_mode == "live":
+                for key, op, ids in (
+                    ("cathode_A_m2", "average", [meta["cathode"]]),
+                    ("anode_A_m", "integral", meta["integrate_entities"]),
+                ):
+                    value = backend.field_integrate(
+                        model_id, "we.itot", operation=op, entity_dim=1,
+                        selection_mode="entities", entities=ids,
+                    )
+                    if not value["ok"]:
+                        raise RuntimeError(value["errors"])
+                    checks[key] = float(value["data"]["value"])
             rows.append(
                 {
                     "cell_voltage_V": float(v_cell),
@@ -574,6 +589,7 @@ def run_benchmark(
                     "voltage_efficiency_pct": v_eff,
                     "electrolyte_dphi_V": dphi,
                     "T_max_K": t_max,
+                    **checks,
                 }
             )
 
@@ -593,7 +609,8 @@ def run_benchmark(
         if output_dir is not None:
             csv_path = output_dir / "polarization_curve.csv"
             with csv_path.open("w", newline="", encoding="utf-8") as fh:
-                writer = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+                columns = [k for k in rows[0] if meta["thermal"] or k != "T_max_K"]
+                writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
                 writer.writeheader()
                 writer.writerows(rows)
 

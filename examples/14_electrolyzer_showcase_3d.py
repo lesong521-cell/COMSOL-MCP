@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import csv
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.cm import ScalarMappable
-from matplotlib.collections import PolyCollection
 from matplotlib.colors import Normalize
 from matplotlib.tri import LinearTriInterpolator, Triangulation
 
@@ -517,6 +517,30 @@ def _solve_3d_rib_channel(backend: Any, backend_mode: str, out_dir: Path) -> tup
         if not solved["ok"]:
             raise RuntimeError(f"3D study_solve failed: {solved['errors']}")
 
+        if backend_mode == "live":
+            if (len(ano_bnds), len(cat_bnds), len(cool_bnds)) != (1, 2, 3):
+                raise RuntimeError("Unexpected electrode or cooling selections")
+
+            def current(ids: list[int]) -> float:
+                result = backend.field_integrate(
+                    model_id, "cd.itot", operation="integral", entity_dim=2,
+                    selection_mode="entities", entities=ids, unit="A",
+                )
+                if not result["ok"]:
+                    raise RuntimeError(result["errors"])
+                return float(result["data"]["value"])
+
+            anode, cathode = current(ano_bnds), current(cat_bnds)
+            if not (np.isfinite([anode, cathode]).all() and anode > 0 > cathode):
+                raise RuntimeError(f"Invalid electrode currents: {anode}, {cathode}")
+            balance = abs(anode + cathode) / anode
+            print(f"3D currents: {anode} A, {cathode} A; imbalance {balance:.6%}")
+            if balance >= 0.02:
+                raise RuntimeError("3D current imbalance >= 2%")
+            saved = backend.model_save(model_id, str((out_dir / "rib3d.mph").resolve()))
+            if not saved["ok"]:
+                raise RuntimeError(saved["errors"])
+
         j_csv = out_dir / "rib3d_jnorm.csv"
         t_csv = out_dir / "rib3d_temp.csv"
         res_j = backend.result_export(
@@ -526,6 +550,18 @@ def _solve_3d_rib_channel(backend: Any, backend_mode: str, out_dir: Path) -> tup
         if not res_j["ok"] or not res_t["ok"]:
             raise RuntimeError("3D CSV export failed")
         n_nodes = int(res_t["data"]["rows"])
+        if backend_mode == "live":
+            j = np.loadtxt(j_csv, delimiter=",", skiprows=1)
+            t = np.loadtxt(t_csv, delimiter=",", skiprows=1)
+            if (not np.isfinite(j).all() or not np.isfinite(t).all()
+                    or not np.array_equal(np.unique(j[:, :3], axis=0), np.unique(t[:, :3], axis=0))
+                    or not t[:, 3].max() > 333.15 or not j[:, 3].max() > 0):
+                raise RuntimeError("Invalid or unmatched 3D fields")
+            _write_rows(out_dir / "rib3d.csv", [{
+                "anode_A": anode, "cathode_A": cathode, "imbalance_pct": balance * 100,
+                "j_rows": len(j), "t_rows": len(t), "coordinates": len(np.unique(t[:, :3], axis=0)), "T_min_K": t[:, 3].min(), "T_max_K": t[:, 3].max(),
+                "J_max_A_m2": j[:, 3].max(),
+            }])
         (out_dir / "reproduce_rib3d.py").write_text(
             backend.get_model_script(model_id), encoding="utf-8"
         )
@@ -611,7 +647,7 @@ def _render_multiphysics_dashboard(
 
     fig, axes = plt.subplots(2, 2, figsize=(14.0, 8.8), dpi=180, facecolor="#ffffff")
     source_tag = (
-        "COMSOL Multiphysics 6.4.0.293 (Live Solver)"
+        "COMSOL Multiphysics (Live Solver)"
         if backend_mode == "live"
         else "comsol-mcp Mock Mode (Dry-Run Preview)"
     )
@@ -710,7 +746,7 @@ def _render_multiphysics_dashboard(
     ax4.set_title("1D PEMWE Polarization & Loss Breakdown", fontsize=11.5, fontweight="bold", color="#0f172a", pad=12)
 
     fig.subplots_adjust(left=0.055, right=0.94, top=0.88, bottom=0.075, wspace=0.28, hspace=0.32)
-    fig.savefig(out_png, dpi=180, facecolor="#ffffff")
+    fig.savefig(out_png, dpi=280, facecolor="#ffffff")
     plt.close(fig)
 
 
@@ -729,11 +765,11 @@ def _render_3d_studio_figure(
     plt.rcParams.update({"font.family": "DejaVu Sans"})
     fig = plt.figure(figsize=(13.2, 5.8), dpi=160, facecolor=paper)
     subtitle = (
-        "COMSOL Multiphysics 6.4.0.293  /  Secondary current distribution & electrochemical heating"
+        "COMSOL Multiphysics  /  Secondary current distribution & electrochemical heating"
         if backend_mode == "live"
         else "comsol-mcp Mock Mode  /  3D rib-channel electrolyzer preview"
     )
-    fig.text(0.048, 0.905, "3D Rib-Channel Water Electrolyzer", color=ink, fontsize=24, weight="bold")
+    fig.text(0.048, 0.905, "Water Electrolysis  /  3D Electrolyte", color=ink, fontsize=24, weight="bold")
     fig.text(0.048, 0.838, subtitle, fontsize=11.8, color=muted)
     fig.add_artist(plt.Line2D([0.048, 0.952], [0.785, 0.785], color=frame, lw=0.9))
 
@@ -760,8 +796,7 @@ def _render_3d_studio_figure(
         ax.set_axis_off()
         ax.set_aspect("equal")
 
-        triangles = []
-        scalars = []
+        projected_faces = []
         cmap = matplotlib.colormaps[cmap_name]
         norm = Normalize(vmin, vmax, clip=True)
 
@@ -774,22 +809,18 @@ def _render_3d_studio_figure(
             face_coords[:, axis] = bound
             face_vals = vals[face]
             plane = np.delete(face_coords, axis, axis=1)
-            _, uniq_idx = np.unique(np.round(plane, 7), axis=0, return_index=True)
-            uniq_idx = np.sort(uniq_idx)
-            face_coords = face_coords[uniq_idx]
-            face_vals = face_vals[uniq_idx]
-            plane = plane[uniq_idx]
+            # Preserve all raw samples. Average coincident values only for surface shading.
+            plane, first, inv = np.unique(plane, axis=0, return_index=True, return_inverse=True)
+            inv = inv.ravel()
+            face_vals = np.bincount(inv, weights=face_vals) / np.bincount(inv)
             mesh_tris = Triangulation(plane[:, 0], plane[:, 1]).triangles
-            triangles.extend(face_coords[mesh_tris])
-            scalars.extend(face_vals[mesh_tris].mean(axis=1))
-
-        projected = np.asarray(triangles) @ view
-        surface = PolyCollection(
-            projected, facecolors=cmap(norm(scalars)), edgecolors="none", antialiased=False
-        )
-        ax.add_collection(surface)
-        xy_min = projected.min(axis=(0, 1))
-        xy_max = projected.max(axis=(0, 1))
+            xy = face_coords[first] @ view
+            ax.tripcolor(xy[:, 0], xy[:, 1], mesh_tris, face_vals,
+                         shading="gouraud", cmap=cmap, norm=norm)
+            projected_faces.append(xy)
+        projected = np.concatenate(projected_faces)
+        xy_min = projected.min(axis=0)
+        xy_max = projected.max(axis=0)
         ax.set(xlim=(xy_min[0] - 0.35, xy_max[0] + 0.35), ylim=(xy_min[1] - 0.35, xy_max[1] + 0.35))
 
         # Outer box wireframe + rib/channel seam lines at x=1.8 mm and x=4.2 mm
@@ -846,16 +877,24 @@ def _render_3d_studio_figure(
         0.065,
         (
             f"6.0 x 8.0 x 2.4 mm  |  Staggered cathode (z=0) & anode (z=2.4 mm) ribs  |  "
-            f"E_cell = 2.0 V  |  T_cool = 333.15 K  |  {n_nodes:,} mesh nodes"
+            f"E_cell = 2.0 V  |  T_cool = 333.15 K  |  {n_nodes:,} temperature samples"
         ),
         color=muted,
         fontsize=10.8,
     )
-    fig.savefig(out_png, dpi=160, facecolor=paper)
+    fig.savefig(out_png, dpi=320, facecolor=paper)
     plt.close(fig)
 
 
+def _write_rows(path: Path, rows: list[dict[str, Any]]) -> None:
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def run_showcase(backend_mode: str, output_dir: Path) -> int:
+    output_dir = output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     cfg = ComsolMcpConfig(
         backend="live" if backend_mode == "live" else "mock",
@@ -866,6 +905,7 @@ def run_showcase(backend_mode: str, output_dir: Path) -> int:
     try:
         csvs_2d = _solve_2d_rib_channel(backend, backend_mode, output_dir)
         pem_rows = _solve_pem1d_breakdown(backend, backend_mode)
+        _write_rows(output_dir / f"pem-losses-{backend_mode}.csv", pem_rows)
         j_csv_3d, t_csv_3d, n_nodes_3d = _solve_3d_rib_channel(backend, backend_mode, output_dir)
 
         dash_png = out_png = output_dir / "comsol-electrolyzer-multiphysics.png"
@@ -875,7 +915,7 @@ def run_showcase(backend_mode: str, output_dir: Path) -> int:
 
         print("=== Benchmark 14: Electrolyzer Showcase ===")
         print(f"Backend          : {backend_mode}")
-        print(f"3D mesh nodes    : {n_nodes_3d}")
+        print(f"3D temperature samples    : {n_nodes_3d}")
         print(f"Dashboard PNG    : {out_png.resolve()}")
         print(f"3D Studio PNG    : {hero_3d_png.resolve()}")
         return 0
