@@ -298,8 +298,9 @@ def export_field_png(
         cbar = fig.colorbar(tcf, ax=ax, pad=0.04, fraction=0.046)
         cbar_label = f"{expr} [{unit}]" if unit else expr
         cbar.set_label(cbar_label, fontsize=10)
-        cbar.outline.set_linewidth(0.7)
-        cbar.outline.set_edgecolor("#475569")
+        for spine in cbar.ax.spines.values():
+            spine.set_linewidth(0.7)
+            spine.set_edgecolor("#475569")
         if pz.size > 0:
             vmax, vmin = float(np.max(pz)), float(np.min(pz))
             cbar.ax.text(
