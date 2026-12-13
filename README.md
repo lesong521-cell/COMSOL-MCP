@@ -30,6 +30,10 @@
   <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
 </p>
 
+**Offline demo (Mock)** · Select a boundary, run preflight and export a temperature slice using synthetic data.
+
+![Offline Mock demo of an MCP connection, boundary selection, preflight and temperature export with synthetic data](docs/images/mock-mcp-demo.gif)
+
 ## Quick start
 
 With [uv](https://docs.astral.sh/uv/) installed, run the command for your client. Mock uses synthetic fields so you can test tool calls and file exports without installing COMSOL.
@@ -63,7 +67,7 @@ Merge the `comsol-mock` entry into your configuration. The separate `comsol` ent
 </details>
 
 <details>
-<summary><strong>Run locally</strong> · pip, Docker, offline inspection and the animated demo</summary>
+<summary><strong>Run locally</strong> · pip, Docker, offline inspection and demo setup</summary>
 
 Local installs require [Python 3.10+](pyproject.toml). Choose an option below. Skip manual server startup when your client launches it for you.
 
@@ -90,8 +94,6 @@ python examples/00_mock_mcp_demo.py
 ```
 
 The demo writes a PNG slice, nodal CSV and `mph` script to `outputs/mock-demo/`.
-
-![Offline Mock demo of an MCP connection, boundary selection, preflight and temperature export with synthetic data](docs/images/mock-mcp-demo.gif)
 
 </details>
 
@@ -394,6 +396,8 @@ These illustrations use Python and SciPy. For measured solver outputs, see [live
 </details>
 
 ## Community and citation
+
+If comsol-mcp helps you, please give it a ⭐ **Star** on [GitHub](https://github.com/lesong521-cell/COMSOL-MCP).
 
 [Releases](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [Compatibility reports](https://github.com/lesong521-cell/COMSOL-MCP/discussions/2) · [Contributing](CONTRIBUTING.md) · [Related projects (Chinese)](docs/research/comsol-projects.zh.md) · [Launch discussion](https://github.com/lesong521-cell/COMSOL-MCP/discussions/1)
 

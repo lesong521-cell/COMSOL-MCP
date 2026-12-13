@@ -30,6 +30,10 @@
   <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a> · <a href="#wave-optics">波动光学&nbsp;9/9</a>
 </p>
 
+**离线演示（Mock）** · 使用合成数据，从选择边界、运行预检到导出温度切片。
+
+![离线演示展示 MCP 连接、边界选择、预检和温度切片导出。数据由 Mock 合成。](docs/images/mock-mcp-demo.gif)
+
 ## 快速开始
 
 安装 [uv](https://docs.astral.sh/uv/) 后，按你使用的客户端选择一条命令。Mock 会生成合成场数据，适合检查工具调用和文件导出。
@@ -90,8 +94,6 @@ python examples/00_mock_mcp_demo.py
 ```
 
 演示将温度切片、节点 CSV 和 `mph` 脚本写入 `outputs/mock-demo/`。
-
-![离线演示展示 MCP 连接、边界选择、预检和温度切片导出。数据由 Mock 合成。](docs/images/mock-mcp-demo.gif)
 
 </details>
 
@@ -394,6 +396,8 @@ python examples/05_live_verification_matrix.py --output-dir outputs/live-verific
 </details>
 
 ## 社区与引用
+
+如果 comsol-mcp 对你有帮助，欢迎在 [GitHub 仓库](https://github.com/lesong521-cell/COMSOL-MCP)右上角点一下 **Star** ⭐。
 
 [版本发布](https://github.com/lesong521-cell/COMSOL-MCP/releases) · [兼容性反馈](https://github.com/lesong521-cell/COMSOL-MCP/discussions/2) · [贡献指南](CONTRIBUTING.md) · [同类项目调研](docs/research/comsol-projects.zh.md) · [首次发布与验证摘要](https://github.com/lesong521-cell/COMSOL-MCP/discussions/1)
 
