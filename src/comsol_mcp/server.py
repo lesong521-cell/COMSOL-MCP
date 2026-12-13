@@ -30,7 +30,13 @@ from comsol_mcp.knowledge import (
     get_physics_guides_markdown,
     get_troubleshooting_markdown,
 )
-from comsol_mcp.models import LocalSizeSpec, SelectionRef, err_response, ok_response
+from comsol_mcp.models import (
+    BoundarySelection,
+    LocalSizeSpec,
+    SelectionRef,
+    err_response,
+    ok_response,
+)
 from comsol_mcp.mph_inspector import inspect_mph_file
 from comsol_mcp.security import StaticBearerTokenVerifier, validate_http_security
 from comsol_mcp.versions import COMSOL_VERSIONS
@@ -255,7 +261,7 @@ def create_server(
     @mcp.tool(
         description=(
             "Create a named selection (Box, Ball, Cylinder, Explicit, Adjacent, Union, "
-            "Difference) with automatic COMSOL 6.x suffix stripping and property coercion."
+            "Difference). Numbered boundaries in params.entities require inspection_id."
         )
     )
     def selection_create(
@@ -264,8 +270,10 @@ def create_server(
         kind: str,
         entity_dim: Literal[0, 1, 2, 3],
         params: dict[str, Any],
+        inspection_id: str | None = None,
     ) -> dict[str, Any]:
         return active_backend.selection_create(
+            inspection_id=inspection_id or "",
             model_id=model_id,
             tag=tag,
             kind=kind,
@@ -320,6 +328,28 @@ def create_server(
 
     @mcp.tool(
         description=(
+            "Inspect finalized boundaries before boundary_add. Page by offset or resolve "
+            "an entire axis end by position. For split ends specify expected_count or "
+            "expected_measure (area in 3D or length in 2D, geometry units, rel_tol 1e-5). "
+            "Pass inspection_id and matched_entities to boundary_add. Mock is synthetic."
+        )
+    )
+    def boundary_inspect(
+        model_id: str,
+        offset: Annotated[int, Field(ge=0)] = 0,
+        limit: Annotated[int, Field(ge=1, le=256)] = 64,
+        position: Literal["x_min", "x_max", "y_min", "y_max", "z_min", "z_max"] | None = None,
+        expected_count: Annotated[int, Field(gt=0)] | None = None,
+        expected_measure: Annotated[float, Field(gt=0, allow_inf_nan=False)] | None = None,
+    ) -> dict[str, Any]:
+        return active_backend.boundary_inspect(
+            model_id, offset, limit, position, expected_count, expected_measure
+        )
+
+    @mcp.tool(
+        description=(
+            "Use explicit selection. Numbered faces/edges require inspection_id from "
+            "boundary_inspect for the current geometry. Reinspect after rebuilding. "
             "Add a boundary or domain feature to a physics interface with expression "
             "linting, tag resolution, and automatic JArray/named selection binding. "
             "For ElectrodeSurface, prefix default reaction properties with er1. "
@@ -332,11 +362,16 @@ def create_server(
         feature_tag: str,
         feature_type: str,
         dim: Literal[0, 1, 2, 3],
+        selection: BoundarySelection,
         properties: dict[str, Any] | None = None,
-        selection: SelectionRef | None = None,
+        inspection_id: str | None = None,
     ) -> dict[str, Any]:
-        sel = selection or SelectionRef()
+        sel = selection
+        if sel.mode == "entities" and inspection_id is None:
+            # An empty receipt cannot take the direct-Python catalog fallback.
+            inspection_id = ""
         return active_backend.boundary_add(
+            inspection_id=inspection_id,
             model_id=model_id,
             physics_tag=physics_tag,
             feature_tag=feature_tag,
@@ -633,7 +668,8 @@ def create_server(
             "1. Read comsol://api/capabilities and call comsol_doctor to check release and session.\n"
             "2. Call model_create, then param_set using explicit COMSOL unit brackets.\n"
             "3. Add geometry with geom_add_primitive/geom_operation and call geom_build.\n"
-            "4. Define materials via material_define and physics via physics_add/boundary_add.\n"
+            "4. Use material_define and physics_add, then boundary_inspect. Pass inspection_id "
+            "and selected IDs to numbered boundary_add.\n"
             "5. Build mesh via mesh_build and run model_preflight_check.\n"
             "6. Solve with study_solve, verify physical bounds via field_evaluate, and export PNG/CSV or Python script."
         )

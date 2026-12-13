@@ -66,6 +66,7 @@ class ComsolBackend(Protocol):
         kind: str,
         entity_dim: int,
         params: dict[str, Any],
+        inspection_id: str | None = None,
     ) -> dict[str, Any]: ...
 
     def material_define(
@@ -88,6 +89,12 @@ class ComsolBackend(Protocol):
         geom_tag: str = "geom1",
     ) -> dict[str, Any]: ...
 
+    def boundary_inspect(
+        self, model_id: str, offset: int = 0, limit: int = 64,
+        position: str | None = None, expected_count: int | None = None,
+        expected_measure: float | None = None,
+    ) -> dict[str, Any]: ...
+
     def boundary_add(
         self,
         model_id: str,
@@ -99,6 +106,7 @@ class ComsolBackend(Protocol):
         selection_mode: str = "all",
         selection_name: str | None = None,
         entities: list[int] | None = None,
+        inspection_id: str | None = None,
     ) -> dict[str, Any]: ...
 
     def multiphysics_add(

@@ -12,7 +12,11 @@ codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 
 On a workstation with a licensed COMSOL installation, install `comsol-mcp[comsol]` and run `comsol-mcp doctor --check-live`.
 
-## What changed in 0.5.0
+## What changed in 0.6.0
+
+Call `boundary_inspect` before applying numbered boundary conditions. Pass its `inspection_id` and the selected IDs to `boundary_add`. All MCP boundary calls now require explicit selection. [Example 07 and migration guide](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.6.0/docs/verification/field-results.md#boundary-inspection) show how two small missing patches affected 7,136 nodes, how to check the total area and how to verify what COMSOL selected.
+
+## Earlier capabilities
 
 Choose a COMSOL installation with `--comsol-version` and select the study dataset and sample for field queries and exports. For example, after solving a stationary study and a frequency sweep, you can [export just the 10 Hz result](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.5.0/docs/verification/field-results.md).
 

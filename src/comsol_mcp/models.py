@@ -84,6 +84,12 @@ class SelectionRef(BaseModel):
         return cls.model_validate({"mode": mode, "name": name, "entities": entities})
 
 
+class BoundarySelection(SelectionRef):
+    """Explicit scope required even when targeting every entity."""
+
+    mode: Literal["all", "named", "entities"] = Field(...)
+
+
 class LocalSizeSpec(BaseModel):
     """Local mesh refinement specification."""
 

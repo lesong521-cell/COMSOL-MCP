@@ -81,6 +81,7 @@ async def solve(model: Block):
         physics_tag="cd",
         feature_tag="oxide1",
         feature_type="Electrolyte",
+        selection={"mode": "all"},
         dim=3,
         properties={
             "sigmal_mat": "userdef",

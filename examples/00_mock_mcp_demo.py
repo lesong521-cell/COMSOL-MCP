@@ -59,7 +59,8 @@ async def run_model(session: ClientSession, output_dir: Path) -> None:
         tag="blk1",
         properties={"size": [0.1, 0.1, 0.1]},
     )
-    geometry = await call("geom_build", model_id=model_id)
+    await call("geom_build", model_id=model_id)
+    geometry = await call("boundary_inspect", model_id=model_id)
     await call(
         "material_define", model_id=model_id, tag="mat1", label="Aluminum", preset="aluminum"
     )
@@ -76,6 +77,7 @@ async def run_model(session: ClientSession, output_dir: Path) -> None:
             feature_type="TemperatureBoundary",
             dim=2,
             properties={"T0": f"{temperature} [K]"},
+            inspection_id=geometry["inspection_id"],
             selection={"mode": "entities", "entities": [face]},
         )
         print(f"{side} -> face {face} | {temperature} K")

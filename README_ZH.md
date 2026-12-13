@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>用 AI 助手构建并求解 COMSOL 模型。</strong><br>
-  无需许可证即可试用 18 个工具。连接已授权的工作站后，可导出场数据与模型源码。
+  无需许可证即可试用 19 个工具。连接已授权的工作站后，可导出场数据与模型源码。
 </p>
 
 <p align="center">
@@ -29,6 +29,8 @@
 <p align="center">
   <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a> · <a href="#wave-optics">波动光学&nbsp;9/9</a>
 </p>
+
+**v0.6.0 · 先查面，再加载荷**　[硅片算例 07](#chip-inspect) 展示如何识别被分割的端面、核对总面积，并从 COMSOL 回读实际选中的面。[旧版调用迁移](docs/verification/field-results.md#boundary-inspection)
 
 **离线演示（Mock）** · 使用合成数据，从选择边界、运行预检到导出温度切片。
 
@@ -246,9 +248,13 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 
 </details>
 
+<a id="chip-inspect"></a>
+
 ### 漏选两个圆面会怎样？
 
 示例 07 把均匀硅片分为两个区域。第一次选择边界时，底面恒温与顶面热流各漏掉一个圆面。按位置补全端面后，温度误差超过 **0.001 K** 的节点从 **7,136 个降至 0 个**。
+
+**新版如何拦截漏选**　示例 07 用 `boundary_inspect` 查找 `z_max`，要求顶面包含两块、总面积为 3,600 µm²。只提交其中一块时，`boundary_add` 会在建条件前拒绝请求。底面同样检查。COMSOL 6.4 复跑时，底面回读为 `[3, 8]`，顶面为 `[4, 9]`。这些编号仅属于本次几何，其他模型须重新查询。
 
 <picture>
   <source media="(max-width: 700px)" srcset="docs/images/chip-residual-zh-compact.webp">
@@ -316,13 +322,13 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 ## 工具与资源
 
 <details>
-<summary>18 个 MCP 工具，按建模步骤排列</summary>
+<summary>19 个 MCP 工具，按建模步骤排列</summary>
 
 | 分类 | 工具列表 |
 | :--- | :--- |
 | **环境与模型** | `comsol_doctor` · `model_create` · `model_manage`（支持 `open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java`） |
 | **参数与几何** | `param_set` · `geom_add_primitive` · `geom_operation` · `geom_build` |
-| **选择集、材料与物理场** | `selection_create` · `material_define`（内置 12 种工程材料模板） · `physics_add` · `boundary_add` · `multiphysics_add` |
+| **选择集、材料与物理场** | `selection_create` · `material_define`（内置 12 种工程材料模板） · `physics_add` · `boundary_inspect` · `boundary_add` · `multiphysics_add` |
 | **网格、预检与求解** | `mesh_build` · `model_preflight_check` · `study_solve`（支持同步/异步 `job_id`） · `job_status` |
 | **后处理与导出** | `field_evaluate`（节点统计与最近节点探针）、`result_export`（PNG 切片或 CSV）— 均支持 `dataset_tag` 与从 1 开始的 `solution_index` |
 

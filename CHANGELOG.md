@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-13
+
+### Changed
+- **MCP migration**. Specify `selection` on every `boundary_add`. For numbered boundaries, pass `inspection_id` from `boundary_inspect` to `boundary_add` or `selection_create`. [Example 07 and migration guide](docs/verification/field-results.md#boundary-inspection).
+- Inspect paged boundaries and resolve split axis ends by count and combined measure. Live verifies selected IDs after binding and before solving.
+
 ### Added
 - Automate a [nine-wavelength Wave Optics sweep](docs/verification/wave-optics.md) over MCP stdio and check reflectance, transmittance and power balance. Set `RefractiveIndex.n` and `RefractiveIndex.ki` through `material_define` with Python replay support.
 - Run a three-frequency pressure acoustics example and an eight-point isothermal SOFC example over MCP stdio. See [live checks and model limits](docs/verification/acoustics-sofc.md).

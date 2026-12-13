@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 
 from comsol_mcp.backends.base_state import BaseModelState
+from comsol_mcp.backends.boundaries import check_explicit, check_faces, inspect_faces
 from comsol_mcp.backends.postprocess import (
     backup_existing_file,
     compute_field_stats_and_probes,
@@ -369,7 +370,8 @@ class MockBackend:
         state = self._get(model_id)
         if state is None:
             return self._missing_model(model_id)
-        state.invalidate_mesh()
+        state.invalidate_geometry()
+        state.geom_tag = geom_tag
         state.geom_built = True
         state.boundary_catalog = synthesize_mock_boundaries(state.bounds, state.dim)
         state.recorder.record_geom_build()
@@ -398,6 +400,7 @@ class MockBackend:
         kind: str,
         entity_dim: int,
         params: dict[str, Any],
+        inspection_id: str | None = None,
     ) -> dict[str, Any]:
         try:
             tag = validate_tag(tag, "tag")
@@ -409,6 +412,10 @@ class MockBackend:
             return self._missing_model(model_id)
         norm_kind, w1 = normalize_selection_kind(kind)
         norm_params, w2 = normalize_selection_params(norm_kind, entity_dim, params)
+        try:
+            check_explicit(state, entity_dim, norm_params, inspection_id)
+        except ValueError as exc:
+            return err_response(str(exc))
         if norm_kind == "Explicit" and isinstance(norm_params.get("entities"), list):
             matched_entities = [int(x) for x in norm_params["entities"]]
         elif norm_params.get("empty_match"):
@@ -520,6 +527,22 @@ class MockBackend:
             next_steps=[f"Add boundary conditions to '{tag}' with boundary_add."],
         )
 
+    def boundary_inspect(
+        self, model_id: str, offset: int = 0, limit: int = 64,
+        position: str | None = None, expected_count: int | None = None,
+        expected_measure: float | None = None,
+    ) -> dict[str, Any]:
+        state = self._get(model_id)
+        if state is None:
+            return self._missing_model(model_id)
+        try:
+            return inspect_faces(
+                state, len(state.boundary_catalog), lambda a, b: state.boundary_catalog[a:b],
+                offset, limit, position, expected_count, expected_measure,
+            )
+        except ValueError as exc:
+            return err_response(str(exc))
+
     def boundary_add(
         self,
         model_id: str,
@@ -531,6 +554,7 @@ class MockBackend:
         selection_mode: str = "all",
         selection_name: str | None = None,
         entities: list[int] | None = None,
+        inspection_id: str | None = None,
     ) -> dict[str, Any]:
         try:
             physics_tag = validate_tag(physics_tag, "physics_tag")
@@ -546,6 +570,10 @@ class MockBackend:
         if phys is None:
             return err_response(f"Unknown physics_tag '{physics_tag}'.")
 
+        try:
+            check_faces(state, phys["geom_tag"], dim, selection, inspection_id)
+        except ValueError as exc:
+            return err_response(str(exc))
         resolved_type, warnings = validate_boundary_tag(phys["interface"], feature_type)
         for prop_val in properties.values():
             warnings.extend(lint_expression(str(prop_val)))

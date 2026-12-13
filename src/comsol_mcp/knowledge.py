@@ -83,7 +83,7 @@ def get_troubleshooting_markdown() -> str:
 
 2. **Model edits fail with "Unknown boundary entity ID"**
    - *Cause*: Guessing face indices `1..6` blindly on transformed or boolean geometries.
-   - *Fix*: Call `geom_build` first and read the returned spatial catalog (`x_min`, `x_max`, `centroid`, `bbox`), or use `selection_create` and check `matched_entities`.
+   - *Fix*: Call `geom_build`, then `boundary_inspect`. Pass its `inspection_id` with numbered boundaries. Read the spatial catalog (`x_min`, `x_max`, `centroid`, `bbox`), or use `selection_create` and check `matched_entities`.
 
 3. **`material.set(...)` throws a Java property error**
    - *Cause*: COMSOL stores material data in property groups such as `def` and `RefractiveIndex`.
@@ -118,7 +118,7 @@ def get_best_practices_markdown() -> str:
 1. **Preflight your environment (`comsol_doctor`)**: Verify COMSOL version, `client-server` mode, and licensed modules before building.
 2. **Inspect existing `.mph` archives offline (`model_manage(action='inspect_file')`)**: Check parameters, physics tags, mesh/solution binaries, and SHA-256 without booting a JVM.
 3. **Parameterize with explicit units (`param_set`)**: Always attach COMSOL unit brackets such as `"0.1 [m]"` or `"400 [K]"`.
-4. **Resolve boundaries geometrically (`geom_build` + `selection_create`)**: Never hardcode boundary IDs before inspecting bounds and centroids.
+4. **Resolve boundaries geometrically (`geom_build` + `boundary_inspect`)**: Never hardcode boundary IDs before inspecting bounds and centroids.
 5. **Run `model_preflight_check` before every `study_solve`**: Catch missing material properties (`youngsmodulus`, `thermalconductivity`, `relativepermittivity`) and missing multiphysics couplings early.
 6. **Verify mesh convergence & provenance**: Compare coarse vs. normal/fine meshes, track `model_fingerprint` across `model_preflight_check` and `field_evaluate`, and export standalone `mph` Python scripts (`export_script`) + SHA-256 verified CSV/PNG outputs.
 """

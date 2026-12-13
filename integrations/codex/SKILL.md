@@ -20,7 +20,7 @@ Always follow this sequence when using the `comsol` MCP server:
 
 3. **Build & Inspect Geometry**
    - Add primitives with `geom_add_primitive` and booleans/transforms/CAD imports with `geom_operation`.
-   - Call `geom_build` and read the returned `boundaries` spatial catalog (`id`, `centroid`, `measure`, `labels` such as `x_min`, `x_max`, `z_min`, `z_max`) so you never guess boundary entity IDs blindly.
+   - Call `geom_build`, then `boundary_inspect`. Pass its `inspection_id` for numbered boundary calls and explicitly specify `selection` on `boundary_add`. Use position and expected count or measure for split ends. Read the returned `boundaries` spatial catalog (`id`, `centroid`, `measure`, `labels` such as `x_min`, `x_max`, `z_min`, `z_max`) so you never guess boundary entity IDs blindly.
 
 4. **Define Selections, Materials, Physics & BCs**
    - If using geometric filters, create selections with `selection_create` (note: `"Box"`, `"Ball"`, `"Explicit"` — never `*Selection`, and `Ball` uses `"r"`) and verify `matched_entities` is non-empty.
