@@ -45,7 +45,9 @@ class Block:
             tag="blk1",
             properties={"size": [f"{d} [m]" for d in self.size]},
         )
-        self.faces = (await self.tool("geom_build"))["boundaries"]
+        await self.tool("geom_build")
+        self.inspection = await self.tool("boundary_inspect")
+        self.faces = self.inspection["boundaries"]
 
     async def end(self, physics: str, side: str, kind: str, **props: Any) -> None:
         ids = [b["id"] for b in self.faces if side in b["labels"]]
@@ -58,6 +60,7 @@ class Block:
             feature_type=kind,
             dim=2,
             properties=props,
+            inspection_id=self.inspection["inspection_id"],
             selection={"mode": "entities", "entities": ids},
         )
 

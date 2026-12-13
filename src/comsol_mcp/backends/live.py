@@ -14,6 +14,12 @@ from typing import Any
 import numpy as np
 
 from comsol_mcp.backends.base_state import BaseModelState
+from comsol_mcp.backends.boundaries import (
+    check_explicit,
+    check_faces,
+    inspect_faces,
+    verify_readback,
+)
 from comsol_mcp.backends.fields import evaluate_nodes, select_dataset, solution_datasets
 from comsol_mcp.backends.postprocess import (
     backup_existing_file,
@@ -46,6 +52,21 @@ from comsol_mcp.versions import release_line, verify_runtime
 @dataclass
 class _LiveModelState(BaseModelState):
     pymodel: Any = None
+
+
+def _measure_faces(
+    geom: Any, state: BaseModelState, bounds: list[float], jpype: Any, start: int, stop: int,
+) -> list[dict[str, Any]]:
+    measure = geom.measureFinal()
+    measure.selection().geom(state.geom_tag, state.dim - 1)
+    raw = []
+    for bid in range(start + 1, stop + 1):
+        measure.selection().set(jpype.JArray(jpype.JInt, 1)([bid]))
+        raw.append({
+            "id": bid, "bbox": [float(v) for v in measure.getBoundingBox()],
+            "measure": float(measure.getVolume()),
+        })
+    return classify_boundaries(bounds, raw, state.dim)
 
 
 def _serialize_discovered(raw: dict[str, Any]) -> dict[str, Any]:
@@ -762,6 +783,7 @@ class LiveBackend:
                     return self._missing_model(model_id)
                 geom = state.pymodel.java.component(state.component_tag).geom(geom_tag)
                 state.invalidate_geometry()
+                state.geom_tag = geom_tag
                 geom.run("fin")
                 counts = {
                     "domains": int(geom.getNDomains()),
@@ -774,20 +796,9 @@ class LiveBackend:
                 truncated = counts["boundaries"] > 64
                 if state.dim in (2, 3) and 0 < counts["boundaries"] <= 64:
                     try:
-                        mf = geom.measureFinal()
-                        bdim = state.dim - 1
-                        mf.selection().geom(geom_tag, bdim)
-                        raw_bnds: list[dict[str, Any]] = []
-                        for bid in range(1, counts["boundaries"] + 1):
-                            mf.selection().set(jpype.JArray(jpype.JInt, 1)([bid]))
-                            raw_bnds.append(
-                                {
-                                    "id": bid,
-                                    "bbox": [float(v) for v in mf.getBoundingBox()],
-                                    "measure": float(mf.getVolume()),
-                                }
-                            )
-                        boundary_catalog = classify_boundaries(bounds, raw_bnds, state.dim)
+                        boundary_catalog = _measure_faces(
+                            geom, state, bounds, jpype, 0, counts["boundaries"]
+                        )
                     except Exception:
                         boundary_catalog = []
 
@@ -818,6 +829,7 @@ class LiveBackend:
         kind: str,
         entity_dim: int,
         params: dict[str, Any],
+        inspection_id: str | None = None,
     ) -> dict[str, Any]:
         try:
             tag = validate_tag(tag, "tag")
@@ -834,6 +846,7 @@ class LiveBackend:
                 if state is None:
                     return self._missing_model(model_id)
                 comp = state.pymodel.java.component(state.component_tag)
+                check_explicit(state, entity_dim, norm_params, inspection_id)
                 existing = {str(t) for t in comp.selection().tags()}
                 created = False
                 try:
@@ -1011,6 +1024,29 @@ class LiveBackend:
             next_steps=[f"Add boundary conditions to '{tag}' with boundary_add."],
         )
 
+    def boundary_inspect(
+        self, model_id: str, offset: int = 0, limit: int = 64,
+        position: str | None = None, expected_count: int | None = None,
+        expected_measure: float | None = None,
+    ) -> dict[str, Any]:
+        try:
+            with self._lock:
+                state = self._models.get(model_id)
+                if state is None:
+                    return self._missing_model(model_id)
+                if not state.geom_built:
+                    return err_response("Call geom_build before boundary_inspect.")
+                _, jpype = self._import_comsol()
+                geom = state.pymodel.java.component(state.component_tag).geom(state.geom_tag)
+                bounds = [float(v) for v in geom.getBoundingBox()]
+                return inspect_faces(
+                    state, int(geom.getNBoundaries()),
+                    lambda a, b: _measure_faces(geom, state, bounds, jpype, a, b),
+                    offset, limit, position, expected_count, expected_measure,
+                )
+        except Exception as exc:
+            return err_response(f"Failed to inspect boundaries: {exc}")
+
     def boundary_add(
         self,
         model_id: str,
@@ -1022,6 +1058,7 @@ class LiveBackend:
         selection_mode: str = "all",
         selection_name: str | None = None,
         entities: list[int] | None = None,
+        inspection_id: str | None = None,
     ) -> dict[str, Any]:
         try:
             physics_tag = validate_tag(physics_tag, "physics_tag")
@@ -1041,6 +1078,7 @@ class LiveBackend:
                 if phys_entry is None:
                     return err_response(f"Unknown physics_tag '{physics_tag}'.")
 
+                check_faces(state, phys_entry["geom_tag"], dim, selection, inspection_id)
                 resolved_type, warnings = validate_boundary_tag(
                     phys_entry["interface"], feature_type
                 )
@@ -1060,6 +1098,14 @@ class LiveBackend:
                         child, prop = boundary_property_target(resolved_type, key)
                         target = feat.feature(child) if child else feat
                         self._set_java_prop(target, prop, val, jpype)
+                    observed = None
+                    if dim == state.dim - 1 and selection.mode != "all":
+                        observed = [int(x) for x in feat.selection().entities(dim)]
+                        expected = selection.entities or [
+                            int(x) for x in state.pymodel.java.component(state.component_tag)
+                            .selection(selection.name).entities(dim)
+                        ]
+                        verify_readback(observed, expected)
                 except Exception:
                     if created:
                         self._safe_remove(phys.feature(), feature_tag)
@@ -1072,6 +1118,7 @@ class LiveBackend:
                     "properties": dict(properties),
                     "selection": selection.model_dump(),
                 }
+                bc["readback_entities"] = observed
                 phys_entry["boundaries"].append(bc)
                 state.solved = False
                 state.recorder.record_boundary(
@@ -1326,6 +1373,13 @@ class LiveBackend:
                     return err_response("Mesh must be built before solving (call mesh_build).")
 
                 j = state.pymodel.java
+                # COMSOL can remap selections when the geometry is rebuilt.
+                for physics in state.physics.values():
+                    for bc in physics["boundaries"]:
+                        if bc.get("readback_entities"):
+                            node = j.component(state.component_tag).physics(physics["tag"])
+                            current = node.feature(bc["tag"]).selection().entities(bc["dim"])
+                            verify_readback([int(x) for x in current], bc["readback_entities"])
                 java_type = ScriptRecorder.study_step_type(study_type)
                 if study_tag in map(str, j.study().tags()):
                     std = j.study(study_tag)

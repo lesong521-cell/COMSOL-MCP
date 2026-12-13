@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>Build, solve and inspect COMSOL Multiphysics® models with your AI assistant.</strong><br>
-  Try 18 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
+  Try 19 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
 </p>
 
 <p align="center">
@@ -29,6 +29,8 @@
 <p align="center">
   <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
 </p>
+
+**v0.6.0 · Inspect before applying a load**　[Chip example 07](#chip-inspect) finds split end faces, checks their combined area and reads the selection back from COMSOL. [Migrate existing calls](docs/verification/field-results.md#boundary-inspection)
 
 **Offline demo (Mock)** · Select a boundary, run preflight and export a temperature slice using synthetic data.
 
@@ -246,9 +248,13 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 
 </details>
 
+<a id="chip-inspect"></a>
+
 ### What changes when two faces are missed?
 
 In example 07 a partition splits each end of a silicon die. The first run missed a circular patch on both the fixed-temperature base and the heated top. Selecting both complete faces reduced the number of nodes above **0.001 K** error from **7,136 to zero**.
+
+**How 0.6.0 catches the omission**　Example 07 asks `boundary_inspect` for two patches at `z_max` covering 3,600 µm². Passing just one patch to `boundary_add` fails before creating the load. The same check protects the base. COMSOL 6.4 returned `[3, 8]` at the base and `[4, 9]` at the top on rerun. Inspect each new geometry for its own IDs.
 
 <picture>
   <source media="(max-width: 700px)" srcset="docs/images/chip-residual-compact.webp">
@@ -316,13 +322,13 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 ## Tools and resources
 
 <details>
-<summary>18 MCP tools by modeling step</summary>
+<summary>19 MCP tools by modeling step</summary>
 
 | Category | Tools |
 | :--- | :--- |
 | **Diagnostics &amp; Model** | `comsol_doctor` · `model_create` · `model_manage` (`open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java`) |
 | **Parameters &amp; Geometry** | `param_set` · `geom_add_primitive` · `geom_operation` · `geom_build` |
-| **Physics &amp; Materials** | `selection_create` · `material_define` (12 built-in presets), `physics_add` · `boundary_add` · `multiphysics_add` |
+| **Physics &amp; Materials** | `selection_create` · `material_define` (12 built-in presets), `physics_add` · `boundary_inspect` · `boundary_add` · `multiphysics_add` |
 | **Mesh &amp; Solve** | `mesh_build` · `model_preflight_check` · `study_solve` (sync/async), `job_status` |
 | **Post-Processing** | `field_evaluate` (nodal stats &amp; nearest-node probes), `result_export` (PNG slice or CSV) — both accept `dataset_tag` &amp; 1-based `solution_index` |
 

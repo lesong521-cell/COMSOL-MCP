@@ -9,6 +9,9 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+import pytest
+from mcp.server.fastmcp.exceptions import ToolError
+
 from comsol_mcp.cli import main as cli_main
 from comsol_mcp.config import ComsolMcpConfig
 from comsol_mcp.server import create_server
@@ -43,6 +46,7 @@ def test_mcp_surface_registration() -> None:
         "selection_create",
         "material_define",
         "physics_add",
+        "boundary_inspect",
         "boundary_add",
         "multiphysics_add",
         "mesh_build",
@@ -108,6 +112,7 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
         assert g_res["ok"] is True
 
         built = _decode_tool_result(await mcp.call_tool("geom_build", {"model_id": model_id}))
+        page = _decode_tool_result(await mcp.call_tool("boundary_inspect", {"model_id": model_id}))
         assert built["ok"] is True
         assert built["data"]["entities"]["boundaries"] == 6
         bnd_labels = {b["id"]: b["labels"] for b in built["data"]["boundaries"]}
@@ -157,12 +162,36 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
         )
         assert solid["ok"] is True
 
+        args = {
+            "model_id": model_id, "physics_tag": "ht", "feature_tag": "temp1",
+            "feature_type": "TemperatureBoundary", "dim": 2,
+        }
+        for missing in ({}, {"selection": {}}):
+            with pytest.raises(ToolError):
+                await mcp.call_tool("boundary_add", {**args, **missing})
+        args["selection"] = {"mode": "entities", "entities": [1]}
+        for token in (None, "invented"):
+            result = _decode_tool_result(
+                await mcp.call_tool("boundary_add", {**args, "inspection_id": token})
+            )
+            assert not result["ok"] and "boundary_inspect" in result["errors"][0]
+
+        explicit = {
+            "model_id": model_id, "tag": "named_top", "kind": "Explicit",
+            "entity_dim": 2, "params": {"entities": [1]},
+        }
+        failed = _decode_tool_result(await mcp.call_tool("selection_create", explicit))
+        assert not failed["ok"] and "boundary_inspect" in failed["errors"][0]
+        explicit["inspection_id"] = page["data"]["inspection_id"]
+        assert _decode_tool_result(await mcp.call_tool("selection_create", explicit))["ok"]
+
         bc1 = _decode_tool_result(
             await mcp.call_tool(
                 "boundary_add",
                 {
                     "model_id": model_id,
                     "physics_tag": "ht",
+                    "inspection_id": page["data"]["inspection_id"],
                     "feature_tag": "temp1",
                     "feature_type": "TemperatureBoundary",
                     "dim": 2,
@@ -208,9 +237,7 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
 
         final_job: dict[str, Any] = {}
         for _ in range(50):
-            final_job = _decode_tool_result(
-                await mcp.call_tool("job_status", {"job_id": job_id})
-            )
+            final_job = _decode_tool_result(await mcp.call_tool("job_status", {"job_id": job_id}))
             if final_job["data"]["status"] in {"succeeded", "failed"}:
                 break
             time.sleep(0.02)
@@ -276,9 +303,7 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
         assert csv_res["data"]["dataset_tag"] == source["dataset_tag"]
 
         script_res = _decode_tool_result(
-            await mcp.call_tool(
-                "model_manage", {"action": "export_script", "model_id": model_id}
-            )
+            await mcp.call_tool("model_manage", {"action": "export_script", "model_id": model_id})
         )
         assert script_res["ok"] is True
         assert "mph.start()" in script_res["data"]["script"]
@@ -335,6 +360,7 @@ def test_mock_parametric_sweep_updates_temperature_field() -> None:
             },
         )
         built = _decode_tool_result(await mcp.call_tool("geom_build", {"model_id": model_id}))
+        page = _decode_tool_result(await mcp.call_tool("boundary_inspect", {"model_id": model_id}))
         x_min_id = next(b["id"] for b in built["data"]["boundaries"] if "x_min" in b["labels"])
         x_max_id = next(b["id"] for b in built["data"]["boundaries"] if "x_max" in b["labels"])
 
@@ -351,6 +377,7 @@ def test_mock_parametric_sweep_updates_temperature_field() -> None:
             {
                 "model_id": model_id,
                 "physics_tag": "ht",
+                "inspection_id": page["data"]["inspection_id"],
                 "feature_tag": "t_cold",
                 "feature_type": "TemperatureBoundary",
                 "dim": 2,
@@ -363,6 +390,7 @@ def test_mock_parametric_sweep_updates_temperature_field() -> None:
             {
                 "model_id": model_id,
                 "physics_tag": "ht",
+                "inspection_id": page["data"]["inspection_id"],
                 "feature_tag": "t_hot",
                 "feature_type": "TemperatureBoundary",
                 "dim": 2,
@@ -411,7 +439,7 @@ def test_offline_mph_zip_and_placeholder_inspector(tmp_path: Path) -> None:
         zf.writestr(
             "model.xml",
             (
-                '<model>'
+                "<model>"
                 '<param name="W_chip"/><param name="T_amb"/>'
                 '<physics tag="ht" type="HeatTransfer"/>'
                 '<mesh tag="mesh1"/><study tag="std1"/>'

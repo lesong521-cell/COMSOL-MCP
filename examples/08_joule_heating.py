@@ -119,6 +119,7 @@ async def solve_case(
             feature_tag=f"{tag}_{side}",
             feature_type=kind,
             dim=2,
+            inspection_id=geometry["inspection_id"],
             selection={"mode": "entities", "entities": faces},
             properties=properties,
         )
@@ -130,7 +131,8 @@ async def solve_case(
             tag="blk1",
             properties={"size": [f"{d} [m]" for d in (LENGTH, WIDTH, WIDTH)]},
         )
-        geometry = await tool("geom_build")
+        await tool("geom_build")
+        geometry = await tool("boundary_inspect")
         await tool(
             "material_define",
             tag="mat1",

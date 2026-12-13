@@ -113,6 +113,7 @@ async def solve_case(client: RecordedClient, case: Case, folder: Path) -> dict[s
             feature_tag=tag,
             feature_type=kind,
             dim=2,
+            inspection_id=built["inspection_id"],
             selection={"mode": "entities", "entities": [ends[side]]},
             properties=props,
         )
@@ -126,7 +127,8 @@ async def solve_case(client: RecordedClient, case: Case, folder: Path) -> dict[s
                 "size": [f"{case.length_m} [m]", f"{WIDTH} [m]", f"{WIDTH} [m]"],
             },
         )
-        built = await tool("geom_build")
+        await tool("geom_build")
+        built = await tool("boundary_inspect")
         ends = {}
         for side in ("x_min", "x_max"):
             faces = [face["id"] for face in built["boundaries"] if side in face["labels"]]

@@ -39,6 +39,41 @@ The 60 × 60 × 5 µm die has a cylindrical partition of radius 2.5 µm. **Both 
 
 The first run omitted the circular faces and therefore solved a different boundary-value problem. The corrected example selects every end patch by position and checks the combined area before solving. Residuals include CSV rounding. This control omits copper and contact resistance. It measures agreement with the homogeneous solution.
 
+<a id="boundary-inspection"></a>
+
+## Inspect before applying a boundary condition
+
+In v0.6.0, MCP clients must pass an explicit `selection` to `boundary_add`. For numbered boundaries (3D faces or 2D edges), call `boundary_inspect` after `geom_build` or on a finalized live model. Pass the returned `data.inspection_id` alongside the selected IDs. The same rule applies to `selection_create` with numbered boundary entities. A model tree snapshot or offline file inspection cannot issue this ID.
+
+For the top of [example 07](../../examples/07_chip_tsv_thermal.py), the MCP calls look like this with a client helper that returns the response's `data` field.
+
+```python
+top = await tool("boundary_inspect", model_id=mid, position="z_max",
+                 expected_count=2, expected_measure=3.6e-9)
+result = await tool("boundary_add", model_id=mid, physics_tag="ht",
+                    feature_tag="q_top", feature_type="BoundaryHeatSource",
+                    dim=2, properties={"Qb": "Q_flux"},
+                    selection={"mode": "entities", "entities": top["matched_entities"]},
+                    inspection_id=top["inspection_id"])
+print(result["boundary"]["readback_entities"])  # Live
+```
+
+- With `position`, the scan covers the whole geometry. A split end requires an expected count or combined measure. All matches must be used together. Measure is area in 3D or length in 2D in the geometry's units, with relative tolerance 10⁻⁵. The chip uses metres.
+- Without `position`, page through `offset` and `limit` (default 64, maximum 256) until `next_offset` is null. Each page permits a subset of that page. For arbitrary patches spanning pages use a geometric named selection and check its matches. Bounding-box labels only approximate axis-aligned extremes. Confirm ambiguous contact or load surfaces with the operator.
+- Use `{"mode":"named","name":"sel_hot"}` for a named set or `{"mode":"all"}` only when every entity is intended. Bare Python backend calls can still use the small catalog returned by `geom_build`. The MCP tool requires the inspection ID for numbered boundaries.
+- Inspection IDs are scoped to the model, expire on geometry invalidation or rebuild and are limited to the latest 256 inspections. Reinspect after external edits. Live checks actual numbered and named boundary IDs at creation and before solving for features added in this session. Identical IDs alone cannot establish unchanged geometry or engineering intent.
+- Mock uses synthetic box faces. It exercises the protocol without certifying area or Java readback.
+
+### 先查面，再施加边界条件
+
+升级到 0.6.0 后，MCP 的 `boundary_add` 必须明确传入 `selection`。用编号选三维面或二维边时，先调用 `boundary_inspect`，再把返回的 `inspection_id` 和选中的编号一起传回。用 `selection_create` 指定边界编号也遵循此规则。改参数或重建几何后重新查面。命名选择用 `mode="named"`，确需全选才用 `mode="all"`。
+
+按位置查找整个端面时，分割面要指定预计块数或总面积，并提交全部匹配项。按页查询时可选本页子集。位置标签由包围盒推算，接触面或载荷区域有歧义时需操作者确认。求解前复核本会话新增条件的编号，编号相同仍可能对应不同形状。Mock 仅模拟方块，不能验证实际分割和面积。
+
+**2026-12-13 · COMSOL 6.4.0.293, Windows**　Example 07 measured 3.59999982 × 10⁻⁹ m² at each end. Readback matched the complete IDs above. The maximum residual was 4.9992307 × 10⁻⁶ K across 24,673 nodes. The uncompressed CSV matched the existing complete export byte for byte (SHA-256 `a704e9ea1cfcc940a8077f3bf9891a08f8929b28dbc9c2029e046af077bb6aed`). The partial export is historical. A separate 72-boundary test traversed two pages, checked 12 top patches and rejected 11 of 12 before applying the load.
+
+本次复跑沿用完整端面工况，结果与仓库原有完整数据逐字节一致。漏选数据来自历史对照。另用 12 个分离方块验证 72 个面分页、跨页查找顶面和漏选拦截。
+
 ## Reproduce
 
 From the repository root, the first two commands install the test dependencies and check the published fields offline. The remaining commands require a licensed workstation.
@@ -47,7 +82,7 @@ From the repository root, the first two commands install the test dependencies a
 python -m pip install -e ".[dev]"
 python -m pytest tests/unit/test_benchmark_inputs.py -q
 python -m pip install -e ".[dev,comsol]"
-python -m pytest -m live_comsol tests/integration_live -k study_dataset_selection -v
+python -m pytest -m live_comsol tests/integration_live -k "study_dataset_selection or boundary_pages" -v
 python examples/07_chip_tsv_thermal.py --live --output-dir outputs/chip-check
 python examples/06_parametric_sweep.py --live --param L --values 0.05,0.1 --unit m --field T --field-unit K --output-dir outputs/length-sweep
 ```

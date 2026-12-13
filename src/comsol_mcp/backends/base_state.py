@@ -24,6 +24,7 @@ class BaseModelState:
     geom_built: bool = False
     bounds: list[float] = field(default_factory=list)
     boundary_catalog: list[dict[str, Any]] = field(default_factory=list)
+    inspections: dict[str, tuple[frozenset[int], bool]] = field(default_factory=dict)
     selections: dict[str, dict[str, Any]] = field(default_factory=dict)
     materials: list[dict[str, Any]] = field(default_factory=list)
     physics: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -39,6 +40,7 @@ class BaseModelState:
     def invalidate_geometry(self) -> None:
         self.geom_built = False
         self.boundary_catalog.clear()
+        self.inspections.clear()
         self.invalidate_mesh()
 
     def to_summary(self) -> dict[str, Any]:

@@ -9,6 +9,8 @@ from statistics import mean
 import numpy as np
 import pytest
 
+from comsol_mcp.backends.mock import MockBackend
+
 ROOT = Path(__file__).resolve().parents[2]
 EVIDENCE = ROOT / "docs" / "verification"
 MATRIX = run_path(str(ROOT / "examples" / "05_live_verification_matrix.py"))
@@ -22,9 +24,23 @@ def test_chip_includes_every_part_of_each_end_face() -> None:
         {"id": 9, "labels": ["z_max"], "measure": 0.02e-9},
         {"id": 3, "labels": ["z_min"], "measure": 3.6e-9},
     ]
-    assert CHIP["_end_faces"](faces, "z_max", True) == [4, 9]
-    with pytest.raises(ValueError, match="coverage"):
-        CHIP["_end_faces"](faces[:1], "z_max", True)
+    backend = MockBackend()
+    mid = backend.model_create("split", dim=3)["data"]["model_id"]
+    backend.geom_build(mid)
+    state = backend._models[mid]
+    state.boundary_catalog = faces
+    assert not backend.boundary_inspect(mid, position="z_max")["ok"]
+    assert not backend.boundary_inspect(mid, position="z_max", expected_count=1)["ok"]
+    end = backend.boundary_inspect(mid, position="z_max", expected_measure=3.6e-9)["data"]
+    assert end["matched_entities"] == [4, 9]
+    assert backend.physics_add(mid, "ht", "HeatTransfer")["ok"]
+    args = (mid, "ht", "top", "TemperatureBoundary", 2, {}, "entities")
+    token = end["inspection_id"]
+    assert not backend.boundary_add(*args, entities=[4], inspection_id=token)["ok"]
+    assert backend.boundary_add(*args, entities=[9, 4], inspection_id=token)["ok"]
+    state.boundary_catalog = faces[:1]
+    failed = backend.boundary_inspect(mid, position="z_max", expected_measure=3.6e-9)
+    assert not failed["ok"] and "coverage" in failed["errors"][0]
 
 
 def test_chip_reference_detects_the_partial_heat_source(tmp_path: Path) -> None:

@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.lesong521-cell/comsol-mcp",
   "title": "COMSOL MCP",
-  "description": "Build, solve, and inspect COMSOL models. Try the full workflow offline with Mock mode.",
+  "description": "Inspect boundaries, verify selections and solve COMSOL models. Try offline with Mock mode.",
   "repository": {
     "url": "https://github.com/lesong521-cell/COMSOL-MCP",
     "source": "github"
   },
-  "version": "0.5.0",
+  "version": "0.6.0",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "comsol-mcp",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "runtimeHint": "uvx",
       "transport": { "type": "stdio" },
       "packageArguments": [

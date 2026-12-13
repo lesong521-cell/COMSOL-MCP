@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -28,17 +27,6 @@ def _checked(response: dict[str, Any]) -> dict[str, Any]:
     if not response["ok"]:
         raise RuntimeError(response["errors"])
     return response["data"]
-
-
-def _end_faces(boundaries: list[dict[str, Any]], label: str, live: bool) -> list[int]:
-    faces = [face for face in boundaries if label in face["labels"]]
-    if not faces:
-        raise ValueError(f"No {label} faces")
-    if live:
-        area = math.fsum(face["measure"] for face in faces)
-        if not math.isclose(area, (60e-6) ** 2, rel_tol=1e-5):
-            raise ValueError(f"Incomplete {label} coverage: {area} m^2")
-    return [face["id"] for face in faces]
 
 
 def _check_profile(path: Path, nodes: int) -> float:
@@ -97,35 +85,39 @@ def run_benchmark(backend_mode: str, output_dir: Path | None) -> int:
         built = _checked(backend.geom_build(model_id))
         if live and built["entities"]["domains"] != 2:
             raise ValueError("Expected the die and cylindrical partition to form two domains.")
-        bottom = _end_faces(built["boundaries"], "z_min", live)
-        top = _end_faces(built["boundaries"], "z_max", live)
-
         _checked(backend.material_define(model_id, "mat_si", "Silicon", {}, preset="silicon"))
         _checked(backend.physics_add(model_id, "ht", "HeatTransfer"))
-        _checked(
-            backend.boundary_add(
-                model_id,
-                "ht",
-                "t_bot",
-                "TemperatureBoundary",
-                2,
-                {"T0": "T_amb"},
-                selection_mode="entities",
-                entities=bottom,
+        for side, tag, kind, props in (
+            ("z_min", "t_bot", "TemperatureBoundary", {"T0": "T_amb"}),
+            ("z_max", "q_top", "BoundaryHeatSource", {"Qb": "Q_flux"}),
+        ):
+            # Mock represents a box. Only COMSOL measures the two real patches per end.
+            inspected = _checked(
+                backend.boundary_inspect(
+                    model_id,
+                    position=side,
+                    expected_count=2 if live else 1,
+                    expected_measure=(60e-6) ** 2 if live else None,
+                )
             )
-        )
-        _checked(
-            backend.boundary_add(
-                model_id,
-                "ht",
-                "q_top",
-                "BoundaryHeatSource",
-                2,
-                {"Qb": "Q_flux"},
-                selection_mode="entities",
-                entities=top,
+            ids = inspected["matched_entities"]
+            bc = _checked(
+                backend.boundary_add(
+                    model_id,
+                    "ht",
+                    tag,
+                    kind,
+                    2,
+                    props,
+                    selection_mode="entities",
+                    entities=ids,
+                    inspection_id=inspected["inspection_id"],
+                )
+            )["boundary"]
+            print(
+                f"{side}: IDs={ids}, measure={inspected['total_measure']:.9g}, "
+                f"readback={bc.get('readback_entities', 'Mock only')}"
             )
-        )
 
         _checked(backend.mesh_build(model_id, preset="normal"))
         blocking, warnings = run_preflight(backend.get_model_tree(model_id))
@@ -150,7 +142,6 @@ def run_benchmark(backend_mode: str, output_dir: Path | None) -> int:
 
         print("=== Benchmark 07: 3D Chip TSV Thermal ===")
         print(f"Backend           : {backend_mode}")
-        print(f"Auto boundaries   : z_min={bottom}, z_max={top}")
         print(f"Preflight warns   : {len(warnings)}")
         print(f"T min / max (K)   : {stats['min']:.3f} / {stats['max']:.3f}")
         print(f"Top probe T (K)   : {probe['value']:.6f} (nearest node)")

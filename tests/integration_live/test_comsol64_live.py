@@ -549,6 +549,8 @@ def test_live_save_and_reopen_solved_mph(live_backend: LiveBackend, tmp_path: Pa
         opened = live_backend.model_open(saved_path)
         assert opened["ok"] is True, opened
         reopened_id = opened["data"]["model_id"]
+        inspected = live_backend.boundary_inspect(reopened_id, position="x_max", expected_count=1)
+        assert inspected["ok"], inspected["errors"]
         tree = live_backend.get_model_tree(reopened_id)
         assert tree["mesh"]["built"] is True
         assert tree["solved"] is True
@@ -664,5 +666,36 @@ def test_live_nonisothermal_flow_against_zero_flow(
         assert reloaded["coupling"] == "NonIsothermalFlow"
         assert reloaded["active"] and reloaded["selected_entities"] == 1
         assert reloaded["options"] == {"Fluid_physics": "spf", "Heat_physics": "ht"}
+    finally:
+        b.model_close(mid)
+
+
+def test_live_boundary_pages_and_readback(live_backend: LiveBackend) -> None:
+    b = live_backend
+    mid = b.model_create("BoundaryPages", dim=3)["data"]["model_id"]
+    try:
+        for i in range(12):
+            assert b.geom_add_primitive(
+                mid, "Block", f"blk{i}", {"size": [1, 1, 1], "pos": [2 * i, 0, 0]}
+            )["ok"]
+        assert b.geom_build(mid)["data"]["boundary_catalog_truncated"]
+        assert b.boundary_inspect(mid)["data"]["next_offset"] == 64
+        last = b.boundary_inspect(mid, offset=64)["data"]
+        assert last["matched_entities"] == list(range(65, 73))
+        assert last["next_offset"] is None
+        assert not b.boundary_inspect(mid, position="z_max")["ok"]
+        top = b.boundary_inspect(mid, position="z_max", expected_count=12, expected_measure=12)
+        assert top["ok"], top["errors"]
+        ids = top["data"]["matched_entities"]
+        token = top["data"]["inspection_id"]
+        assert max(ids) > 64
+        assert b.physics_add(mid, "ht", "HeatTransfer")["ok"]
+        args = (mid, "ht", "hot", "TemperatureBoundary", 2, {"T0": "300[K]"}, "entities")
+        assert not b.boundary_add(*args, entities=ids[:-1], inspection_id=token)["ok"]
+        result = b.boundary_add(*args, entities=ids, inspection_id=token)
+        assert result["ok"], result["errors"]
+        assert result["data"]["boundary"]["readback_entities"] == ids
+        assert b.geom_build(mid)["ok"]
+        assert not b.boundary_add(*args, entities=ids, inspection_id=token)["ok"]
     finally:
         b.model_close(mid)
