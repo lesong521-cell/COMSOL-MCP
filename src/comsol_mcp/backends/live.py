@@ -580,7 +580,9 @@ class LiveBackend:
             for entry in state.multiphysics:
                 if "selected_entities" not in entry:
                     continue
-                keys = tuple(k for k in entry["options"] if k.endswith("_physics"))
+                keys = tuple(
+                    k for k in entry["options"] if k.endswith("_physics") or k == "CouplingType"
+                )
                 for key in keys:
                     del entry["options"][key]
                 try:
@@ -1307,7 +1309,10 @@ class LiveBackend:
                         raise
 
                 existing_feats = {str(t) for t in mesh.feature().tags()}
-                if "el1" not in existing_feats:
+                has_free_mesh = any(
+                    str(mesh.feature(t).getType()) == element_type for t in existing_feats
+                )
+                if "el1" not in existing_feats and not has_free_mesh:
                     mesh.create("el1", element_type)
                 mesh.run()
                 num_elem = int(mesh.getNumElem()) if hasattr(mesh, "getNumElem") else None

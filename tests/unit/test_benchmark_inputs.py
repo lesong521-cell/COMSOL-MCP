@@ -134,3 +134,29 @@ def test_joule_checks_each_field_and_detects_disabled_heating() -> None:
         JOULE["compare"](fields | {"ec.Qh": fields["ec.Qh"][::2]}, 2)
     fields["T"][1, 3] = 300
     assert JOULE["compare"](fields, 2)["status"] == "FAIL"
+
+
+def test_fsi_requires_two_way_motion_and_the_expected_times(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(ROOT / "examples"))
+    case = run_path(str(ROOT / "examples" / "12_fsi.py"))
+    with (EVIDENCE / "fsi.csv").open(encoding="utf-8", newline="") as stream:
+        rows = [{k: float(v) for k, v in row.items()} for row in csv.DictReader(stream)]
+    case["validate"](rows)
+    for key, wrong in (("time_s", 0.5), ("speed_m_s", float("nan")),
+                       ("mesh_x_um", 0.0), ("solid_x_um", 50.0)):
+        with pytest.raises(ValueError):
+            case["validate"]([rows[0], {**rows[1], key: wrong}, rows[2]])
+    node = {
+        "coupling": "FluidStructureInteractionBC", "active": True, "selected_entities": 4,
+        "options": {"CouplingType": "FullyCoupled", "Fluid_physics": "flow",
+                    "Structure_physics": "wall"},
+    }
+    tree = {"dim": 2, "multiphysics": [node],
+            "physics": [{"tag": "flow", "interface": "LaminarFlow"},
+                        {"tag": "wall", "interface": "SolidMechanics"}]}
+    assert case["check_model"](tree) == node
+    node["options"]["CouplingType"] = "FluidLoading"
+    with pytest.raises(ValueError, match="MEMS coupling"):
+        case["check_model"](tree)

@@ -4,7 +4,7 @@ title: "comsol-mcp: Verification-First COMSOL Multiphysics MCP Server"
 type: software
 authors:
   - name: "comsol-mcp contributors"
-version: "0.6.0"
+version: "0.6.1"
 date-released: "2026-12-13"
 license: MIT
 repository-code: "https://github.com/lesong521-cell/COMSOL-MCP"

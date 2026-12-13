@@ -152,7 +152,8 @@ def create_server(
 
     @mcp.tool(
         description=(
-            "Manage open COMSOL models: open, save, close, list, inspect model tree, "
+            "Manage open COMSOL models: open, save, close, list, inspect model tree "
+            "(including fluid-structure bindings and CouplingType), "
             "inspect_file (.mph ZIP/XML offline without COMSOL), or export a standalone "
             "runnable Python (mph) script. Live only: export_java writes native model "
             "source to a new ClassName.java file. Review paths and model history before sharing."
@@ -588,6 +589,7 @@ def create_server(
                         ],
                         "reduced_model_comparisons": ["SecondaryCurrentDistribution (SOFC)"],
                         "flow_control_comparison": ["NonIsothermalFlow"],
+                        "imported_transient_models": ["FluidStructureInteractionBC (MEMS, ALE)"],
                         "node_creation_only": ["AcousticStructureBoundary"],
                     }
                 },

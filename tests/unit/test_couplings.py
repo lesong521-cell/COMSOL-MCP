@@ -135,3 +135,31 @@ def test_acoustic_structure_uses_java_binding_names() -> None:
     assert node["java_type"] == "AcousticStructureBoundary"
     assert node["options"] == {"Acoustics_physics": "air", "Structure_physics": "wall"}
     assert result["warnings"]
+
+
+@pytest.mark.parametrize("mode", ["FullyCoupled", "FluidLoading", "VelocityTransmission"])
+def test_fsi_readback_and_preflight(mode: str) -> None:
+    node = Mock()
+    node.tag.return_value = "fsi1"
+    node.getType.return_value = "FluidStructureInteractionBC"
+    node.properties.return_value = []
+    node.isActive.return_value = True
+    opts = {"Fluid_physics": "spf", "Structure_physics": "solid", "CouplingType": mode}
+    node.getString.side_effect = opts.__getitem__
+    node.selection.return_value.entities.return_value = [4, 6, 9, 10]
+    mp = read_coupling(node)
+    assert mp["options"] == opts and mp["selected_entities"] == 4
+    tree = {
+        "component_tag": "comp1", "geometry": {"built": True}, "mesh": {"built": True},
+        "materials": [{}], "physics": [{"tag": "spf"}, {"tag": "solid"}],
+        "multiphysics": [mp],
+    }
+    assert not run_preflight(tree)[0]
+    mp["selected_entities"] = 0
+    assert any("empty selection" in msg for msg in run_preflight(tree)[0])
+    mp.update(selected_entities=None)
+    assert any("unverified" in msg for msg in run_preflight(tree)[1])
+    mp["options"]["Structure_physics"] = "missing"
+    assert any("Structure_physics" in msg for msg in run_preflight(tree)[0])
+    mp.update(active=False)
+    assert not run_preflight(tree)[0]

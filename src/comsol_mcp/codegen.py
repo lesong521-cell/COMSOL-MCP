@@ -246,7 +246,12 @@ class ScriptRecorder:
                     f"{lvar}.selection().set(jpype.JArray(jpype.JInt, 1)({ints!r}))"
                 )
         self.lines.extend(
-            ["if 'el1' not in map(str, mesh.feature().tags()):", f"    mesh.create('el1', {element_type!r})"]
+            [
+                "mesh_tags = list(map(str, mesh.feature().tags()))",
+                f"if 'el1' not in mesh_tags and not any(str(mesh.feature(t).getType()) == "
+                f"{element_type!r} for t in mesh_tags):",
+                f"    mesh.create('el1', {element_type!r})",
+            ]
         )
         self.lines.append("mesh.run()")
 

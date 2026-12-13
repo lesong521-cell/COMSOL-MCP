@@ -30,6 +30,8 @@
   <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a> · <a href="#wave-optics">波动光学&nbsp;9/9</a>
 </p>
 
+**v0.6.1 · 双向流固耦合**　[示例 12](docs/verification/fsi.md#中文说明) 用 MCP 求解 COMSOL 6.4 自带的微通道模型，核对柔性障碍物与流体网格的运动。
+
 **v0.6.0 · 先查面，再加载荷**　[硅片算例 07](#chip-inspect) 展示如何识别被分割的端面、核对总面积，并从 COMSOL 回读实际选中的面。[旧版调用迁移](docs/verification/field-results.md#boundary-inspection)
 
 **离线演示（Mock）** · 使用合成数据，从选择边界、运行预检到导出温度切片。
@@ -196,6 +198,12 @@ python examples/08_joule_heating.py --live --comsol-version 6.4 --export-java --
 
 </details>
 
+### 微通道内的双向流固耦合
+
+示例 12 在模型副本中读取层流、固体力学和 4 条耦合边，确认 `FullyCoupled` 后运行瞬态研究。0.215 s 和 4 s 时，结构最大位移分别为 **15.37 µm** 和 **8.26 µm**。这两帧的流体网格与固体水平位移最大值均通过 5% 一致性检查。算例沿用已有的 ALE 动网格设置，未验证从零自动建模。
+
+[运行示例 12](examples/12_fsi.py) · [工况与判据](docs/verification/fsi.md#中文说明) · [三帧数据](docs/verification/fsi.csv)
+
 <a name="wave-optics"></a>
 
 ### 波动光学与薄膜干涉
@@ -315,6 +323,7 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | [09 · 封闭端声管频域扫描](examples/09_acoustic_duct.py) | Mock / 真机 6.4 |
 | [10 · 等温 SOFC 极化曲线](examples/10_sofc_polarization.py) | Mock / 真机 6.4 |
 | [11 · 波动光学薄膜反射与透射扫描](examples/11_wave_optics.py) | Mock / 真机 6.4 |
+| [12 · 微通道双向流固耦合](examples/12_fsi.py) | 真机 6.4，需自带教程模型 |
 | [Java · 独立复算焦耳热](examples/java/README.md#中文说明) | 真机 6.4 |
 
 <a name="18-个核心-mcp-工具一览"></a>

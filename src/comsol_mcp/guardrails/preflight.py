@@ -82,12 +82,21 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
                     "ElectromagneticHeating",
                     "NonIsothermalFlow",
                     "AcousticStructureBoundary",
+                    "FluidStructureInteractionBC",
                 }
                 else warnings
             )
             issues.append(
                 f"Coupling '{label}' has an empty selection. Check physics domains and boundaries."
             )
+        if mp.get("coupling") == "FluidStructureInteractionBC" and mp.get("active") is True:
+            options = mp.get("options", {})
+            tags = {phys.get("tag") for phys in physics}
+            for key in ("Fluid_physics", "Structure_physics"):
+                if not options.get(key) or options[key] not in tags:
+                    blocking.append(f"FSI '{label}' has an unresolved {key} binding.")
+            if mp.get("selected_entities") is None or not options.get("CouplingType"):
+                warnings.append(f"FSI '{label}' has unverified boundaries or coupling direction.")
         if mp.get("partial"):
             warnings.append(f"Coupling '{label}' was only partially inspected.")
         if mp.get("coupling") == "ThermalExpansion":
