@@ -27,8 +27,16 @@
 </p>
 
 <p align="center">
-  <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
+  <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#electrolyzer">3D water electrolysis</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
 </p>
+
+**v0.7.0 · Current and heat in a 3D water electrolyzer**
+
+Where does current concentrate between staggered electrodes? At 2.0 V, the live COMSOL 6.4 solve reached **335.61 K** with **0.00924%** imbalance between electrode currents.
+
+[![3D electrolyte surface current density and coupled temperature](docs/images/comsol-electrolyzer-3d.png)](docs/images/comsol-electrolyzer-3d.png)
+
+[Reproduce the checks](docs/verification/electrolyzer.md#reproduce) · [Download the fields](docs/verification/electrolyzer.md#download-the-fields) · [Copy a modeling prompt](#electrolyzer)
 
 **v0.6.1 · Two-way fluid–structure interaction**　[Example 12](docs/verification/fsi.md) runs the installed COMSOL 6.4 microchannel model over MCP and checks how the fluid mesh follows the bending obstacle.
 
@@ -226,6 +234,8 @@ In the isothermal SOFC example, **0.50 V** gave the highest power density of the
 
 [Run both examples and check the assumptions](docs/verification/acoustics-sofc.md) · [Duct CSV](docs/verification/acoustic-duct.csv) · [SOFC CSV](docs/verification/sofc.csv) · [Failed temperature check](docs/verification/sofc-default-reaction.csv)
 
+<a name="electrolyzer"></a>
+
 ### Water electrolyzer multiphysics (`WaterElectrolyzer` & `ElectrochemicalHeating`)
 
 ![COMSOL 6.4 water electrolyzer multiphysics simulation showing 2D staggered rib-channel electrolyte potential, current density magnitude, coupled electrochemical heating temperature, and 1D PEMWE polarization with loss breakdown](docs/images/comsol-electrolyzer-multiphysics.png)
@@ -233,6 +243,16 @@ In the isothermal SOFC example, **0.50 V** gave the highest power density of the
 COMSOL 6.4.0.293 water electrolyzer showcase: 2D staggered rib-channel cell (`SecondaryCurrentDistribution` + `HeatTransfer` coupled via `ElectrochemicalHeating` at 2.0 V, 333.15 K) and 1D PEMWE (`WaterElectrolyzer`, 1.45–2.05 V) polarization & overpotential breakdown.
 
 [Run example 14](examples/14_electrolyzer_showcase_3d.py) · [Run example 13 (PEM1D / Alkaline2D / SCD+Thermal)](examples/13_electrolyzer_polarization.py)
+
+[Live checks and polarization CSVs](docs/verification/electrolyzer.md) · [3D current balance](docs/verification/electrolyzer/rib3d.csv)
+
+**Prompts for a coding agent with this checkout and a licensed workstation**
+
+> Follow example 14 in live COMSOL 6.4. Build the 6 × 8 × 2.4 mm electrolyte. Inspect the central top anode, two bottom cathodes and three cooled patches. Couple secondary current distribution to heat transfer via electrochemical heating. Solve at 2.0 V with cooling at 333.15 K. Integrate both electrode currents, report imbalance and peak temperature, and save the MPH, CSVs and high-resolution figures. Stop if live solving is unavailable.
+
+> Run example 13 live for 1D PEM and 2D alkaline electrolysis from 1.50 to 2.00 V in 0.10 V steps. Save curves and CSVs in separate directories. Check PEM ohmic drop and alkaline current balance.
+
+The 3D cell represents ribs and channels through boundary conditions. Flow and bubbles are outside the model. Hydrogen flux is a Faraday-law estimate without experimental calibration.
 
 ### 16 additional steady-state cases
 

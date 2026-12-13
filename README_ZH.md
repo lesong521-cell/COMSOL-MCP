@@ -27,8 +27,16 @@
 </p>
 
 <p align="center">
-  <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a> · <a href="#wave-optics">波动光学&nbsp;9/9</a>
+  <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a> · <a href="#electrolyzer">三维水电解槽</a> · <a href="#wave-optics">波动光学&nbsp;9/9</a>
 </p>
+
+**v0.7.0 · 三维水电解槽的电流与温升**
+
+2.0 V 下，交错电极之间的电流集中在哪里？COMSOL 6.4 真机求解得到最高温度 **335.61 K**，两极积分电流偏差 **0.00924%**。
+
+[![三维电解质表面电流密度与电化学产热温度场](docs/images/comsol-electrolyzer-3d.png)](docs/images/comsol-electrolyzer-3d.png)
+
+[复现实验与误差判据](docs/verification/electrolyzer.md#中文说明) · [下载场数据](docs/verification/electrolyzer.md#download-the-fields) · [复制建模指令](#electrolyzer)
 
 **v0.6.1 · 双向流固耦合**　[示例 12](docs/verification/fsi.md#中文说明) 用 MCP 求解 COMSOL 6.4 自带的微通道模型，核对柔性障碍物与流体网格的运动。
 
@@ -226,6 +234,8 @@ python examples/08_joule_heating.py --live --comsol-version 6.4 --export-java --
 
 [复现步骤与模型边界](docs/verification/acoustics-sofc.md#中文说明) · [声管 CSV](docs/verification/acoustic-duct.csv) · [SOFC CSV](docs/verification/sofc.csv) · [温度设置失败对照](docs/verification/sofc-default-reaction.csv)
 
+<a name="electrolyzer"></a>
+
 ### 电解槽多物理场仿真（`WaterElectrolyzer` 与电化学产热耦合）
 
 ![COMSOL 6.4 电解槽多物理场仿真结果：2D 交错肋-流道电解液电势与电流流线、电流密度幅值、电化学产热耦合温度场及 1D PEMWE 极化曲线与过电势分解](docs/images/comsol-electrolyzer-multiphysics.png)
@@ -233,6 +243,16 @@ python examples/08_joule_heating.py --live --comsol-version 6.4 --export-java --
 COMSOL 6.4.0.293 电解槽真机算例：2D 交错肋-流道电解槽（2.0 V、333.15 K 下 `SecondaryCurrentDistribution` + `HeatTransfer` 与 `ElectrochemicalHeating` 电化学产热耦合）及 1D PEMWE（`WaterElectrolyzer`，1.45–2.05 V）极化曲线与过电势分解。
 
 [运行示例 14](examples/14_electrolyzer_showcase_3d.py) · [运行示例 13（PEM1D / Alkaline2D / SCD 产热）](examples/13_electrolyzer_polarization.py)
+
+[真机验证与极化 CSV](docs/verification/electrolyzer.md#中文说明) · [三维电流守恒](docs/verification/electrolyzer/rib3d.csv)
+
+**复制给能访问仓库和本机 COMSOL 的编程助手**
+
+> 参照示例 14，用 COMSOL 6.4 真机建立 6 × 8 × 2.4 mm 三维电解质，核对上方中央阳极、下方两侧阴极和三个恒温面的选区。耦合二次电流分布与电化学产热，在 2.0 V 和 333.15 K 冷却边界下求解。分别积分两极电流，报告守恒偏差和最高温度，保存 MPH、CSV 和高清图。真机不可用时停止并说明原因。
+
+> 按示例 13 将一维 PEM 和二维碱性电解槽分别从 1.50 V 扫到 2.00 V，步长 0.10 V。分目录保存极化曲线和 CSV，核对 PEM 欧姆压降和碱性槽两极电流守恒。
+
+三维模型用边界条件表示肋和流道位置，未求解流动或气泡。理论产氢量按法拉第定律换算，尚无实物标定。
 
 ### 另外 16 个稳态工况
 
