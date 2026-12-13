@@ -448,10 +448,10 @@ If comsol-mcp helps you, please give it a ⭐ **Star** on [GitHub](https://githu
 
 ### Ecosystem & Discovery
 
-[Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.lesong521-cell%2Fcomsol-mcp/versions/latest) · [Glama](https://glama.ai/mcp/servers/lesong521-cell/comsol-mcp) · [getmcpindex](https://getmcpindex.com/s/io-github-lesong521-cell-comsol-mcp) · [MCP Radar](https://mcp.liqiwa.com/s/lesong521-cell--COMSOL-MCP.html) · [TensorBlock (merged listing)](https://github.com/TensorBlock/awesome-mcp-servers/pull/9304) · [mcprush](https://mcprush.com/to/comsol-mcp)
+[Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.lesong521-cell%2Fcomsol-mcp/versions/latest) · [Glama](https://glama.ai/mcp/servers/lesong521-cell/comsol-mcp) · [getmcpindex](https://getmcpindex.com/s/io-github-lesong521-cell-comsol-mcp) · [MCP Radar](https://mcp.liqiwa.com/s/lesong521-cell--COMSOL-MCP.html) · [TensorBlock (merged listing)](https://github.com/TensorBlock/awesome-mcp-servers/pull/9304) · [mcprush](https://mcprush.com/lesong521-cell/comsol-mcp)
 
 [![Listed on MCP Servers](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/lesong521-cell/comsol-mcp)
-[![COMSOL MCP on mcprush](https://mcprush.com/badge/comsol-mcp/score.svg)](https://mcprush.com/to/comsol-mcp?ref=badge)
+<a href="https://mcprush.com/lesong521-cell/comsol-mcp"><img width="380" height="200" src="https://mcprush.com/badge/comsol-mcp/card.svg" alt="COMSOL MCP server" loading="lazy" /></a>
 
 The [independent mcpcost probe](https://mcpcost.ulehla.dev/s/io.github.lesong521-cell/comsol-mcp) detected 18 tools over stdio in the v0.4.0 PyPI package.
 
