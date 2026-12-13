@@ -35,17 +35,21 @@ from comsol_mcp.guardrails.couplings import read_coupling, read_expansion_featur
 from comsol_mcp.guardrails.expressions import check_unit_hint, lint_expression
 from comsol_mcp.guardrails.registry import (
     MATERIAL_PRESETS,
+    MATERIAL_PROPERTY_GROUP_LABELS,
     STUDY_TYPES,
     boundary_property_target,
     get_material_preset,
     material_property_groups,
+    normalize_feature_properties,
+    normalize_material_properties,
+    normalize_physics_properties,
     validate_boundary_tag,
     validate_physics_tag,
 )
 from comsol_mcp.guardrails.selections import normalize_selection_kind, normalize_selection_params
 from comsol_mcp.models import SelectionRef, err_response, ok_response
 from comsol_mcp.security import CAD_IMPORT_SUFFIXES, validate_file_path, validate_tag
-from comsol_mcp.spatial import classify_boundaries
+from comsol_mcp.spatial import classify_boundaries, classify_domains
 from comsol_mcp.versions import release_line, verify_runtime
 
 
@@ -58,13 +62,15 @@ def _measure_faces(
     geom: Any, state: BaseModelState, bounds: list[float], jpype: Any, start: int, stop: int,
 ) -> list[dict[str, Any]]:
     measure = geom.measureFinal()
-    measure.selection().geom(state.geom_tag, state.dim - 1)
+    bdim = state.dim - 1
+    measure.selection().geom(state.geom_tag, bdim)
     raw = []
     for bid in range(start + 1, stop + 1):
         measure.selection().set(jpype.JArray(jpype.JInt, 1)([bid]))
         raw.append({
-            "id": bid, "bbox": [float(v) for v in measure.getBoundingBox()],
-            "measure": float(measure.getVolume()),
+            "id": bid,
+            "bbox": [float(v) for v in measure.getBoundingBox()],
+            "measure": 0.0 if bdim == 0 else float(measure.getVolume()),
         })
     return classify_boundaries(bounds, raw, state.dim)
 
@@ -794,9 +800,29 @@ class LiveBackend:
                     "vertices": int(geom.getNVertices()),
                 }
                 bounds = [float(v) for v in geom.getBoundingBox()]
+                domain_catalog: list[dict[str, Any]] = []
+                dom_truncated = counts["domains"] > 64
+                if state.dim in (1, 2, 3) and 0 < counts["domains"] <= 64:
+                    try:
+                        mf_dom = geom.measureFinal()
+                        mf_dom.selection().geom(geom_tag, state.dim)
+                        raw_doms: list[dict[str, Any]] = []
+                        for did in range(1, counts["domains"] + 1):
+                            mf_dom.selection().set(jpype.JArray(jpype.JInt, 1)([did]))
+                            raw_doms.append(
+                                {
+                                    "id": did,
+                                    "bbox": [float(v) for v in mf_dom.getBoundingBox()],
+                                    "measure": float(mf_dom.getVolume()),
+                                }
+                            )
+                        domain_catalog = classify_domains(bounds, raw_doms, state.dim)
+                    except Exception:
+                        domain_catalog = []
+
                 boundary_catalog: list[dict[str, Any]] = []
                 truncated = counts["boundaries"] > 64
-                if state.dim in (2, 3) and 0 < counts["boundaries"] <= 64:
+                if state.dim in (1, 2, 3) and 0 < counts["boundaries"] <= 64:
                     try:
                         boundary_catalog = _measure_faces(
                             geom, state, bounds, jpype, 0, counts["boundaries"]
@@ -806,6 +832,7 @@ class LiveBackend:
 
                 state.geom_built = True
                 state.bounds = bounds
+                state.domain_catalog = domain_catalog
                 state.boundary_catalog = boundary_catalog
                 state.recorder.record_geom_build()
         except Exception as exc:
@@ -818,6 +845,8 @@ class LiveBackend:
                 "built": True,
                 "entities": counts,
                 "bounding_box": bounds,
+                "domains": domain_catalog,
+                "domain_catalog_truncated": dom_truncated,
                 "boundaries": boundary_catalog,
                 "boundary_catalog_truncated": truncated,
             },
@@ -930,6 +959,7 @@ class LiveBackend:
         if not merged:
             return err_response("Material properties cannot be empty without a preset.")
 
+        _, _, mat_warnings = normalize_material_properties(merged)
         try:
             _, jpype = self._import_comsol()
             with self._lock:
@@ -948,7 +978,11 @@ class LiveBackend:
                     )
                     for group, values in material_property_groups(merged).items():
                         if group != "def":
-                            mat.propertyGroup().create(group, "Refractive index")
+                            grp_tags = {str(t) for t in mat.propertyGroup().tags()}
+                            if group not in grp_tags:
+                                mat.propertyGroup().create(
+                                    group, MATERIAL_PROPERTY_GROUP_LABELS.get(group, group)
+                                )
                         grp = mat.propertyGroup(group)
                         for key, val in values.items():
                             grp.set(key, str(val))
@@ -969,9 +1003,9 @@ class LiveBackend:
                     tag, label, merged, selection.mode, selection.name, selection.entities
                 )
         except Exception as exc:
-            return err_response(f"Failed to define material '{tag}': {exc}")
+            return err_response(f"Failed to define material '{tag}': {exc}", warnings=mat_warnings)
 
-        return ok_response({"model_id": model_id, "material": entry})
+        return ok_response({"model_id": model_id, "material": entry}, warnings=mat_warnings)
 
     def physics_add(
         self,
@@ -979,10 +1013,15 @@ class LiveBackend:
         tag: str,
         interface: str,
         geom_tag: str = "geom1",
+        selection_mode: str = "all",
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
+        properties: dict[str, dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         try:
             tag = validate_tag(tag, "tag")
             geom_tag = validate_tag(geom_tag, "geom_tag")
+            selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
         except ValueError as exc:
             return err_response(str(exc))
 
@@ -991,22 +1030,55 @@ class LiveBackend:
         )
         if errors:
             return err_response(errors, warnings=warnings)
+        props, phys_warnings = normalize_physics_properties(resolved, properties)
+        warnings.extend(phys_warnings)
         try:
+            _, jpype = self._import_comsol()
             with self._lock:
                 state = self._models.get(model_id)
                 if state is None:
                     return self._missing_model(model_id)
                 comp = state.pymodel.java.component(state.component_tag)
-                comp.physics().create(tag, resolved, geom_tag)
-                entry = {
+                existing = {str(t) for t in comp.physics().tags()}
+                created = False
+                try:
+                    phys = comp.physics().create(tag, resolved, geom_tag)
+                    created = tag not in existing
+                    if selection_mode != "all" or selection_name is not None or entities is not None:
+                        self._apply_selection(
+                            phys, selection.mode, selection.name, selection.entities, jpype
+                        )
+                    for prop_group, group_vals in props.items():
+                        pg = phys.prop(str(prop_group))
+                        for key, val in group_vals.items():
+                            self._set_java_prop(pg, str(key), val, jpype)
+                except Exception:
+                    if created:
+                        self._safe_remove(comp.physics(), tag)
+                    raise
+
+                default_features = [str(t) for t in phys.feature().tags()]
+                entry: dict[str, Any] = {
                     "tag": tag,
                     "interface": resolved,
                     "geom_tag": geom_tag,
+                    "default_features": default_features,
+                    "properties": props,
                     "boundaries": [],
                 }
+                if selection_mode != "all" or selection_name is not None or entities is not None:
+                    entry["selection"] = selection.model_dump()
                 state.physics[tag] = entry
                 state.solved = False
-                state.recorder.record_physics(tag, resolved, geom_tag)
+                state.recorder.record_physics(
+                    tag,
+                    resolved,
+                    geom_tag,
+                    selection_mode=selection.mode,
+                    selection_name=selection.name,
+                    entities=selection.entities,
+                    properties=props,
+                )
         except Exception as exc:
             hint_steps = []
             if resolved == "HeatTransfer" and self.config.session == "stand-alone":
@@ -1057,17 +1129,35 @@ class LiveBackend:
         feature_type: str,
         dim: int,
         properties: dict[str, Any],
-        selection_mode: str = "all",
+        selection_mode: str | None = None,
         selection_name: str | None = None,
         entities: list[int] | None = None,
         inspection_id: str | None = None,
+        parent_feature: str | None = None,
+        mode: str = "upsert",
     ) -> dict[str, Any]:
         try:
             physics_tag = validate_tag(physics_tag, "physics_tag")
             feature_tag = validate_tag(feature_tag, "feature_tag")
-            selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
+            parent_segs = (
+                [validate_tag(seg, "parent_feature") for seg in parent_feature.split("/")]
+                if parent_feature
+                else []
+            )
+            no_sel_given = (
+                selection_mode is None and selection_name is None and entities is None
+            )
+            if no_sel_given and (parent_feature is not None or mode == "update"):
+                selection: SelectionRef | None = None
+            else:
+                selection = SelectionRef.from_parts(
+                    selection_mode or "all", selection_name, entities
+                )
         except ValueError as exc:
             return err_response(str(exc))
+
+        if mode not in {"upsert", "create", "update"}:
+            return err_response(f"Unsupported mode '{mode}'. Use 'upsert', 'create', or 'update'.")
 
         warnings: list[str] = []
         try:
@@ -1080,58 +1170,143 @@ class LiveBackend:
                 if phys_entry is None:
                     return err_response(f"Unknown physics_tag '{physics_tag}'.")
 
-                check_faces(state, phys_entry["geom_tag"], dim, selection, inspection_id)
-                resolved_type, warnings = validate_boundary_tag(
-                    phys_entry["interface"], feature_type
+                if selection is not None and not parent_segs:
+                    check_faces(state, phys_entry["geom_tag"], dim, selection, inspection_id)
+
+                container: Any = state.pymodel.java.component(state.component_tag).physics(
+                    physics_tag
                 )
-                for val in properties.values():
+                for seg in parent_segs:
+                    existing_sub = {str(t) for t in container.feature().tags()}
+                    if seg not in existing_sub:
+                        return err_response(
+                            f"Unknown parent feature segment '{seg}' in '{parent_feature}' "
+                            f"under physics '{physics_tag}'."
+                        )
+                    container = container.feature(seg)
+
+                existing = {str(t) for t in container.feature().tags()}
+                exists_already = feature_tag in existing
+                if exists_already and mode == "create":
+                    return err_response(
+                        f"Feature '{feature_tag}' already exists under '{parent_feature or physics_tag}'."
+                    )
+                if not exists_already and mode == "update":
+                    return err_response(
+                        f"Feature '{feature_tag}' does not exist under '{parent_feature or physics_tag}'."
+                    )
+
+                if exists_already:
+                    feat = container.feature(feature_tag)
+                    created = False
+                    if feature_type.strip():
+                        resolved_type, w_tag = validate_boundary_tag(
+                            phys_entry["interface"], feature_type
+                        )
+                        warnings.extend(w_tag)
+                    else:
+                        try:
+                            resolved_type = str(feat.getType())
+                        except Exception:
+                            resolved_type = feature_tag
+                else:
+                    resolved_type, w_tag = validate_boundary_tag(
+                        phys_entry["interface"], feature_type
+                    )
+                    warnings.extend(w_tag)
+                    feat = container.create(feature_tag, resolved_type, dim)
+                    created = True
+
+                norm_props, w_props = normalize_feature_properties(
+                    phys_entry["interface"], resolved_type, properties
+                )
+                warnings.extend(w_props)
+                for val in norm_props.values():
                     warnings.extend(lint_expression(str(val)))
 
-                phys = state.pymodel.java.component(state.component_tag).physics(physics_tag)
-                existing = {str(t) for t in phys.feature().tags()}
-                created = False
                 try:
-                    feat = phys.create(feature_tag, resolved_type, dim)
-                    created = feature_tag not in existing
-                    self._apply_selection(
-                        feat, selection.mode, selection.name, selection.entities, jpype
-                    )
-                    for key, val in properties.items():
+                    if selection is not None:
+                        self._apply_selection(
+                            feat, selection.mode, selection.name, selection.entities, jpype
+                        )
+                    for key, val in norm_props.items():
                         child, prop = boundary_property_target(resolved_type, key)
                         target = feat.feature(child) if child else feat
                         self._set_java_prop(target, prop, val, jpype)
                     observed = None
-                    if dim == state.dim - 1 and selection.mode != "all":
+                    if (
+                        not parent_segs
+                        and dim == state.dim - 1
+                        and selection is not None
+                        and selection.mode != "all"
+                    ):
                         observed = [int(x) for x in feat.selection().entities(dim)]
                         expected = selection.entities or [
-                            int(x) for x in state.pymodel.java.component(state.component_tag)
-                            .selection(selection.name).entities(dim)
+                            int(x)
+                            for x in state.pymodel.java.component(state.component_tag)
+                            .selection(selection.name)
+                            .entities(dim)
                         ]
                         verify_readback(observed, expected)
                 except Exception:
                     if created:
-                        self._safe_remove(phys.feature(), feature_tag)
+                        self._safe_remove(container.feature(), feature_tag)
                     raise
 
-                bc = {
+                sub_features: list[dict[str, str]] = []
+                try:
+                    for st in feat.feature().tags():
+                        stag = str(st)
+                        try:
+                            stype = str(feat.feature(stag).getType())
+                        except Exception:
+                            stype = "feature"
+                        sub_features.append({"tag": stag, "type": stype})
+                except Exception:
+                    sub_features = []
+
+                sel_dump = selection.model_dump() if selection is not None else None
+                bc: dict[str, Any] = {
                     "tag": feature_tag,
                     "type": resolved_type,
                     "dim": dim,
-                    "properties": dict(properties),
-                    "selection": selection.model_dump(),
+                    "parent_feature": parent_feature,
+                    "mode": mode,
+                    "updated": not created,
+                    "properties": dict(norm_props),
+                    "sub_features": sub_features,
+                    "selection": sel_dump,
+                    "readback_entities": observed,
                 }
-                bc["readback_entities"] = observed
-                phys_entry["boundaries"].append(bc)
+                replaced = False
+                for idx, old in enumerate(phys_entry["boundaries"]):
+                    if (
+                        old.get("tag") == feature_tag
+                        and old.get("parent_feature") == parent_feature
+                    ):
+                        bc["properties"] = {**old.get("properties", {}), **norm_props}
+                        if bc["selection"] is None:
+                            bc["selection"] = old.get("selection")
+                        if bc["readback_entities"] is None:
+                            bc["readback_entities"] = old.get("readback_entities")
+                        phys_entry["boundaries"][idx] = bc
+                        replaced = True
+                        break
+                if not replaced:
+                    phys_entry["boundaries"].append(bc)
+
                 state.solved = False
                 state.recorder.record_boundary(
                     physics_tag,
                     feature_tag,
                     resolved_type,
                     dim,
-                    properties,
-                    selection.mode,
-                    selection.name,
-                    selection.entities,
+                    norm_props,
+                    selection.mode if selection is not None else None,
+                    selection.name if selection is not None else None,
+                    selection.entities if selection is not None else None,
+                    parent_feature=parent_feature,
+                    mode=mode,
                 )
         except Exception as exc:
             return err_response(
@@ -1272,7 +1447,11 @@ class LiveBackend:
                 if not state.geom_built:
                     return err_response("Geometry must be built before meshing (call geom_build).")
 
-                element_type = "FreeTet" if state.dim == 3 else "FreeTri"
+                element_type = (
+                    "FreeTet"
+                    if state.dim == 3
+                    else ("FreeTri" if state.dim == 2 else "Edge")
+                )
                 comp = state.pymodel.java.component(state.component_tag)
                 existing_meshes = {str(t) for t in comp.mesh().tags()}
                 state.invalidate_mesh()
@@ -1356,17 +1535,39 @@ class LiveBackend:
         study_tag: str = "std1",
         study_type: str = "Stationary",
         step_params: dict[str, Any] | None = None,
+        steps: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         try:
             study_tag = validate_tag(study_tag, "study_tag")
         except ValueError as exc:
             return err_response(str(exc))
 
-        if study_type not in STUDY_TYPES:
-            return err_response(
-                f"Unsupported study_type '{study_type}'.",
-                data={"supported_studies": sorted(STUDY_TYPES.keys())},
-            )
+        if steps is None:
+            if study_type not in STUDY_TYPES:
+                return err_response(
+                    f"Unsupported study_type '{study_type}'.",
+                    data={"supported_studies": sorted(STUDY_TYPES.keys())},
+                )
+            raw_steps: list[dict[str, Any]] | None = None
+        else:
+            step_specs: list[dict[str, Any]] = []
+            for idx, item in enumerate(steps, start=1):
+                try:
+                    stag = validate_tag(str(item.get("tag") or f"step{idx}"), "study_step.tag")
+                except ValueError as exc:
+                    return err_response(str(exc))
+                stype = str(item.get("type", study_type))
+                if stype not in STUDY_TYPES:
+                    return err_response(
+                        f"Unsupported study_type '{stype}'.",
+                        data={"supported_studies": sorted(STUDY_TYPES.keys())},
+                    )
+                step_specs.append(
+                    {"tag": stag, "type": stype, "params": dict(item.get("params") or {})}
+                )
+            if not step_specs:
+                return err_response("'steps' cannot be empty when provided.")
+            raw_steps = step_specs
 
         try:
             _, jpype = self._import_comsol()
@@ -1381,54 +1582,114 @@ class LiveBackend:
                 # COMSOL can remap selections when the geometry is rebuilt.
                 for physics in state.physics.values():
                     for bc in physics["boundaries"]:
-                        if bc.get("readback_entities"):
+                        if bc.get("readback_entities") and not bc.get("parent_feature"):
                             node = j.component(state.component_tag).physics(physics["tag"])
                             current = node.feature(bc["tag"]).selection().entities(bc["dim"])
                             verify_readback([int(x) for x in current], bc["readback_entities"])
-                java_type = ScriptRecorder.study_step_type(study_type)
+
+                if raw_steps is None:
+                    java_type = ScriptRecorder.study_step_type(study_type)
+                    if study_tag in map(str, j.study().tags()):
+                        std = j.study(study_tag)
+                    else:
+                        std = j.study().create(study_tag)
+                        std.label(study_tag)
+                    step_tags = list(map(str, std.feature().tags()))
+                    if len(step_tags) > 1:
+                        return err_response(
+                            f"Study '{study_tag}' has multiple steps {step_tags}. Use a new study_tag."
+                        )
+                    if step_tags:
+                        step = std.feature(step_tags[0])
+                        current_type = str(step.getType())
+                        if current_type != java_type or not step.isActive():
+                            return err_response(
+                                f"Study '{study_tag}' step '{step_tags[0]}' ({current_type}) "
+                                f"must be an active {java_type} step. Use a new study_tag."
+                            )
+
+                    study_node = next(
+                        (node for node in state.pymodel / "studies" if node.tag() == study_tag), None
+                    )
+                    if study_node is None:
+                        return err_response(f"Cannot resolve study '{study_tag}' in MPh.")
+                    state.solved = False
+                    if not step_tags:
+                        step = std.create("step1", java_type)
+                    for key, val in (step_params or {}).items():
+                        self._set_java_prop(step, key, val, jpype)
+                    state.pymodel.solve(study_node)
+
+                    entry = {
+                        "study_tag": study_tag,
+                        "study_type": study_type,
+                        "step_params": dict(step_params or {}),
+                    }
+                    state.studies.append(entry)
+                    state.solved = True
+                    state.recorder.record_study_solve(study_tag, study_type, step_params)
+                    return ok_response(
+                        {
+                            "model_id": model_id,
+                            "study_tag": study_tag,
+                            "study_type": study_type,
+                            "solved": True,
+                            "backend": "live",
+                        },
+                        next_steps=["Inspect fields via field_evaluate or export via result_export."],
+                    )
+
                 if study_tag in map(str, j.study().tags()):
                     std = j.study(study_tag)
                 else:
                     std = j.study().create(study_tag)
                     std.label(study_tag)
-                # A study runs its entire sequence. Never append a second step
-                # to an imported study or silently solve a different problem.
-                step_tags = list(map(str, std.feature().tags()))
-                if len(step_tags) > 1:
-                    return err_response(
-                        f"Study '{study_tag}' has multiple steps {step_tags}. Use a new study_tag."
-                    )
-                if step_tags:
-                    step = std.feature(step_tags[0])
-                    current_type = str(step.getType())
-                    if current_type != java_type or not step.isActive():
-                        return err_response(
-                            f"Study '{study_tag}' step '{step_tags[0]}' ({current_type}) "
-                            f"must be an active {java_type} step. Use a new study_tag."
-                        )
 
-                # MPh resolves string arguments by label. Match the actual node
-                # by tag so existing labels (including slashes) remain intact.
+                desired_sig = [
+                    (s["tag"], ScriptRecorder.study_step_type(s["type"])) for s in raw_steps
+                ]
+                existing_step_tags = [str(t) for t in std.feature().tags()]
+                existing_sig: list[tuple[str, str]] = []
+                for estag in existing_step_tags:
+                    try:
+                        estype = str(std.feature(estag).getType())
+                    except Exception:
+                        estype = ""
+                    existing_sig.append((estag, estype))
+
+                if existing_sig and existing_sig != desired_sig:
+                    for estag in existing_step_tags:
+                        self._safe_remove(std.feature(), estag)
+
                 study_node = next(
                     (node for node in state.pymodel / "studies" if node.tag() == study_tag), None
                 )
                 if study_node is None:
                     return err_response(f"Cannot resolve study '{study_tag}' in MPh.")
+
                 state.solved = False
-                if not step_tags:
-                    step = std.create("step1", java_type)
-                for key, val in (step_params or {}).items():
-                    self._set_java_prop(step, key, val, jpype)
+                current_tags = {str(t) for t in std.feature().tags()}
+                for spec in raw_steps:
+                    stag = spec["tag"]
+                    jtype = ScriptRecorder.study_step_type(spec["type"])
+                    step = std.feature(stag) if stag in current_tags else std.create(stag, jtype)
+                    current_tags.add(stag)
+                    for key, val in spec["params"].items():
+                        self._set_java_prop(step, key, val, jpype)
+
                 state.pymodel.solve(study_node)
 
-                entry = {
+                multi_entry: dict[str, Any] = {
                     "study_tag": study_tag,
-                    "study_type": study_type,
-                    "step_params": dict(step_params or {}),
+                    "study_type": raw_steps[-1]["type"],
+                    "step_params": dict(raw_steps[-1]["params"]),
+                    "steps": raw_steps,
                 }
-                state.studies.append(entry)
+                state.studies.append(multi_entry)
                 state.solved = True
-                state.recorder.record_study_solve(study_tag, study_type, step_params)
+                state.recorder.record_study_solve(
+                    study_tag, study_type, step_params, steps=raw_steps
+                )
         except Exception as exc:
             return err_response(f"COMSOL study_solve failed for '{study_tag}': {exc}")
 
@@ -1436,11 +1697,14 @@ class LiveBackend:
             {
                 "model_id": model_id,
                 "study_tag": study_tag,
-                "study_type": study_type,
+                "study_type": raw_steps[-1]["type"],
+                "steps": raw_steps,
                 "solved": True,
                 "backend": "live",
             },
-            next_steps=["Inspect fields via field_evaluate or export via result_export."],
+            next_steps=[
+                "Inspect fields via field_evaluate, integrate via field_integrate, or export via result_export."
+            ],
         )
 
     def _extract_coords_and_values_locked(
@@ -1497,6 +1761,113 @@ class LiveBackend:
             }
         )
         return ok_response(result)
+
+    def field_integrate(
+        self,
+        model_id: str,
+        expr: str,
+        operation: str = "integral",
+        entity_dim: int | None = None,
+        unit: str | None = None,
+        selection_mode: str = "all",
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
+        dataset_tag: str | None = None,
+        solution_index: int | None = None,
+    ) -> dict[str, Any]:
+        op = operation.strip().lower()
+        if op not in {"integral", "average", "point", "global"}:
+            return err_response(
+                f"Unsupported operation '{operation}'. Use 'integral', 'average', 'point', or 'global'."
+            )
+        try:
+            selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
+        except ValueError as exc:
+            return err_response(str(exc))
+
+        int_types = {1: "IntLine", 2: "IntSurface", 3: "IntVolume"}
+        av_types = {1: "AvLine", 2: "AvSurface", 3: "AvVolume"}
+
+        try:
+            _, jpype = self._import_comsol()
+            with self._lock:
+                state = self._models.get(model_id)
+                if state is None:
+                    return self._missing_model(model_id)
+                if not state.solved:
+                    return err_response("Model has not been solved yet (call study_solve first).")
+
+                edim = entity_dim if entity_dim is not None else max(state.dim - 1, 0)
+                if op == "global":
+                    num_type = "EvalGlobal"
+                elif op == "point":
+                    num_type = "EvalPoint"
+                    edim = 0
+                elif op == "integral":
+                    if edim not in int_types:
+                        return err_response(
+                            f"Integral requires entity_dim 1, 2, or 3 (got {edim})."
+                        )
+                    num_type = int_types[edim]
+                else:
+                    if edim not in av_types:
+                        return err_response(
+                            f"Average requires entity_dim 1, 2, or 3 (got {edim})."
+                        )
+                    num_type = av_types[edim]
+
+                last = state.studies[-1] if state.studies else {}
+                latest = last.get("study_tag") if last.get("study_type") != "loaded" else None
+                dataset = select_dataset(state.pymodel, dataset_tag, latest)
+
+                j = state.pymodel.java
+                num_container = j.result().numerical()
+                tmp_tag = f"_mcp_num_{uuid.uuid4().hex[:8]}"
+                num_node = num_container.create(tmp_tag, num_type)
+                try:
+                    with suppress(Exception):
+                        num_node.set("data", dataset.dataset_tag)
+                    if solution_index is not None:
+                        with suppress(Exception):
+                            num_node.set("innerinput", "manual")
+                            num_node.set("solnum", jpype.JArray(jpype.JInt, 1)([solution_index]))
+                    if op != "global":
+                        self._apply_selection(
+                            num_node, selection.mode, selection.name, selection.entities, jpype
+                        )
+                    num_node.set("expr", jpype.JArray(jpype.JString, 1)([expr]))
+                    if unit:
+                        num_node.set("unit", jpype.JArray(jpype.JString, 1)([unit]))
+                    raw_real = num_node.getReal()
+                    flat_vals = [float(v) for row in raw_real for v in row]
+                finally:
+                    self._safe_remove(num_container, tmp_tag)
+
+                fingerprint = model_tree_fingerprint(state.to_tree())
+        except Exception as exc:
+            return err_response(f"Failed to {op} expression '{expr}': {exc}")
+
+        if not flat_vals:
+            return err_response(
+                f"Numerical {op} ({num_type}) for '{expr}' returned no values; check selection and entity_dim."
+            )
+
+        return ok_response(
+            {
+                **dataset.describe(),
+                "solution_index": solution_index or len(flat_vals),
+                "model_id": model_id,
+                "expr": expr,
+                "operation": op,
+                "entity_dim": edim,
+                "num_type": num_type,
+                "unit": unit,
+                "value": flat_vals[-1],
+                "values": flat_vals,
+                "backend": "live",
+                "model_fingerprint": fingerprint,
+            }
+        )
 
     def result_export(
         self,

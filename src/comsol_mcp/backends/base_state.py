@@ -23,6 +23,7 @@ class BaseModelState:
     operations: list[dict[str, Any]] = field(default_factory=list)
     geom_built: bool = False
     bounds: list[float] = field(default_factory=list)
+    domain_catalog: list[dict[str, Any]] = field(default_factory=list)
     boundary_catalog: list[dict[str, Any]] = field(default_factory=list)
     inspections: dict[str, tuple[frozenset[int], bool]] = field(default_factory=dict)
     selections: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -39,6 +40,7 @@ class BaseModelState:
 
     def invalidate_geometry(self) -> None:
         self.geom_built = False
+        self.domain_catalog.clear()
         self.boundary_catalog.clear()
         self.inspections.clear()
         self.invalidate_mesh()
@@ -67,6 +69,7 @@ class BaseModelState:
                 "primitives": list(self.primitives),
                 "operations": list(self.operations),
                 "bounds": list(self.bounds),
+                "domains": list(self.domain_catalog),
                 "boundaries": list(self.boundary_catalog),
             },
             "selections": dict(self.selections),

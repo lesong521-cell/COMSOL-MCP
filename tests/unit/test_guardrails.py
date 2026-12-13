@@ -2,14 +2,23 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import numpy as np
 import pytest
 
+from comsol_mcp.backends.postprocess import export_field_png
 from comsol_mcp.config import ComsolMcpConfig
 from comsol_mcp.guardrails.expressions import check_unit_hint, lint_expression
 from comsol_mcp.guardrails.preflight import run_preflight
 from comsol_mcp.guardrails.registry import (
+    STUDY_TYPES,
+    VERIFIED_MULTIPHYSICS,
     export_verified_tags_doc,
     get_material_preset,
+    normalize_feature_properties,
+    normalize_material_properties,
+    normalize_physics_properties,
     validate_boundary_tag,
     validate_physics_tag,
 )
@@ -19,7 +28,12 @@ from comsol_mcp.knowledge import (
     get_physics_guides_markdown,
     get_troubleshooting_markdown,
 )
-from comsol_mcp.spatial import classify_boundaries, synthesize_mock_boundaries
+from comsol_mcp.spatial import (
+    classify_boundaries,
+    classify_domains,
+    synthesize_mock_boundaries,
+    synthesize_mock_domains,
+)
 
 
 def test_validate_physics_tag_resolves_aliases_and_warns_64_standalone() -> None:
@@ -180,6 +194,128 @@ def test_expanded_physics_boundaries_and_knowledge_docs() -> None:
     assert ac_wall == "SoundHard" and len(ac_w) == 1
 
     assert "HeatTransfer" in get_physics_guides_markdown()
+    assert "WaterElectrolyzer" in get_physics_guides_markdown()
     assert "ASHRAE" in get_troubleshooting_markdown()
+    assert "alphaa" in get_troubleshooting_markdown()
     assert "model_preflight_check" in get_best_practices_markdown()
+
+
+def test_electrolyzer_registry_presets_and_normalization(tmp_path: Path) -> None:
+
+    for alias, expected in [
+        ("pemwe", "WaterElectrolyzer"),
+        ("alkaline_electrolyzer", "WaterElectrolyzer"),
+        ("scd", "SecondaryCurrentDistribution"),
+        ("tcd", "TertiaryCurrentDistributionNernstPlanck"),
+        ("porous_flow", "FreeAndPorousMediaFlow"),
+    ]:
+        resolved, _, errs = validate_physics_tag(alias)
+        assert resolved == expected and not errs
+
+    assert validate_boundary_tag("WaterElectrolyzer", "cathode")[0] == "H2ElectrodeSurface"
+    assert validate_boundary_tag("WaterElectrolyzer", "anode")[0] == "O2ElectrodeSurface"
+    assert (
+        validate_boundary_tag("SecondaryCurrentDistribution", "butler_volmer")[0]
+        == "ElectrodeReaction"
+    )
+    assert "CurrentDistributionInitialization" in STUDY_TYPES
+    assert "ElectrochemicalHeating" in VERIFIED_MULTIPHYSICS
+
+    for name in ("nafion_117", "koh_30wt", "nickel", "graphite", "platinum"):
+        preset = get_material_preset(name)
+        assert preset is not None and "density" in preset
+
+    koh = get_material_preset("koh_30wt")
+    assert koh is not None
+    def_p, ec_p, m_warn = normalize_material_properties(
+        {**koh, "electrolyteconductivity": "60 [S/m]"}
+    )
+    assert def_p["sigmal"] == "60 [S/m]"
+    assert ec_p == {"sigmal": "60 [S/m]"}
+    assert len(m_warn) == 1
+
+    norm_rxn, w_rxn = normalize_feature_properties(
+        "SecondaryCurrentDistribution",
+        "ElectrodeReaction",
+        {"alpha_a": "0.5", "alpha_c": "0.5", "i0": "10 [A/m^2]"},
+    )
+    assert norm_rxn["alphaa"] == "0.5" and norm_rxn["alphac"] == "0.5"
+    assert "alpha_a" not in norm_rxn and len(w_rxn) == 2
+
+    norm_es, w_es = normalize_feature_properties(
+        "WaterElectrolyzer",
+        "O2ElectrodeSurface",
+        {"V0": "1.8 [V]"},
+    )
+    assert norm_es["phisext0"] == "1.8 [V]" and len(w_es) == 1
+
+    norm_ice, w_ice = normalize_feature_properties(
+        "WaterElectrolyzer",
+        "ElectrolytePhase",
+        {"sigmal": "10 [S/m]", "minput_temperature": "353.15 [K]"},
+    )
+    keys_order = list(norm_ice.keys())
+    assert keys_order.index("sigmal_mat") < keys_order.index("sigmal")
+    assert keys_order.index("minput_temperature_src") < keys_order.index("minput_temperature")
+    assert norm_ice["sigmal_mat"] == "userdef"
+    assert norm_ice["minput_temperature_src"] == "userdef"
+    assert len(w_ice) == 2
+
+    norm_we, w_we = normalize_physics_properties("WaterElectrolyzer", None)
+    assert norm_we["DefaultElectrodeReactionSettings"]["OperationMode"] == "Electrolyzer"
+    assert norm_we["H2GasMixture"]["H2O"] == "1"
+    assert norm_we["O2GasMixture"]["H2O"] == "1"
+    assert len(w_we) == 3
+
+    override_we, w_ov = normalize_physics_properties(
+        "WaterElectrolyzer",
+        {"DefaultElectrodeReactionSettings": {"OperationMode": "FuelCell"}},
+    )
+    assert override_we["DefaultElectrodeReactionSettings"]["OperationMode"] == "FuelCell"
+    assert len(w_ov) == 2
+
+    ec_userdef_tree = {
+        "component_tag": "comp1",
+        "geometry": {"built": True},
+        "materials": [],
+        "physics": [
+            {
+                "tag": "we",
+                "interface": "WaterElectrolyzer",
+                "boundaries": [{"tag": "icph1", "properties": {"sigmal": "10 [S/m]"}}],
+            }
+        ],
+        "multiphysics": [{"tag": "ech1", "coupling": "ElectrochemicalHeating", "options": {}}],
+        "mesh": {"built": True},
+        "studies": [],
+    }
+    blocking, pre_warns = run_preflight(ec_userdef_tree)
+    assert blocking == []
+    assert any("HeatTransfer" in w for w in pre_warns)
+    assert any("CurrentDistributionInitialization" in w for w in pre_warns)
+
+    coords_1d = [0.0, 200e-6, 380e-6, 580e-6]
+    doms_1d = synthesize_mock_domains([0.0, 580e-6], dim=1, coords_1d=coords_1d)
+    bnds_1d = synthesize_mock_boundaries([0.0, 580e-6], dim=1, coords_1d=coords_1d)
+    assert len(doms_1d) == 3 and len(bnds_1d) == 4
+    assert "x_min_domain" in doms_1d[0]["labels"]
+    assert "x_interior_domain" in doms_1d[1]["labels"]
+    assert "x_max_domain" in doms_1d[2]["labels"]
+    assert "x_min" in bnds_1d[0]["labels"]
+    assert "interior_point" in bnds_1d[1]["labels"]
+    assert "x_max" in bnds_1d[3]["labels"]
+    assert classify_domains([0.0, 1.0], [{"id": 1, "bbox": [0.0, 1.0], "measure": 1.0}], dim=1)[0][
+        "labels"
+    ] == ["full_span_domain"]
+
+    out_png = tmp_path / "profile_1d.png"
+    png_info = export_field_png(
+        np.linspace(0.0, 580e-6, 21)[:, None],
+        np.linspace(0.05, 0.25, 21),
+        str(out_png),
+        "we.phil",
+        unit="V",
+    )
+    assert out_png.exists() and out_png.stat().st_size > 1000
+    assert png_info["slice_axis"] is None
 

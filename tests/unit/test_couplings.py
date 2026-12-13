@@ -163,3 +163,20 @@ def test_fsi_readback_and_preflight(mode: str) -> None:
     assert any("Structure_physics" in msg for msg in run_preflight(tree)[0])
     mp.update(active=False)
     assert not run_preflight(tree)[0]
+
+
+def test_electrochemical_heating_coupling_and_replay() -> None:
+    b = MockBackend()
+    mid = b.model_create("ElectrolyzerCoupled")["data"]["model_id"]
+    assert b.physics_add(mid, "we", "pemwe")["data"]["physics"]["interface"] == "WaterElectrolyzer"
+    assert b.physics_add(mid, "ht", "HeatTransfer")["ok"]
+    res = b.multiphysics_add(mid, "ech1", "ElectrochemicalHeating")
+    assert res["ok"], res
+    mp = res["data"]["multiphysics"]
+    assert mp["java_type"] == "ElectrochemicalHeating"
+    assert mp["options"] == {"ECHeat_physics": "we", "Heat_physics": "ht"}
+    script = b.get_model_script(mid)
+    compile(script, "<electrochemical_heating>", "exec")
+    assert "comp.multiphysics().create('ech1', 'ElectrochemicalHeating', 'geom1')" in script
+    assert "mp_ech1.set('ECHeat_physics', 'we')" in script
+    assert "mp_ech1.set('Heat_physics', 'ht')" in script

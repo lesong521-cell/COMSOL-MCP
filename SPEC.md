@@ -45,8 +45,8 @@ comsol-mcp/
 ├── src/comsol_mcp/
 │   ├── cli.py                   # `comsol-mcp serve` and `comsol-mcp doctor`
 │   ├── config.py                # Env-driven ComsolMcpConfig (COMSOL_MCP_*)
-│   ├── server.py                # FastMCP("comsol-mcp"): 19 tools, 6 resources, 2 prompts
-│   ├── models.py                # Pydantic v2 ToolResponse, SelectionRef, LocalSizeSpec
+│   ├── server.py                # FastMCP("comsol-mcp"): 20 tools, 6 resources, 2 prompts
+│   ├── models.py                # Pydantic v2 ToolResponse, SelectionRef, LocalSizeSpec, StudyStepSpec
 │   ├── codegen.py               # ScriptRecorder -> standalone runnable mph Python script
 │   ├── jobs.py                  # ThreadPoolExecutor(max_workers=1) async JobManager
 │   ├── backends/
@@ -67,28 +67,29 @@ comsol-mcp/
 
 ---
 
-## 4. MCP Surface (19 Tools, 6 Resources, 2 Resource Templates, 2 Prompts)
+## 4. MCP Surface (20 Tools, 6 Resources, 2 Resource Templates, 2 Prompts)
 
 ### Tools
 1. `comsol_doctor` — Inspect installation, session mode, 6.4 compatibility warnings, and live modules.
 2. `model_create` — Create model + `comp1` + `geom1` in verified Java tree order.
 3. `model_manage` — `open`, `save`, `close`, `list`, `inspect`, `inspect_file`, `export_script`, `export_java` (live only).
 4. `param_set` — Batch-set global parameters with unit bracket hinting.
-5. `geom_add_primitive` — Add primitive geometry (`Block`, `Cylinder`, `Sphere`, `Cone`, `Rectangle`, `Circle`, `Polygon`).
+5. `geom_add_primitive` — Add primitive geometry (`Block`, `Cylinder`, `Sphere`, `Cone`, `Rectangle`, `Circle`, `Polygon`, `Interval`).
 6. `geom_operation` — Boolean/transform/import (`Union`, `Difference`, `Intersection`, `Move`, `Rotate`, `Array`, `Import`).
-7. `geom_build` — Run `geom.run("fin")` and inspect domain/boundary/edge/vertex counts + bounds.
+7. `geom_build` — Run `geom.run("fin")` and inspect domain/boundary/edge/vertex counts + catalogs (`domains` and `boundaries`).
 8. `selection_create` — Create selections with suffix stripping, string `entitydim`, `r` normalization, and `JArray` handling.
-9. `material_define` — Create `Common` material via `def` or [optical constants](docs/verification/wave-optics.md) with optional built-in presets (`aluminum`, `copper`, `steel`, `water`, `air`, `silicon`).
-10. `physics_add` — Add physics interface with tag validation & 6.4 `stand-alone` HeatTransfer guard.
-11. `boundary_add` — Require an explicit selection and inspection ID for numbered boundaries.
-12. `multiphysics_add` — Bind electric heating, nonisothermal flow, acoustic–structure interfaces, `ThermalExpansion` under `lemm1` or a native Java coupling.
-13. `mesh_build` — Configure global size / local refinements and execute `FreeTet`/`FreeTri`.
+9. `material_define` — Create `Common` material via `def`, `RefractiveIndex`, or `ElectrolyteConductivity` with optional built-in presets (17 presets incl. `nafion_117`, `koh_30wt`, `nickel`, `graphite`, `platinum`).
+10. `physics_add` — Add physics interface (incl. `WaterElectrolyzer`, `SecondaryCurrentDistribution`, etc.) with optional selection, physics-level properties, and 6.4 guards.
+11. `boundary_add` — Create/update top-level features or nested sub-features (`parent_feature`), requiring explicit selection + `inspection_id` for numbered 2D/3D boundaries.
+12. `multiphysics_add` — Bind electric/electrochemical heating (`JouleHeating`, `ElectrochemicalHeating`), nonisothermal flow, acoustic–structure interfaces, `ThermalExpansion` under `lemm1` or a native Java coupling.
+13. `mesh_build` — Configure global size / local refinements and execute `FreeTet`/`FreeTri`/`Edge`.
 14. `model_preflight_check` — Pre-solve static check for blocking gaps & warnings.
-15. `study_solve` — Execute `Stationary`, `Transient`, `Eigenfrequency`, or `FrequencyDomain` (Java `Frequency`) synchronously or via `job_id`. Reuse requires a single active step of the requested type. Call preflight separately.
+15. `study_solve` — Execute single-step or multi-step (`steps`, incl. `CurrentDistributionInitialization`) studies synchronously or via `job_id`. Call preflight separately.
 16. `job_status` — Query async solve status, elapsed time, result, or error.
 17. `field_evaluate` — Return nodal statistics and nearest-node probes from a real field. Optional `dataset_tag` and one-based `solution_index` select the data.
-18. `result_export` — Export a 2D slice PNG (`matplotlib` Agg) or nodal CSV using the [same result selectors](docs/verification/field-results.md).
-19. `boundary_inspect` — Page finalized faces or edges, check complete axis ends and issue [model-scoped inspection IDs](docs/verification/field-results.md#boundary-inspection).
+18. `field_integrate` — Derived numerical integrals, averages, point evaluations, or global expressions (`IntLine`/`IntSurface`/`IntVolume`/`AvLine`/`AvSurface`/`AvVolume`/`EvalPoint`/`EvalGlobal`).
+19. `result_export` — Export a 1D profile / 2D slice PNG (`matplotlib` Agg) or nodal CSV using the [same result selectors](docs/verification/field-results.md).
+20. `boundary_inspect` — Page finalized faces or edges, check complete axis ends and issue [model-scoped inspection IDs](docs/verification/field-results.md#boundary-inspection).
 
 ### Resources & Prompts
 - `comsol://guides/live-gui-session` — Attach to an existing COMSOL server.

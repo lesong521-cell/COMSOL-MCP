@@ -104,22 +104,28 @@ def compute_field_stats_and_probes(
 
     if points and not stats_only:
         dim = coords.shape[1]
+        finite_idx = np.flatnonzero(np.isfinite(latest))
+        candidate_idx = finite_idx if finite_idx.size > 0 else np.arange(coords.shape[0])
+        candidate_coords = coords[candidate_idx]
         probes: list[dict[str, Any]] = []
         for pt in points:
             target = np.asarray(pt, dtype=float)
             if target.shape != (dim,) or not np.isfinite(target).all():
                 raise ValueError(f"Each probe must have exactly {dim} finite coordinates.")
-            dists = np.linalg.norm(coords - target, axis=1)
-            idx = int(np.argmin(dists))
+            dists = np.linalg.norm(candidate_coords - target, axis=1)
+            local_idx = int(np.argmin(dists))
+            idx = int(candidate_idx[local_idx])
             entry: dict[str, Any] = {
                 "requested": [float(v) for v in pt],
                 "nearest_node": idx,
                 "nearest_coords": [float(v) for v in coords[idx]],
-                "distance": float(dists[idx]),
+                "distance": float(dists[local_idx]),
                 "value": float(latest[idx]) if np.isfinite(latest[idx]) else None,
             }
             if arr.ndim == 2 and arr.shape[0] > 1:
-                entry["time_series"] = [float(v) if np.isfinite(v) else None for v in arr[:, idx]]
+                entry["time_series"] = [
+                    float(v) if np.isfinite(v) else None for v in arr[:, idx]
+                ]
             probes.append(entry)
         payload["probes"] = probes
 
@@ -158,6 +164,19 @@ def export_field_csv(
     }
 
 
+def _choose_colormap(expr: str) -> str:
+    """Pick a domain-appropriate matplotlib colormap for the physical field expression."""
+    key = expr.strip().lower()
+    if key in {"t", "temperature", "ht.t"}:
+        return "inferno"
+    if any(
+        tok in key
+        for tok in ("phil", "phis", "il", "is", "itot", "norm", "spf", "fp", "acpr", "v", "es.v")
+    ):
+        return "turbo"
+    return "viridis"
+
+
 def export_field_png(
     coords: np.ndarray,
     values: np.ndarray,
@@ -167,12 +186,42 @@ def export_field_png(
     slice_axis: str | None = None,
     slice_value: float | None = None,
 ) -> dict[str, Any]:
-    """Render a 2D slice contour/scatter PNG from 2D or 3D nodal data."""
+    """Render a 1D profile or 2D slice contour/scatter PNG from 1D, 2D, or 3D nodal data."""
     latest, _ = flatten_latest_timestep(values)
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
 
     dim = coords.shape[1]
+    if dim == 1:
+        px = coords[:, 0]
+        finite_mask = np.isfinite(px) & np.isfinite(latest)
+        px = px[finite_mask]
+        pz = latest[finite_mask]
+        order = np.argsort(px)
+        px = px[order]
+        pz = pz[order]
+
+        fig, ax = plt.subplots(figsize=(6.4, 4.2), dpi=140)
+        try:
+            ax.plot(px, pz, linewidth=2.2, color="#0f766e")
+            ax.set_xlabel("x [m]")
+            ax.set_ylabel(f"{expr} [{unit}]" if unit else expr)
+            ax.set_title(f"{expr} 1D profile")
+            ax.grid(True, linestyle="--", alpha=0.35)
+            fig.tight_layout()
+            fig.savefig(out, format="png")
+        finally:
+            plt.close(fig)
+
+        return {
+            "output_path": str(out.resolve()),
+            "format": "png",
+            "points_plotted": int(px.size),
+            "slice_axis": None,
+            "slice_value": None,
+            "sha256": file_sha256(out),
+        }
+
     axis_map = {"x": 0, "y": 1, "z": 2}
     chosen_axis: str | None = None
     chosen_val: float | None = None
@@ -212,29 +261,85 @@ def export_field_png(
     finite_mask = np.isfinite(px) & np.isfinite(py) & np.isfinite(pz)
     px, py, pz = px[finite_mask], py[finite_mask], pz[finite_mask]
 
-    fig, ax = plt.subplots(figsize=(6.4, 4.8), dpi=140)
+    x_span = float(np.max(px) - np.min(px)) if px.size > 0 else 1.0
+    y_span = float(np.max(py) - np.min(py)) if py.size > 0 else 1.0
+    aspect_ratio = max(x_span, 1e-12) / max(y_span, 1e-12)
+    fig_w = min(7.6, max(6.4, 5.2 * min(max(aspect_ratio, 0.75), 1.45)))
+    fig_h = min(5.4, max(4.4, fig_w / min(max(aspect_ratio, 0.9), 1.6)))
+    cmap_name = _choose_colormap(expr)
+
+    fig, ax = plt.subplots(figsize=(fig_w, fig_h), dpi=160)
     try:
         tcf: Any
+        tri_ok = False
         if px.size >= 4 and len(np.unique(px)) > 1 and len(np.unique(py)) > 1:
             try:
-                tcf = ax.tricontourf(px, py, pz, levels=24, cmap="viridis")
+                tcf = ax.tricontourf(px, py, pz, levels=32, cmap=cmap_name)
+                tri_ok = True
             except Exception:
-                tcf = ax.scatter(px, py, c=pz, cmap="viridis", s=18)
+                tcf = ax.scatter(px, py, c=pz, cmap=cmap_name, s=18)
         else:
-            tcf = ax.scatter(px, py, c=pz, cmap="viridis", s=24)
+            tcf = ax.scatter(px, py, c=pz, cmap=cmap_name, s=24)
 
-        cbar = fig.colorbar(tcf, ax=ax)
+        if tri_ok and pz.size > 0 and float(np.max(pz) - np.min(pz)) > 1e-12:
+            try:
+                ax.tricontour(
+                    px,
+                    py,
+                    pz,
+                    levels=12,
+                    colors="#0f172a",
+                    linewidths=0.45,
+                    alpha=0.35,
+                )
+            except Exception:
+                pass
+
+        cbar = fig.colorbar(tcf, ax=ax, pad=0.04, fraction=0.046)
         cbar_label = f"{expr} [{unit}]" if unit else expr
-        cbar.set_label(cbar_label)
-        ax.set_xlabel(xlabel)
-        ax.set_ylabel(ylabel)
+        cbar.set_label(cbar_label, fontsize=10)
+        cbar.outline.set_linewidth(0.7)
+        cbar.outline.set_edgecolor("#475569")
+        if pz.size > 0:
+            vmax, vmin = float(np.max(pz)), float(np.min(pz))
+            cbar.ax.text(
+                0.0,
+                1.03,
+                f"\u25b2 {vmax:.4g}",
+                transform=cbar.ax.transAxes,
+                ha="left",
+                va="bottom",
+                fontsize=8.5,
+                color="#0f172a",
+                fontweight="bold",
+            )
+            cbar.ax.text(
+                0.0,
+                -0.045,
+                f"\u25bc {vmin:.4g}",
+                transform=cbar.ax.transAxes,
+                ha="left",
+                va="top",
+                fontsize=8.5,
+                color="#0f172a",
+                fontweight="bold",
+            )
+
+        ax.set_xlabel(f"{xlabel} [m]", fontsize=10)
+        ax.set_ylabel(f"{ylabel} [m]", fontsize=10)
         if chosen_axis is not None and chosen_val is not None:
-            ax.set_title(f"{expr} slice at {chosen_axis}={chosen_val:.4g}")
+            ax.set_title(f"{expr} slice at {chosen_axis}={chosen_val:.4g}", fontsize=11.5, pad=10)
         else:
-            ax.set_title(f"{expr} field")
-        ax.set_aspect("equal", adjustable="box")
+            ax.set_title(f"{expr} field", fontsize=11.5, pad=10)
+        for spine in ax.spines.values():
+            spine.set_edgecolor("#475569")
+            spine.set_linewidth(0.8)
+        if 0.35 <= aspect_ratio <= 3.5:
+            ax.set_aspect("equal", adjustable="box")
+        else:
+            ax.set_aspect("auto")
         fig.tight_layout()
-        fig.savefig(out, format="png")
+        fig.savefig(out, format="png", bbox_inches="tight")
     finally:
         plt.close(fig)
 

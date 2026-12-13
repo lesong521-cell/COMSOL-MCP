@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>用 AI 助手构建并求解 COMSOL 模型。</strong><br>
-  无需许可证即可试用 19 个工具。连接已授权的工作站后，可导出场数据与模型源码。
+  无需许可证即可试用 20 个工具。连接已授权的工作站后，可导出场数据与模型源码。
 </p>
 
 <p align="center">
@@ -226,6 +226,14 @@ python examples/08_joule_heating.py --live --comsol-version 6.4 --export-java --
 
 [复现步骤与模型边界](docs/verification/acoustics-sofc.md#中文说明) · [声管 CSV](docs/verification/acoustic-duct.csv) · [SOFC CSV](docs/verification/sofc.csv) · [温度设置失败对照](docs/verification/sofc-default-reaction.csv)
 
+### 电解槽多物理场仿真（`WaterElectrolyzer` 与电化学产热耦合）
+
+![COMSOL 6.4 电解槽多物理场仿真结果：2D 交错肋-流道电解液电势与电流流线、电流密度幅值、电化学产热耦合温度场及 1D PEMWE 极化曲线与过电势分解](docs/images/comsol-electrolyzer-multiphysics.png)
+
+COMSOL 6.4.0.293 电解槽真机算例：2D 交错肋-流道电解槽（2.0 V、333.15 K 下 `SecondaryCurrentDistribution` + `HeatTransfer` 与 `ElectrochemicalHeating` 电化学产热耦合）及 1D PEMWE（`WaterElectrolyzer`，1.45–2.05 V）极化曲线与过电势分解。
+
+[运行示例 14](examples/14_electrolyzer_showcase_3d.py) · [运行示例 13（PEM1D / Alkaline2D / SCD 产热）](examples/13_electrolyzer_polarization.py)
+
 ### 另外 16 个稳态工况
 
 导热、静电、悬臂梁和热膨胀共 **15/16** 个工况达到容差。唯一超差的是 36 单元悬臂梁，位移误差 **3.44%**，超过 3% 限值。加密到 421 个单元后误差降至 **0.67%**。
@@ -324,6 +332,8 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | [10 · 等温 SOFC 极化曲线](examples/10_sofc_polarization.py) | Mock / 真机 6.4 |
 | [11 · 波动光学薄膜反射与透射扫描](examples/11_wave_optics.py) | Mock / 真机 6.4 |
 | [12 · 微通道双向流固耦合](examples/12_fsi.py) | 真机 6.4，需自带教程模型 |
+| [13 · 电解槽极化曲线扫参（1D PEMWE / 2D 碱性 / 二次电流+产热）](examples/13_electrolyzer_polarization.py) | Mock / 真机 6.4 |
+| [14 · 电解槽多物理场仿真可视化合集](examples/14_electrolyzer_showcase_3d.py) | Mock / 真机 6.4 |
 | [Java · 独立复算焦耳热](examples/java/README.md#中文说明) | 真机 6.4 |
 
 <a name="18-个核心-mcp-工具一览"></a>
@@ -331,15 +341,15 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 ## 工具与资源
 
 <details>
-<summary>19 个 MCP 工具，按建模步骤排列</summary>
+<summary>20 个 MCP 工具，按建模步骤排列</summary>
 
 | 分类 | 工具列表 |
 | :--- | :--- |
 | **环境与模型** | `comsol_doctor` · `model_create` · `model_manage`（支持 `open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java`） |
-| **参数与几何** | `param_set` · `geom_add_primitive` · `geom_operation` · `geom_build` |
-| **选择集、材料与物理场** | `selection_create` · `material_define`（内置 12 种工程材料模板） · `physics_add` · `boundary_inspect` · `boundary_add` · `multiphysics_add` |
-| **网格、预检与求解** | `mesh_build` · `model_preflight_check` · `study_solve`（支持同步/异步 `job_id`） · `job_status` |
-| **后处理与导出** | `field_evaluate`（节点统计与最近节点探针）、`result_export`（PNG 切片或 CSV）— 均支持 `dataset_tag` 与从 1 开始的 `solution_index` |
+| **参数与几何** | `param_set` · `geom_add_primitive`（支持一维 `Interval`） · `geom_operation` · `geom_build`（返回域目录与边界目录） |
+| **选择集、材料与物理场** | `selection_create` · `material_define`（内置 17 种材料模板，含 `nafion_117`/`koh_30wt`/`nickel`/`graphite`/`platinum`） · `physics_add` · `boundary_inspect` · `boundary_add`（支持 `parent_feature` 子特征配置） · `multiphysics_add` |
+| **网格、预检与求解** | `mesh_build`（支持 `FreeTet`/`FreeTri`/`Edge`） · `model_preflight_check` · `study_solve`（支持同步/异步 `job_id` 与多步骤 `steps`） · `job_status` |
+| **后处理与导出** | `field_evaluate`（节点统计与最近节点探针）、`field_integrate`（线/面/体积分、平均值、点值与全局量）、`result_export`（一维曲线 / PNG 切片 / CSV）— 均支持 `dataset_tag` 与从 1 开始的 `solution_index` |
 
 </details>
 
@@ -351,7 +361,7 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | `comsol://api/capabilities` | 可选版本、各耦合所需物理场、绑定参数与实测覆盖范围 |
 | `comsol://api/verified-tags/6.4` | 旧版 API 标签注册表，附版本备注 |
 | `comsol://guides/live-gui-session` | 共享实时 COMSOL Desktop GUI 会话操作指南（`--comsol-port`） |
-| `comsol://knowledge/physics-guides` | 内置物理场快速配置指南（传热、力学、热膨胀、静电、层流、声学、波动光学、SOFC、PDE） |
+| `comsol://knowledge/physics-guides` | 内置物理场快速配置指南（传热、力学、热膨胀、静电、层流、声学、波动光学、SOFC、电解槽、PDE） |
 | `comsol://knowledge/troubleshooting` | COMSOL 6.4 / MPh / JPype 高频报错与精准排查库 |
 | `comsol://knowledge/best-practices` | 校验优先的仿真工程规范清单 |
 | `comsol://model/{model_id}/tree` | 实时结构化模型树 JSON |

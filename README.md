@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>Build, solve and inspect COMSOL Multiphysics® models with your AI assistant.</strong><br>
-  Try 19 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
+  Try 20 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
 </p>
 
 <p align="center">
@@ -226,6 +226,14 @@ In the isothermal SOFC example, **0.50 V** gave the highest power density of the
 
 [Run both examples and check the assumptions](docs/verification/acoustics-sofc.md) · [Duct CSV](docs/verification/acoustic-duct.csv) · [SOFC CSV](docs/verification/sofc.csv) · [Failed temperature check](docs/verification/sofc-default-reaction.csv)
 
+### Water electrolyzer multiphysics (`WaterElectrolyzer` & `ElectrochemicalHeating`)
+
+![COMSOL 6.4 water electrolyzer multiphysics simulation showing 2D staggered rib-channel electrolyte potential, current density magnitude, coupled electrochemical heating temperature, and 1D PEMWE polarization with loss breakdown](docs/images/comsol-electrolyzer-multiphysics.png)
+
+COMSOL 6.4.0.293 water electrolyzer showcase: 2D staggered rib-channel cell (`SecondaryCurrentDistribution` + `HeatTransfer` coupled via `ElectrochemicalHeating` at 2.0 V, 333.15 K) and 1D PEMWE (`WaterElectrolyzer`, 1.45–2.05 V) polarization & overpotential breakdown.
+
+[Run example 14](examples/14_electrolyzer_showcase_3d.py) · [Run example 13 (PEM1D / Alkaline2D / SCD+Thermal)](examples/13_electrolyzer_polarization.py)
+
 ### 16 additional steady-state cases
 
 **15 of 16 cases** met tolerance across heat conduction, electrostatics, cantilever bending and thermal expansion. The 36-element beam missed the 3% limit with **3.44%** displacement error. Refining it to 421 elements reduced that error to **0.67%**.
@@ -324,6 +332,8 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | [10 · Isothermal SOFC polarization](examples/10_sofc_polarization.py) | Mock / Live 6.4 |
 | [11 · Wave optics reflection and transmission sweep](examples/11_wave_optics.py) | Mock / Live 6.4 |
 | [12 · Two-way fluid–structure interaction](examples/12_fsi.py) | Live 6.4 with installed tutorial |
+| [13 · Water electrolyzer polarization sweep (PEM1D / Alkaline2D / SCD+Thermal)](examples/13_electrolyzer_polarization.py) | Mock / Live 6.4 |
+| [14 · Water electrolyzer multiphysics showcase](examples/14_electrolyzer_showcase_3d.py) | Mock / Live 6.4 |
 | [Java · Standalone Joule heating cross-check](examples/java/README.md) | Live 6.4 |
 
 <a name="18-mcp-tools-overview"></a>
@@ -331,15 +341,15 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 ## Tools and resources
 
 <details>
-<summary>19 MCP tools by modeling step</summary>
+<summary>20 MCP tools by modeling step</summary>
 
 | Category | Tools |
 | :--- | :--- |
 | **Diagnostics &amp; Model** | `comsol_doctor` · `model_create` · `model_manage` (`open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java`) |
-| **Parameters &amp; Geometry** | `param_set` · `geom_add_primitive` · `geom_operation` · `geom_build` |
-| **Physics &amp; Materials** | `selection_create` · `material_define` (12 built-in presets), `physics_add` · `boundary_inspect` · `boundary_add` · `multiphysics_add` |
-| **Mesh &amp; Solve** | `mesh_build` · `model_preflight_check` · `study_solve` (sync/async), `job_status` |
-| **Post-Processing** | `field_evaluate` (nodal stats &amp; nearest-node probes), `result_export` (PNG slice or CSV) — both accept `dataset_tag` &amp; 1-based `solution_index` |
+| **Parameters &amp; Geometry** | `param_set` · `geom_add_primitive` (incl. 1D `Interval`) · `geom_operation` · `geom_build` (domains + boundaries catalog) |
+| **Physics &amp; Materials** | `selection_create` · `material_define` (17 built-in presets incl. `nafion_117`, `koh_30wt`, `nickel`, `graphite`, `platinum`) · `physics_add` · `boundary_inspect` · `boundary_add` (supports `parent_feature` sub-feature edits) · `multiphysics_add` |
+| **Mesh &amp; Solve** | `mesh_build` (`FreeTet`/`FreeTri`/`Edge`) · `model_preflight_check` · `study_solve` (sync/async &amp; multi-step `steps`), `job_status` |
+| **Post-Processing** | `field_evaluate` (nodal stats &amp; nearest-node probes), `field_integrate` (line/surface/volume integrals, averages, point &amp; global evals), `result_export` (1D profile / 2D slice PNG or CSV) — all accept `dataset_tag` &amp; 1-based `solution_index` |
 
 </details>
 
@@ -351,7 +361,7 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | `comsol://api/capabilities` | Release selectors, coupling bindings, and benchmark coverage |
 | `comsol://api/verified-tags/6.4` | Legacy API tag registry with version notes |
 | `comsol://guides/live-gui-session` | Guide for sharing a live COMSOL Desktop GUI session (`--comsol-port`) |
-| `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Thermal Expansion, Electrostatics, Laminar Flow, Acoustics, Wave Optics, SOFC, PDEs |
+| `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Thermal Expansion, Electrostatics, Laminar Flow, Acoustics, Wave Optics, SOFC, Water Electrolyzers, PDEs |
 | `comsol://knowledge/troubleshooting` | Top COMSOL 6.4 / MPh / JPype failure modes and exact fixes |
 | `comsol://knowledge/best-practices` | Verification-first simulation checklist |
 | `comsol://model/{model_id}/tree` | Live structured model tree JSON |

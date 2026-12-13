@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Electrolyzer & Electrochemistry Simulation Support (COMSOL 6.4 Verified)**:
+  - Verified physics interfaces (`WaterElectrolyzer`, `SecondaryCurrentDistribution`, `PrimaryCurrentDistribution`, `TertiaryCurrentDistributionNernstPlanck`, `TransportOfDilutedSpecies`, `TransportOfConcentratedSpecies`, `FreeAndPorousMediaFlow`, `BrinkmanEquations`), `ElectrochemicalHeating` multiphysics coupling, and `CurrentDistributionInitialization` study step.
+  - 5 electrochemistry/electrolyzer material presets (`nafion_117`, `koh_30wt`, `nickel`, `graphite`, `platinum`) routing `sigmal` to both `def` and `ElectrolyteConductivity` groups.
+  - 1D `Interval` primitive, domain + 1D/2D/3D boundary catalogs in `geom_build`, `Edge` mesh generation, physics-level `properties` (`OperationMode="Electrolyzer"`, `H2O="1"`), `boundary_add` nested `parent_feature` sub-feature edits (`alpha_a -> alphaa`, `alpha_c -> alphac`, `V0 -> phisext0`), and multi-step `steps` in `study_solve`.
+  - New `field_integrate` MCP tool (`integral`, `average`, `point`, `global` via `IntLine`/`IntSurface`/`IntVolume`/`AvLine`/`AvSurface`/`AvVolume`/`EvalPoint`/`EvalGlobal`) and 1D profile PNG export.
+  - Examples [13](examples/13_electrolyzer_polarization.py) (`pem1d`, `alkaline2d`, `scd_thermal`) and [14](examples/14_electrolyzer_showcase_3d.py) (2D/3D staggered rib-channel showcase) plus 3 live COMSOL 6.4 electrolyzer integration tests.
+
 ## [0.6.1] - 2026-12-13
 
 ### Fixed

@@ -105,6 +105,10 @@ def check_faces(
     if not state.geom_built or geom_tag != state.geom_tag:
         raise ValueError("Build the physics geometry and call boundary_inspect first.")
     ids = set(selection.entities or [])
+    if state.dim == 1:
+        # boundary_inspect covers 2D/3D faces/edges; 1D point entities come from geom_build.
+        if ids <= {f["id"] for f in state.boundary_catalog}:
+            return
     if inspection_id is None:
         # Direct Python callers can also use the small catalog returned by geom_build.
         if ids <= {f["id"] for f in state.boundary_catalog}:

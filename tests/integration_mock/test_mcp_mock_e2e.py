@@ -54,6 +54,7 @@ def test_mcp_surface_registration() -> None:
         "study_solve",
         "job_status",
         "field_evaluate",
+        "field_integrate",
         "result_export",
     }
     assert tool_names == expected_tools
@@ -478,3 +479,337 @@ def test_offline_mph_zip_and_placeholder_inspector(tmp_path: Path) -> None:
     finally:
         mcp._comsol_job_manager.shutdown()  # type: ignore[attr-defined]
         mcp._comsol_backend.shutdown()  # type: ignore[attr-defined]
+
+
+def test_mock_electrolyzer_polarization_workflow_via_mcp(tmp_path: Path) -> None:
+    mcp = create_server(ComsolMcpConfig(backend="mock", workspace_dir=tmp_path))
+
+    async def _run() -> None:
+        c1 = _decode_tool_result(
+            await mcp.call_tool("model_create", {"name": "PEMWE_1D", "dim": 1})
+        )
+        assert c1["ok"] is True
+        mid = c1["data"]["model_id"]
+
+        await mcp.call_tool(
+            "param_set",
+            {
+                "model_id": mid,
+                "params": {"L_gdl": "200e-6 [m]", "L_mem": "180e-6 [m]", "E_cell": "1.6 [V]"},
+            },
+        )
+        iv = _decode_tool_result(
+            await mcp.call_tool(
+                "geom_add_primitive",
+                {
+                    "model_id": mid,
+                    "shape": "Interval",
+                    "tag": "i1",
+                    "properties": {
+                        "specify": "coord",
+                        "coord": ["0", "L_gdl", "L_gdl+L_mem", "2*L_gdl+L_mem"],
+                    },
+                },
+            )
+        )
+        assert iv["ok"] is True
+
+        built = _decode_tool_result(await mcp.call_tool("geom_build", {"model_id": mid}))
+        assert built["ok"] is True
+        assert built["data"]["entities"]["domains"] == 3
+        assert len(built["data"]["domains"]) == 3
+        assert len(built["data"]["boundaries"]) == 4
+
+        mat = _decode_tool_result(
+            await mcp.call_tool(
+                "material_define",
+                {"model_id": mid, "tag": "mat_mem", "label": "Nafion", "preset": "nafion_117"},
+            )
+        )
+        assert mat["ok"] is True
+
+        we = _decode_tool_result(
+            await mcp.call_tool(
+                "physics_add",
+                {"model_id": mid, "tag": "we", "interface": "pemwe"},
+            )
+        )
+        assert we["ok"] is True
+        assert we["data"]["physics"]["interface"] == "WaterElectrolyzer"
+        assert "icph1" in we["data"]["physics"]["default_features"]
+
+        assert (
+            _decode_tool_result(
+                await mcp.call_tool(
+                    "boundary_add",
+                    {
+                        "model_id": mid,
+                        "physics_tag": "we",
+                        "feature_tag": "icph1",
+                        "feature_type": "ElectrolytePhase",
+                        "dim": 1,
+                        "properties": {"sigmal": "10 [S/m]"},
+                        "mode": "update",
+                    },
+                )
+            )["ok"]
+            is True
+        )
+
+        for ftag, ftype, did, props in [
+            ("h2gdl1", "H2GasDiffusionLayer", 1, {"sigmas": "1000 [S/m]"}),
+            ("mem1", "Membrane", 2, {}),
+            ("o2gdl1", "O2GasDiffusionLayer", 3, {"sigmas": "1000 [S/m]"}),
+        ]:
+            assert (
+                _decode_tool_result(
+                    await mcp.call_tool(
+                        "boundary_add",
+                        {
+                            "model_id": mid,
+                            "physics_tag": "we",
+                            "feature_tag": ftag,
+                            "feature_type": ftype,
+                            "dim": 1,
+                            "properties": props,
+                            "selection": {"mode": "entities", "entities": [did]},
+                        },
+                    )
+                )["ok"]
+                is True
+            )
+
+        th2 = _decode_tool_result(
+            await mcp.call_tool(
+                "boundary_add",
+                {
+                    "model_id": mid,
+                    "physics_tag": "we",
+                    "feature_tag": "th2gde1",
+                    "feature_type": "ThinH2GasDiffusionElectrode",
+                    "dim": 0,
+                    "selection": {"mode": "entities", "entities": [2]},
+                },
+            )
+        )
+        assert th2["ok"] is True
+        assert (
+            _decode_tool_result(
+                await mcp.call_tool(
+                    "boundary_add",
+                    {
+                        "model_id": mid,
+                        "physics_tag": "we",
+                        "feature_tag": "th2gder1",
+                        "feature_type": "ThinH2GasDiffusionElectrodeReaction",
+                        "dim": 0,
+                        "properties": {"i0_ref": "100 [A/m^2]"},
+                        "parent_feature": "th2gde1",
+                        "mode": "update",
+                    },
+                )
+            )["ok"]
+            is True
+        )
+
+        assert (
+            _decode_tool_result(
+                await mcp.call_tool(
+                    "boundary_add",
+                    {
+                        "model_id": mid,
+                        "physics_tag": "we",
+                        "feature_tag": "pot1",
+                        "feature_type": "ElectricPotential",
+                        "dim": 0,
+                        "properties": {"phisbnd": "E_cell"},
+                        "selection": {"mode": "entities", "entities": [4]},
+                        "parent_feature": "ecph1",
+                        "mode": "create",
+                    },
+                )
+            )["ok"]
+            is True
+        )
+
+        mesh = _decode_tool_result(
+            await mcp.call_tool("mesh_build", {"model_id": mid, "preset": "normal"})
+        )
+        assert mesh["ok"] is True
+        assert mesh["data"]["mesh"]["element_type"] == "Edge"
+
+        pre = _decode_tool_result(
+            await mcp.call_tool("model_preflight_check", {"model_id": mid})
+        )
+        assert pre["ok"] is True and pre["data"]["ready_to_solve"] is True
+
+        currents: list[float] = []
+        for v in (1.6, 1.9):
+            await mcp.call_tool(
+                "param_set", {"model_id": mid, "params": {"E_cell": f"{v} [V]"}}
+            )
+            await mcp.call_tool("geom_build", {"model_id": mid})
+            await mcp.call_tool("mesh_build", {"model_id": mid, "preset": "normal"})
+            sol = _decode_tool_result(
+                await mcp.call_tool(
+                    "study_solve",
+                    {
+                        "model_id": mid,
+                        "study_tag": "std1",
+                        "steps": [
+                            {"tag": "cdi", "type": "CurrentDistributionInitialization"},
+                            {"tag": "stat", "type": "Stationary"},
+                        ],
+                    },
+                )
+            )
+            assert sol["ok"] is True and len(sol["data"]["steps"]) == 2
+            integ = _decode_tool_result(
+                await mcp.call_tool(
+                    "field_integrate",
+                    {
+                        "model_id": mid,
+                        "expr": "we.Isx",
+                        "operation": "point",
+                        "entity_dim": 0,
+                        "unit": "A/m^2",
+                        "selection": {"mode": "entities", "entities": [4]},
+                    },
+                )
+            )
+            assert integ["ok"] is True
+            currents.append(abs(float(integ["data"]["value"])))
+
+        assert currents[1] > currents[0] > 0.0
+
+        png_1d = tmp_path / "pem1d_phil.png"
+        exp_1d = _decode_tool_result(
+            await mcp.call_tool(
+                "result_export",
+                {
+                    "model_id": mid,
+                    "expr": "we.phil",
+                    "output_path": str(png_1d),
+                    "format": "png",
+                    "unit": "V",
+                },
+            )
+        )
+        assert exp_1d["ok"] is True and png_1d.exists() and png_1d.stat().st_size > 1000
+
+        script_res = _decode_tool_result(
+            await mcp.call_tool("model_manage", {"action": "export_script", "model_id": mid})
+        )
+        assert script_res["ok"] is True
+        compile(script_res["data"]["script"], "<mock_pem1d>", "exec")
+
+        # 2. 2D SecondaryCurrentDistribution + ElectrochemicalHeating workflow
+        c2 = _decode_tool_result(
+            await mcp.call_tool("model_create", {"name": "SCD_Thermal_2D", "dim": 2})
+        )
+        mid2 = c2["data"]["model_id"]
+        await mcp.call_tool(
+            "geom_add_primitive",
+            {
+                "model_id": mid2,
+                "shape": "Rectangle",
+                "tag": "r1",
+                "properties": {"size": ["0.002", "0.01"], "pos": ["0", "0"]},
+            },
+        )
+        await mcp.call_tool("geom_build", {"model_id": mid2})
+        insp2 = _decode_tool_result(await mcp.call_tool("boundary_inspect", {"model_id": mid2}))
+        insp2_id = insp2["data"]["inspection_id"]
+        await mcp.call_tool(
+            "material_define",
+            {"model_id": mid2, "tag": "mat1", "label": "Nafion", "preset": "nafion_117"},
+        )
+        await mcp.call_tool(
+            "physics_add", {"model_id": mid2, "tag": "cd", "interface": "scd"}
+        )
+        assert (
+            _decode_tool_result(
+                await mcp.call_tool(
+                    "boundary_add",
+                    {
+                        "model_id": mid2,
+                        "physics_tag": "cd",
+                        "feature_tag": "es_ano",
+                        "feature_type": "ElectrodeSurface",
+                        "dim": 1,
+                        "properties": {"phisext0": "1.8 [V]"},
+                        "selection": {"mode": "entities", "entities": [4]},
+                        "inspection_id": insp2_id,
+                    },
+                )
+            )["ok"]
+            is True
+        )
+        er_res = _decode_tool_result(
+            await mcp.call_tool(
+                "boundary_add",
+                {
+                    "model_id": mid2,
+                    "physics_tag": "cd",
+                    "feature_tag": "er1",
+                    "feature_type": "ElectrodeReaction",
+                    "dim": 1,
+                    "properties": {"Eeq": "1.23 [V]", "alpha_a": "0.5", "alpha_c": "0.5"},
+                    "parent_feature": "es_ano",
+                    "mode": "update",
+                },
+            )
+        )
+        assert er_res["ok"] is True
+        assert er_res["data"]["boundary"]["properties"]["alphaa"] == "0.5"
+        await mcp.call_tool(
+            "physics_add", {"model_id": mid2, "tag": "ht", "interface": "HeatTransfer"}
+        )
+        assert (
+            _decode_tool_result(
+                await mcp.call_tool(
+                    "boundary_add",
+                    {
+                        "model_id": mid2,
+                        "physics_tag": "ht",
+                        "feature_tag": "t1",
+                        "feature_type": "TemperatureBoundary",
+                        "dim": 1,
+                        "properties": {"T0": "333.15 [K]"},
+                        "selection": {"mode": "entities", "entities": [2, 3]},
+                        "inspection_id": insp2_id,
+                    },
+                )
+            )["ok"]
+            is True
+        )
+        await mcp.call_tool(
+            "multiphysics_add",
+            {"model_id": mid2, "tag": "ech1", "coupling": "ElectrochemicalHeating"},
+        )
+        await mcp.call_tool("mesh_build", {"model_id": mid2, "preset": "normal"})
+        pre2 = _decode_tool_result(
+            await mcp.call_tool("model_preflight_check", {"model_id": mid2})
+        )
+        assert pre2["ok"] is True and pre2["data"]["ready_to_solve"] is True
+        await mcp.call_tool(
+            "study_solve",
+            {
+                "model_id": mid2,
+                "study_tag": "std1",
+                "steps": [
+                    {"tag": "cdi", "type": "CurrentDistributionInitialization"},
+                    {"tag": "stat", "type": "Stationary"},
+                ],
+            },
+        )
+        ev_t = _decode_tool_result(
+            await mcp.call_tool(
+                "field_evaluate", {"model_id": mid2, "expr": "T", "unit": "K", "stats_only": True}
+            )
+        )
+        assert ev_t["ok"] is True and ev_t["data"]["stats"]["max"] > 333.15
+
+    asyncio.run(_run())
+    mcp._comsol_job_manager.shutdown()  # type: ignore[attr-defined]
+    mcp._comsol_backend.shutdown()  # type: ignore[attr-defined]

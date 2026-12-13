@@ -13,6 +13,21 @@ _REQUIRED_MATERIAL_PROPS: dict[str, tuple[str, ...]] = {
     "PressureAcoustics": ("density", "soundspeed"),
     "ConductiveMedia": ("electricconductivity",),
     "LaminarFlow": ("density", "dynamicviscosity"),
+    "FreeAndPorousMediaFlow": ("density", "dynamicviscosity"),
+    "BrinkmanEquations": ("density", "dynamicviscosity"),
+}
+
+_ELECTROCHEM_INTERFACES: frozenset[str] = frozenset(
+    {
+        "WaterElectrolyzer",
+        "SecondaryCurrentDistribution",
+        "PrimaryCurrentDistribution",
+        "TertiaryCurrentDistributionNernstPlanck",
+    }
+)
+_BATTERY_OR_EC_INTERFACES: frozenset[str] = _ELECTROCHEM_INTERFACES | {
+    "LithiumIonBatteryMPH",
+    "LumpedBattery",
 }
 
 
@@ -22,6 +37,16 @@ def _collect_material_prop_keys(materials: list[dict[str, Any]]) -> set[str]:
         for prop_name in mat.get("properties", {}):
             keys.add(str(prop_name).strip().lower())
     return keys
+
+
+def _has_feature_prop(physics: list[dict[str, Any]], key: str) -> bool:
+    target = key.strip().lower()
+    for phys in physics:
+        for bc in phys.get("boundaries", []):
+            props = bc.get("properties", {})
+            if any(str(k).strip().lower() == target for k in props):
+                return True
+    return False
 
 
 def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -40,12 +65,26 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
         blocking.append("Geometry has not been built (call geom_build before meshing/solving).")
 
     materials = model_tree.get("materials", [])
-    if not materials:
-        blocking.append("No materials defined (call material_define before solving).")
     mat_keys = _collect_material_prop_keys(materials)
 
     physics = model_tree.get("physics", [])
-    active_interfaces: set[str] = set()
+    active_interfaces: set[str] = {str(p.get("interface", "")) for p in physics if p.get("interface")}
+    has_feature_sigmal = _has_feature_prop(physics, "sigmal")
+    only_userdef_ec = (
+        bool(physics)
+        and bool(active_interfaces)
+        and active_interfaces.issubset(_ELECTROCHEM_INTERFACES)
+        and has_feature_sigmal
+    )
+    if not materials:
+        if only_userdef_ec:
+            warnings.append(
+                "No Common material node defined; electrochemistry physics uses user-defined "
+                "feature conductivity ('sigmal')."
+            )
+        else:
+            blocking.append("No materials defined (call material_define before solving).")
+
     if not physics:
         blocking.append("No physics interfaces defined (call physics_add before solving).")
     else:
@@ -67,6 +106,16 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
                         f"Physics '{tag}' ({iface}) typically requires material properties "
                         f"{missing}, which were not found in defined materials."
                     )
+            if iface in _ELECTROCHEM_INTERFACES:
+                has_mat_sigmal = bool(
+                    mat_keys & {"sigmal", "electrolyteconductivity", "electrolyteconductivity.sigmal"}
+                )
+                phys_has_sigmal = _has_feature_prop([phys], "sigmal")
+                if not has_mat_sigmal and not phys_has_sigmal:
+                    warnings.append(
+                        f"Physics '{tag}' ({iface}) has no electrolyte conductivity ('sigmal') "
+                        "defined in materials or domain features."
+                    )
 
     for mp in model_tree.get("multiphysics", []):
         label = mp.get("tag", "<unknown>")
@@ -80,6 +129,7 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
                 in {
                     "JouleHeating",
                     "ElectromagneticHeating",
+                    "ElectrochemicalHeating",
                     "NonIsothermalFlow",
                     "AcousticStructureBoundary",
                     "FluidStructureInteractionBC",
@@ -112,6 +162,17 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
                     "ThermalExpansion references temperature field 'T', but no HeatTransfer "
                     "physics interface is defined."
                 )
+        elif mp.get("coupling") == "ElectrochemicalHeating":
+            if "HeatTransfer" not in active_interfaces and "HeatTransferInFluids" not in active_interfaces:
+                warnings.append(
+                    "ElectrochemicalHeating coupling requires a HeatTransfer physics interface, "
+                    "but none is defined."
+                )
+            if not (active_interfaces & _BATTERY_OR_EC_INTERFACES):
+                warnings.append(
+                    "ElectrochemicalHeating coupling has no active electrochemistry or "
+                    "electrolyzer physics interface."
+                )
 
     mesh = model_tree.get("mesh", {})
     if not mesh.get("built"):
@@ -119,6 +180,14 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
 
     studies = model_tree.get("studies", [])
     if not studies:
-        warnings.append("No study node created yet; study_solve will create a study automatically.")
+        if active_interfaces & _ELECTROCHEM_INTERFACES:
+            warnings.append(
+                "No study node created yet; for electrochemistry/electrolyzer models, "
+                "use a 2-step study (CurrentDistributionInitialization + Stationary) in study_solve."
+            )
+        else:
+            warnings.append(
+                "No study node created yet; study_solve will create a study automatically."
+            )
 
     return blocking, warnings

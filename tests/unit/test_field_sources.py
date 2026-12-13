@@ -141,3 +141,72 @@ def test_microscale_boundary_measure_is_preserved() -> None:
     faces = synthesize_mock_boundaries([0.0, 60e-6] * 3, 3)
     for face in faces:
         assert face["measure"] == pytest.approx(3.6e-9, abs=1e-20)
+
+
+def test_multistep_study_prefers_primary_over_store_solution(tmp_path: Path) -> None:
+    backend = LiveBackend(ComsolMcpConfig(workspace_dir=tmp_path))
+    model = MagicMock()
+    datasets, solvers = [], {}
+    feat_group = MagicMock()
+    for number in (1, 2):
+        node, sol = MagicMock(), MagicMock()
+        node.type.return_value = "Solution"
+        node.tag.return_value = f"dset{number}"
+        node.property.return_value = f"sol{number}"
+        sol.study.return_value = "std1"
+        sol.isEmpty.return_value = False
+        info = sol.getSolutioninfo.return_value
+        info.getOuterSolnum.return_value = []
+        info.getSolnum.return_value = [1]
+        if number == 1:
+            feat_group.tags.return_value = ["su1"]
+            su1 = MagicMock()
+            su1.getType.return_value = "StoreSolution"
+            su1.getString.return_value = "sol2"
+            sol.feature.side_effect = (
+                lambda ftag=None, _fg=feat_group, _su1=su1: _fg if ftag is None else _su1
+            )
+        else:
+            sol.feature.return_value.tags.return_value = []
+        datasets.append(node)
+        solvers[f"sol{number}"] = sol
+
+    model.__truediv__.return_value = datasets
+    group = MagicMock()
+    group.tags.return_value = list(solvers)
+    model.java.sol.side_effect = lambda tag=None: solvers[tag] if tag else group
+
+    def evaluate(names, units, *, dataset, inner):
+        val = [1.0, 2.0] if dataset is datasets[0] else [0.1, 0.2]
+        return [np.asarray(val), np.asarray([0.0, 1.0]), np.asarray([0.0, 0.0])]
+
+    model.evaluate.side_effect = evaluate
+    backend._models["m"] = _LiveModelState(
+        "m",
+        "m",
+        2,
+        "comp1",
+        "geom1",
+        ScriptRecorder("m"),
+        solved=True,
+        studies=[{"study_tag": "std1", "study_type": "Stationary"}],
+        pymodel=model,
+    )
+
+    rows = backend.model_inspect("m")["data"]["tree"]["solution_datasets"]
+    assert rows == [
+        {"dataset_tag": "dset1", "solution_tag": "sol1", "study_tag": "std1"},
+        {"dataset_tag": "dset2", "solution_tag": "sol2", "study_tag": "std1", "stored": True},
+    ]
+
+    primary = backend.field_evaluate("m", "T")
+    assert primary["ok"] is True and primary["data"]["dataset_tag"] == "dset1"
+    assert primary["data"]["stats"]["max"] == pytest.approx(2.0)
+
+    stored = backend.field_evaluate("m", "T", dataset_tag="dset2")
+    assert stored["ok"] is True and stored["data"]["dataset_tag"] == "dset2"
+    assert stored["data"]["stats"]["max"] == pytest.approx(0.2)
+
+    feat_group.tags.return_value = []
+    ambiguous = backend.field_evaluate("m", "T")
+    assert ambiguous["ok"] is False
