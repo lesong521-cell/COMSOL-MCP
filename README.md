@@ -399,6 +399,8 @@ These illustrations use Python and SciPy. For measured solver outputs, see [live
 
 [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.lesong521-cell%2Fcomsol-mcp/versions/latest) · [Glama](https://glama.ai/mcp/servers/lesong521-cell/comsol-mcp) · [getmcpindex](https://getmcpindex.com/s/io-github-lesong521-cell-comsol-mcp) · [MCP Radar](https://mcp.liqiwa.com/s/lesong521-cell--COMSOL-MCP.html)
 
+[![Listed on MCP Servers](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/lesong521-cell/comsol-mcp)
+
 The [independent mcpcost probe](https://mcpcost.ulehla.dev/s/io.github.lesong521-cell/comsol-mcp) detected 18 tools over stdio in the v0.4.0 PyPI package.
 
 Use **Cite this repository** on GitHub or see [CITATION.cff](CITATION.cff). Released under the [MIT license](LICENSE).

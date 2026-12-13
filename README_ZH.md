@@ -399,6 +399,8 @@ python examples/05_live_verification_matrix.py --output-dir outputs/live-verific
 
 [官方 MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.lesong521-cell%2Fcomsol-mcp/versions/latest) · [Glama](https://glama.ai/mcp/servers/lesong521-cell/comsol-mcp) · [getmcpindex](https://getmcpindex.com/s/io-github-lesong521-cell-comsol-mcp) · [MCP Radar](https://mcp.liqiwa.com/s/lesong521-cell--COMSOL-MCP.html)
 
+[![Listed on MCP Servers](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/lesong521-cell/comsol-mcp)
+
 [mcpcost 独立探测](https://mcpcost.ulehla.dev/s/io.github.lesong521-cell/comsol-mcp)在 PyPI v0.4.0 中通过 stdio 识别到 18 个工具。
 
 如需在论文中引用，请使用 GitHub 的 **Cite this repository** 或查看 [CITATION.cff](CITATION.cff)。本项目采用 [MIT 许可证](LICENSE)。
