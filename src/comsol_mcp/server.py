@@ -34,6 +34,7 @@ from comsol_mcp.models import (
     BoundarySelection,
     LocalSizeSpec,
     SelectionRef,
+    StudyStepSpec,
     err_response,
     ok_response,
 )
@@ -207,13 +208,13 @@ def create_server(
     @mcp.tool(
         description=(
             "Add a primitive geometry feature (Block, Cylinder, Sphere, Cone, "
-            "Rectangle, Circle, Polygon) to the model geometry."
+            "Rectangle, Circle, Polygon, or 1D Interval) to the model geometry."
         )
     )
     def geom_add_primitive(
         model_id: str,
         shape: Literal[
-            "Block", "Cylinder", "Sphere", "Cone", "Rectangle", "Circle", "Polygon"
+            "Block", "Cylinder", "Sphere", "Cone", "Rectangle", "Circle", "Polygon", "Interval"
         ],
         tag: str,
         properties: dict[str, Any],
@@ -313,8 +314,9 @@ def create_server(
         description=(
             "Add a physics interface (e.g. HeatTransfer, SolidMechanics, Electrostatics, "
             "ElectricCurrents, LaminarFlow, PressureAcoustics, SecondaryCurrentDistribution, "
-            "ElectromagneticWavesFrequencyDomain / ewfd) "
-            "with version guidance and Java tag resolution."
+            "WaterElectrolyzer, ElectromagneticWavesFrequencyDomain / ewfd) "
+            "with optional domain selection, physics-level properties, version guidance, "
+            "and Java tag resolution."
         )
     )
     def physics_add(
@@ -322,9 +324,18 @@ def create_server(
         tag: str,
         interface: str,
         geom_tag: str = "geom1",
+        selection: SelectionRef | None = None,
+        properties: dict[str, dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         return active_backend.physics_add(
-            model_id=model_id, tag=tag, interface=interface, geom_tag=geom_tag
+            model_id=model_id,
+            tag=tag,
+            interface=interface,
+            geom_tag=geom_tag,
+            selection_mode=selection.mode if selection else "all",
+            selection_name=selection.name if selection else None,
+            entities=selection.entities if selection else None,
+            properties=properties,
         )
 
     @mcp.tool(
@@ -349,12 +360,10 @@ def create_server(
 
     @mcp.tool(
         description=(
-            "Use explicit selection. Numbered faces/edges require inspection_id from "
-            "boundary_inspect for the current geometry. Reinspect after rebuilding. "
-            "Add a boundary or domain feature to a physics interface with expression "
-            "linting, tag resolution, and automatic JArray/named selection binding. "
-            "For ElectrodeSurface, prefix default reaction properties with er1. "
-            "(e.g. er1.ElectrodeKinetics, er1.i0)."
+            "Create or update a boundary, domain, or nested sub-feature (via parent_feature, "
+            "e.g. 'es_ano/er1' or 'ecph1/pot1') on a physics interface. Requires explicit "
+            "selection for new top-level features (2D/3D numbered faces require inspection_id "
+            "from boundary_inspect). For ElectrodeSurface, supports er1.* or parent_feature."
         )
     )
     def boundary_add(
@@ -363,12 +372,17 @@ def create_server(
         feature_tag: str,
         feature_type: str,
         dim: Literal[0, 1, 2, 3],
-        selection: BoundarySelection,
+        selection: BoundarySelection | None = None,
         properties: dict[str, Any] | None = None,
         inspection_id: str | None = None,
+        parent_feature: str | None = None,
+        mode: Literal["upsert", "create", "update"] = "upsert",
     ) -> dict[str, Any]:
-        sel = selection
-        if sel.mode == "entities" and inspection_id is None:
+        if selection is None and parent_feature is None and mode != "update":
+            raise ValueError(
+                "selection is required unless updating an existing feature or sub-feature."
+            )
+        if selection is not None and selection.mode == "entities" and inspection_id is None:
             # An empty receipt cannot take the direct-Python catalog fallback.
             inspection_id = ""
         return active_backend.boundary_add(
@@ -379,16 +393,18 @@ def create_server(
             feature_type=feature_type,
             dim=dim,
             properties=properties or {},
-            selection_mode=sel.mode,
-            selection_name=sel.name,
-            entities=sel.entities,
+            selection_mode=selection.mode if selection else None,
+            selection_name=selection.name if selection else None,
+            entities=selection.entities if selection else None,
+            parent_feature=parent_feature,
+            mode=mode,
         )
 
     @mcp.tool(
         description=(
             "Bind ThermalExpansion (solid_tag), JouleHeating (ec_tag, heat_tag), "
-            "NonIsothermalFlow (flow_tag, heat_tag), AcousticStructureBoundary "
-            "(acoustic_tag, solid_tag), or a native coupling with Java properties. "
+            "ElectrochemicalHeating (echem_tag, heat_tag), NonIsothermalFlow (flow_tag, heat_tag), "
+            "AcousticStructureBoundary (acoustic_tag, solid_tag), or a native coupling with Java properties. "
             "See comsol://api/capabilities and check the selection before solving."
         )
     )
@@ -460,25 +476,32 @@ def create_server(
 
     @mcp.tool(
         description=(
-            "Create and solve a COMSOL study (Stationary, Transient, Eigenfrequency, "
-            "FrequencyDomain) synchronously or asynchronously via JobManager."
+            "Create and solve a COMSOL study (single step or multi-step via `steps`, e.g. "
+            "CurrentDistributionInitialization + Stationary) synchronously or asynchronously via JobManager."
         )
     )
     def study_solve(
         model_id: str,
         study_tag: str = "std1",
         study_type: Literal[
-            "Stationary", "Transient", "Eigenfrequency", "FrequencyDomain"
+            "Stationary",
+            "Transient",
+            "Eigenfrequency",
+            "FrequencyDomain",
+            "CurrentDistributionInitialization",
         ] = "Stationary",
         step_params: dict[str, Any] | None = None,
+        steps: list[StudyStepSpec] | None = None,
         async_mode: bool = False,
     ) -> dict[str, Any]:
+        step_dicts = [s.model_dump() for s in steps] if steps else None
         if not async_mode:
             return active_backend.study_solve(
                 model_id=model_id,
                 study_tag=study_tag,
                 study_type=study_type,
                 step_params=step_params,
+                steps=step_dicts,
             )
 
         try:
@@ -490,6 +513,7 @@ def create_server(
                     study_tag=study_tag,
                     study_type=study_type,
                     step_params=step_params,
+                    steps=step_dicts,
                 ),
             )
         except JobUnavailableError as exc:
@@ -535,6 +559,36 @@ def create_server(
             unit=unit,
             points=points,
             stats_only=stats_only,
+            dataset_tag=dataset_tag,
+            solution_index=solution_index,
+        )
+
+    @mcp.tool(
+        description=(
+            "Compute derived numerical integrals, averages, point evaluations, or global "
+            "expressions (e.g. total electrode current cd.itot/we.itot, heat flux, pressure drop)."
+        )
+    )
+    def field_integrate(
+        model_id: str,
+        expr: str,
+        operation: Literal["integral", "average", "point", "global"] = "integral",
+        entity_dim: Literal[0, 1, 2, 3] | None = None,
+        unit: str | None = None,
+        selection: SelectionRef | None = None,
+        dataset_tag: str | None = None,
+        solution_index: SolutionIndex | None = None,
+    ) -> dict[str, Any]:
+        sel = selection or SelectionRef()
+        return active_backend.field_integrate(
+            model_id=model_id,
+            expr=expr,
+            operation=operation,
+            entity_dim=entity_dim,
+            unit=unit,
+            selection_mode=sel.mode,
+            selection_name=sel.name,
+            entities=sel.entities,
             dataset_tag=dataset_tag,
             solution_index=solution_index,
         )
@@ -588,6 +642,10 @@ def create_server(
                             "ElectromagneticWavesFrequencyDomain",
                         ],
                         "reduced_model_comparisons": ["SecondaryCurrentDistribution (SOFC)"],
+                        "electrolyzer_benchmarks": [
+                            "WaterElectrolyzer (1D PEMWE, 2D Alkaline)",
+                            "SecondaryCurrentDistribution + ElectrochemicalHeating (2D/3D Rib-Channel)",
+                        ],
                         "flow_control_comparison": ["NonIsothermalFlow"],
                         "imported_transient_models": ["FluidStructureInteractionBC (MEMS, ALE)"],
                         "node_creation_only": ["AcousticStructureBoundary"],

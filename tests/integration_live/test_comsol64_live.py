@@ -699,3 +699,638 @@ def test_live_boundary_pages_and_readback(live_backend: LiveBackend) -> None:
         assert not b.boundary_add(*args, entities=ids, inspection_id=token)["ok"]
     finally:
         b.model_close(mid)
+
+
+def test_live_1d_pem_water_electrolyzer(live_backend: LiveBackend, tmp_path: Path) -> None:
+    created = live_backend.model_create("LivePEMWE1D", dim=1)
+    assert created["ok"] is True
+    model_id = created["data"]["model_id"]
+    try:
+        assert (
+            live_backend.param_set(
+                model_id,
+                {
+                    "L_gdl": "200e-6 [m]",
+                    "L_mem": "180e-6 [m]",
+                    "E_cell": "1.6 [V]",
+                    "T_op": "353.15 [K]",
+                },
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.geom_add_primitive(
+                model_id,
+                "Interval",
+                "i1",
+                {"specify": "coord", "coord": ["0", "L_gdl", "L_gdl+L_mem", "2*L_gdl+L_mem"]},
+            )["ok"]
+            is True
+        )
+        built = live_backend.geom_build(model_id)
+        assert built["ok"] is True, built
+        assert built["data"]["entities"]["domains"] == 3
+        assert built["data"]["entities"]["boundaries"] == 4
+        assert len(built["data"]["domains"]) == 3
+        assert len(built["data"]["boundaries"]) == 4
+
+        doms = built["data"]["domains"]
+        dom_h2 = next(d["id"] for d in doms if "x_min_domain" in d["labels"])
+        dom_mem = next(d["id"] for d in doms if "x_interior_domain" in d["labels"])
+        dom_o2 = next(d["id"] for d in doms if "x_max_domain" in d["labels"])
+        pts = sorted(built["data"]["boundaries"], key=lambda b: b["centroid"][0])
+        pt_h2_ext, pt_h2_cl, pt_o2_cl, pt_o2_ext = [int(p["id"]) for p in pts]
+
+        assert live_backend.physics_add(model_id, "we", "WaterElectrolyzer")["ok"] is True
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "icph1",
+                "ElectrolytePhase",
+                1,
+                {"sigmal": "10 [S/m]", "minput_temperature": "T_op"},
+                mode="update",
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "h2gdl1",
+                "H2GasDiffusionLayer",
+                1,
+                {"sigmas": "1000 [S/m]"},
+                selection_mode="entities",
+                entities=[dom_h2],
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "mem1",
+                "Membrane",
+                1,
+                {},
+                selection_mode="entities",
+                entities=[dom_mem],
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "o2gdl1",
+                "O2GasDiffusionLayer",
+                1,
+                {"sigmas": "1000 [S/m]"},
+                selection_mode="entities",
+                entities=[dom_o2],
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "th2gde1",
+                "ThinH2GasDiffusionElectrode",
+                0,
+                {},
+                selection_mode="entities",
+                entities=[pt_h2_cl],
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "th2gder1",
+                "ThinH2GasDiffusionElectrodeReaction",
+                0,
+                {"i0_ref": "100 [A/m^2]"},
+                parent_feature="th2gde1",
+                mode="update",
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "to2gde1",
+                "ThinO2GasDiffusionElectrode",
+                0,
+                {},
+                selection_mode="entities",
+                entities=[pt_o2_cl],
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "to2gder1",
+                "ThinO2GasDiffusionElectrodeReaction",
+                0,
+                {"i0_ref": "1e-2 [A/m^2]"},
+                parent_feature="to2gde1",
+                mode="update",
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "egnd1",
+                "ElectricGround",
+                0,
+                {},
+                selection_mode="entities",
+                entities=[pt_h2_ext],
+                parent_feature="ecph1",
+                mode="create",
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "pot1",
+                "ElectricPotential",
+                0,
+                {"phisbnd": "E_cell"},
+                selection_mode="entities",
+                entities=[pt_o2_ext],
+                parent_feature="ecph1",
+                mode="create",
+            )["ok"]
+            is True
+        )
+
+        mesh = live_backend.mesh_build(model_id, preset="fine")
+        assert mesh["ok"] is True, mesh
+        assert mesh["data"]["mesh"]["element_type"] == "Edge"
+
+        blocking, _warnings = run_preflight(live_backend.get_model_tree(model_id))
+        assert blocking == []
+
+        steps = [
+            {"tag": "cdi", "type": "CurrentDistributionInitialization", "params": {}},
+            {"tag": "stat", "type": "Stationary", "params": {}},
+        ]
+        currents: list[float] = []
+        for v_cell in (1.6, 1.9):
+            assert live_backend.param_set(model_id, {"E_cell": f"{v_cell} [V]"})["ok"] is True
+            assert live_backend.geom_build(model_id)["ok"] is True
+            assert live_backend.mesh_build(model_id, preset="fine")["ok"] is True
+            solved = live_backend.study_solve(model_id, study_tag="std1", steps=steps)
+            assert solved["ok"] is True, solved
+            pt_j = live_backend.field_integrate(
+                model_id,
+                "we.Isx",
+                operation="point",
+                entity_dim=0,
+                unit="A/m^2",
+                selection_mode="entities",
+                entities=[pt_o2_ext],
+            )
+            assert pt_j["ok"] is True, pt_j
+            currents.append(abs(float(pt_j["data"]["value"])))
+
+        assert currents[1] > currents[0] > 10.0
+
+        eeq_o2 = live_backend.field_integrate(
+            model_id,
+            "we.Eeq_to2gder1",
+            operation="point",
+            entity_dim=0,
+            unit="V",
+            selection_mode="entities",
+            entities=[pt_o2_cl],
+        )
+        assert eeq_o2["ok"] is True, eeq_o2
+        assert 1.10 < float(eeq_o2["data"]["value"]) < 1.30
+
+        ev_phil = live_backend.field_evaluate(
+            model_id, "we.phil", unit="V", points=[[290e-6]]
+        )
+        assert ev_phil["ok"] is True, ev_phil
+        assert ev_phil["data"]["stats"]["finite_nodes"] > 0
+        dphi_pem = float(ev_phil["data"]["stats"]["max"]) - float(ev_phil["data"]["stats"]["min"])
+        assert 0.0 < dphi_pem < (1.9 - 1.1)
+        assert ev_phil["data"]["probes"][0]["value"] == ev_phil["data"]["probes"][0]["value"]
+
+        ev_phis = live_backend.field_evaluate(model_id, "we.phis", unit="V", stats_only=True)
+        assert ev_phis["ok"] is True, ev_phis
+        assert abs(ev_phis["data"]["stats"]["max"] - 1.9) < 0.05
+
+        ev_ilx = live_backend.field_evaluate(model_id, "we.Ilx", unit="A/m^2", stats_only=True)
+        assert ev_ilx["ok"] is True, ev_ilx
+        assert abs(abs(ev_ilx["data"]["stats"]["mean"]) - currents[1]) / currents[1] < 0.02
+
+        png_path = tmp_path / "live_pem1d_phil.png"
+        csv_path = tmp_path / "live_pem1d_phil.csv"
+        png_res = live_backend.result_export(
+            model_id, "we.phil", str(png_path), fmt="png", unit="V"
+        )
+        csv_res = live_backend.result_export(
+            model_id, "we.phil", str(csv_path), fmt="csv", unit="V"
+        )
+        assert png_res["ok"] is True and png_path.exists() and png_path.stat().st_size > 1000
+        assert csv_res["ok"] is True and csv_path.exists() and csv_path.stat().st_size > 100
+
+        compile(live_backend.get_model_script(model_id), "<live_pem1d>", "exec")
+    finally:
+        live_backend.model_close(model_id)
+
+
+def test_live_2d_alkaline_water_electrolyzer(live_backend: LiveBackend) -> None:
+    created = live_backend.model_create("LiveAlkalineWE2D", dim=2)
+    assert created["ok"] is True
+    model_id = created["data"]["model_id"]
+    try:
+        assert (
+            live_backend.geom_add_primitive(
+                model_id, "Rectangle", "r_h2", {"size": ["0.002", "0.02"], "pos": ["0", "0"]}
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.geom_add_primitive(
+                model_id, "Rectangle", "r_sep", {"size": ["0.0005", "0.02"], "pos": ["0.002", "0"]}
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.geom_add_primitive(
+                model_id, "Rectangle", "r_o2", {"size": ["0.002", "0.02"], "pos": ["0.0025", "0"]}
+            )["ok"]
+            is True
+        )
+        built = live_backend.geom_build(model_id)
+        assert built["ok"] is True, built
+        assert built["data"]["entities"]["domains"] == 3
+        doms = built["data"]["domains"]
+        dom_h2 = next(d["id"] for d in doms if "x_min_domain" in d["labels"])
+        dom_sep = next(d["id"] for d in doms if "x_interior_domain" in d["labels"])
+        dom_o2 = next(d["id"] for d in doms if "x_max_domain" in d["labels"])
+        bnds = built["data"]["boundaries"]
+        bnd_cat = next(b["id"] for b in bnds if "x_min" in b["labels"])
+        bnd_ano = next(b["id"] for b in bnds if "x_max" in b["labels"])
+
+        assert (
+            live_backend.material_define(
+                model_id, "mat_koh", "KOH 30wt%", {}, preset="koh_30wt"
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.physics_add(
+                model_id,
+                "we",
+                "WaterElectrolyzer",
+                properties={
+                    "DefaultElectrodeReactionSettings": {
+                        "ChargeCarryingIon": "Hydroxide",
+                        "Phase": "Liquid",
+                    },
+                    "H2GasMixture": {"H2O_l": "1"},
+                    "O2GasMixture": {"H2O_l": "1"},
+                },
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "icph1",
+                "ElectrolytePhase",
+                2,
+                {"minput_temperature": "333.15 [K]"},
+                mode="update",
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "h2gec1",
+                "H2GasElectrolyteCompartment",
+                2,
+                {},
+                selection_mode="entities",
+                entities=[dom_h2],
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "sep1",
+                "Separator",
+                2,
+                {"epsl": "0.5"},
+                selection_mode="entities",
+                entities=[dom_sep],
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "o2gec1",
+                "O2GasElectrolyteCompartment",
+                2,
+                {},
+                selection_mode="entities",
+                entities=[dom_o2],
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "h2es1",
+                "H2ElectrodeSurface",
+                1,
+                {"phisext0": "0 [V]"},
+                selection_mode="entities",
+                entities=[bnd_cat],
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "h2er1",
+                "H2ElectrodeReaction",
+                1,
+                {"i0_ref": "10 [A/m^2]"},
+                parent_feature="h2es1",
+                mode="update",
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "o2es1",
+                "O2ElectrodeSurface",
+                1,
+                {"phisext0": "1.8 [V]"},
+                selection_mode="entities",
+                entities=[bnd_ano],
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "we",
+                "o2er1",
+                "O2ElectrodeReaction",
+                1,
+                {"i0_ref": "1e-2 [A/m^2]"},
+                parent_feature="o2es1",
+                mode="update",
+            )["ok"]
+            is True
+        )
+
+        mesh = live_backend.mesh_build(model_id, preset="normal")
+        assert mesh["ok"] is True, mesh
+        blocking, _warnings = run_preflight(live_backend.get_model_tree(model_id))
+        assert blocking == []
+
+        solved = live_backend.study_solve(
+            model_id,
+            study_tag="std1",
+            steps=[
+                {"tag": "cdi", "type": "CurrentDistributionInitialization", "params": {}},
+                {"tag": "stat", "type": "Stationary", "params": {}},
+            ],
+        )
+        assert solved["ok"] is True, solved
+
+        ev_phil = live_backend.field_evaluate(model_id, "we.phil", unit="V", stats_only=True)
+        assert ev_phil["ok"] is True, ev_phil
+        dphi_alk = float(ev_phil["data"]["stats"]["max"]) - float(ev_phil["data"]["stats"]["min"])
+        assert 0.0 < dphi_alk < (1.8 - 1.0)
+
+        avg_ano = live_backend.field_integrate(
+            model_id,
+            "we.itot",
+            operation="average",
+            entity_dim=1,
+            unit="A/m^2",
+            selection_mode="entities",
+            entities=[bnd_ano],
+        )
+        avg_cat = live_backend.field_integrate(
+            model_id,
+            "we.itot",
+            operation="average",
+            entity_dim=1,
+            unit="A/m^2",
+            selection_mode="entities",
+            entities=[bnd_cat],
+        )
+        int_ano = live_backend.field_integrate(
+            model_id,
+            "we.itot",
+            operation="integral",
+            entity_dim=1,
+            selection_mode="entities",
+            entities=[bnd_ano],
+        )
+        assert avg_ano["ok"] is True and avg_cat["ok"] is True and int_ano["ok"] is True
+        j_ano = abs(float(avg_ano["data"]["value"]))
+        j_cat = abs(float(avg_cat["data"]["value"]))
+        assert j_ano > 10.0
+        assert abs(j_ano - j_cat) / j_ano < 0.02
+        assert abs(abs(float(int_ano["data"]["value"])) / 0.02 - j_ano) / j_ano < 0.02
+
+        compile(live_backend.get_model_script(model_id), "<live_alkaline2d>", "exec")
+    finally:
+        live_backend.model_close(model_id)
+
+
+def test_live_2d_electrolyzer_secondary_current_and_heating(
+    live_backend: LiveBackend,
+) -> None:
+    created = live_backend.model_create("LiveSCDThermal2D", dim=2)
+    assert created["ok"] is True
+    model_id = created["data"]["model_id"]
+    try:
+        assert (
+            live_backend.geom_add_primitive(
+                model_id, "Rectangle", "r1", {"size": ["0.002", "0.01"], "pos": ["0", "0"]}
+            )["ok"]
+            is True
+        )
+        built = live_backend.geom_build(model_id)
+        assert built["ok"] is True
+        bnds = built["data"]["boundaries"]
+        bnd_cat = next(b["id"] for b in bnds if "x_min" in b["labels"])
+        bnd_ano = next(b["id"] for b in bnds if "x_max" in b["labels"])
+        bnd_bot = next(b["id"] for b in bnds if "y_min" in b["labels"])
+        bnd_top = next(b["id"] for b in bnds if "y_max" in b["labels"])
+
+        assert (
+            live_backend.material_define(
+                model_id, "mat1", "Nafion 117", {}, preset="nafion_117"
+            )["ok"]
+            is True
+        )
+        assert live_backend.physics_add(model_id, "cd", "SecondaryCurrentDistribution")["ok"] is True
+
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "cd",
+                "es_cat",
+                "ElectrodeSurface",
+                1,
+                {"phisext0": "0 [V]"},
+                selection_mode="entities",
+                entities=[bnd_cat],
+            )["ok"]
+            is True
+        )
+        er_cat = live_backend.boundary_add(
+            model_id,
+            "cd",
+            "er1",
+            "ElectrodeReaction",
+            1,
+            {
+                "Eeq": "0 [V]",
+                "ElectrodeKinetics": "ButlerVolmer",
+                "i0": "10 [A/m^2]",
+                "alpha_a": "0.5",
+                "alpha_c": "0.5",
+            },
+            parent_feature="es_cat",
+            mode="update",
+        )
+        assert er_cat["ok"] is True, er_cat
+        assert er_cat["data"]["boundary"]["properties"]["alphaa"] == "0.5"
+        assert any("alpha_a" in w for w in er_cat["warnings"])
+
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "cd",
+                "es_ano",
+                "ElectrodeSurface",
+                1,
+                {"phisext0": "1.8 [V]"},
+                selection_mode="entities",
+                entities=[bnd_ano],
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "cd",
+                "er1",
+                "ElectrodeReaction",
+                1,
+                {
+                    "Eeq": "1.23 [V]",
+                    "ElectrodeKinetics": "ButlerVolmer",
+                    "i0": "1e-2 [A/m^2]",
+                    "alpha_a": "0.5",
+                    "alpha_c": "0.5",
+                },
+                parent_feature="es_ano",
+                mode="update",
+            )["ok"]
+            is True
+        )
+
+        assert live_backend.physics_add(model_id, "ht", "HeatTransfer")["ok"] is True
+        assert (
+            live_backend.boundary_add(
+                model_id,
+                "ht",
+                "temp1",
+                "TemperatureBoundary",
+                1,
+                {"T0": "333.15 [K]"},
+                selection_mode="entities",
+                entities=[bnd_bot, bnd_top],
+            )["ok"]
+            is True
+        )
+        assert (
+            live_backend.multiphysics_add(model_id, "ech1", "ElectrochemicalHeating")["ok"]
+            is True
+        )
+
+        mesh = live_backend.mesh_build(model_id, preset="normal")
+        assert mesh["ok"] is True, mesh
+        blocking, _warnings = run_preflight(live_backend.get_model_tree(model_id))
+        assert blocking == []
+
+        solved = live_backend.study_solve(
+            model_id,
+            study_tag="std1",
+            steps=[
+                {"tag": "cdi", "type": "CurrentDistributionInitialization", "params": {}},
+                {"tag": "stat", "type": "Stationary", "params": {}},
+            ],
+        )
+        assert solved["ok"] is True, solved
+
+        avg_j = live_backend.field_integrate(
+            model_id,
+            "cd.itot",
+            operation="average",
+            entity_dim=1,
+            unit="A/m^2",
+            selection_mode="entities",
+            entities=[bnd_ano],
+        )
+        int_j = live_backend.field_integrate(
+            model_id,
+            "cd.itot",
+            operation="integral",
+            entity_dim=1,
+            selection_mode="entities",
+            entities=[bnd_ano],
+        )
+        assert avg_j["ok"] is True and int_j["ok"] is True
+        j_val = abs(float(avg_j["data"]["value"]))
+        assert j_val > 10.0
+
+        ev_phil = live_backend.field_evaluate(model_id, "phil", unit="V", stats_only=True)
+        assert ev_phil["ok"] is True, ev_phil
+        dphi = float(ev_phil["data"]["stats"]["max"]) - float(ev_phil["data"]["stats"]["min"])
+        expected_ohm = j_val * 0.002 / 10.0
+        assert abs(dphi - expected_ohm) / expected_ohm < 0.05
+
+        ev_t = live_backend.field_evaluate(model_id, "T", unit="K", stats_only=True)
+        assert ev_t["ok"] is True, ev_t
+        assert ev_t["data"]["stats"]["max"] > 333.15
+
+        compile(live_backend.get_model_script(model_id), "<live_scd_thermal>", "exec")
+    finally:
+        live_backend.model_close(model_id)

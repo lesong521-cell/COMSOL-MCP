@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
     "HeatTransfer": {
@@ -50,10 +51,45 @@ VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
         "verified_in": "6.2, 6.4",
         "primary_field": "acpr.p_t",
     },
+    "WaterElectrolyzer": {
+        "description": "Water Electrolyzer (PEMWE, Alkaline, AEMWE, SOEC)",
+        "verified_in": "6.4",
+        "primary_field": "we.phil",
+    },
     "SecondaryCurrentDistribution": {
-        "description": "Electrolyte conduction with electrode kinetics",
+        "description": "Electrolyte conduction with electrode kinetics (Butler-Volmer / Tafel)",
         "verified_in": "6.4",
         "primary_field": "phil",
+    },
+    "PrimaryCurrentDistribution": {
+        "description": "Primary Current Distribution (ohmic electrolyte/electrode transport)",
+        "verified_in": "6.4",
+        "primary_field": "phil",
+    },
+    "TertiaryCurrentDistributionNernstPlanck": {
+        "description": "Tertiary Current Distribution, Nernst-Planck (species + migration)",
+        "verified_in": "6.4",
+        "primary_field": "phil",
+    },
+    "TransportOfDilutedSpecies": {
+        "description": "Transport of Diluted Species (convection-diffusion-reaction)",
+        "verified_in": "6.4",
+        "primary_field": "c",
+    },
+    "TransportOfConcentratedSpecies": {
+        "description": "Transport of Concentrated Species (Maxwell-Stefan multicomponent)",
+        "verified_in": "6.4",
+        "primary_field": "w1",
+    },
+    "FreeAndPorousMediaFlow": {
+        "description": "Free and Porous Media Flow (Brinkman + Navier-Stokes)",
+        "verified_in": "6.4",
+        "primary_field": "fp.U",
+    },
+    "BrinkmanEquations": {
+        "description": "Brinkman Equations (porous electrode/GDL flow)",
+        "verified_in": "6.4",
+        "primary_field": "br.U",
     },
     "CoefficientFormPDE": {
         "description": "Coefficient Form PDE (general custom PDE)",
@@ -104,7 +140,35 @@ PHYSICS_ALIASES: dict[str, str] = {
     "wave_optics": "ElectromagneticWavesFrequencyDomain",
     "acoustics": "PressureAcoustics",
     "pressure_acoustics": "PressureAcoustics",
+    "electrolyzer": "WaterElectrolyzer",
+    "water_electrolyzer": "WaterElectrolyzer",
+    "waterelectrolyzer": "WaterElectrolyzer",
+    "pemwe": "WaterElectrolyzer",
+    "pem_electrolyzer": "WaterElectrolyzer",
+    "alkaline_electrolyzer": "WaterElectrolyzer",
+    "aem_electrolyzer": "WaterElectrolyzer",
+    "soec": "WaterElectrolyzer",
+    "we": "WaterElectrolyzer",
+    "scd": "SecondaryCurrentDistribution",
+    "cd": "SecondaryCurrentDistribution",
     "secondary_current_distribution": "SecondaryCurrentDistribution",
+    "secondarycurrentdistribution": "SecondaryCurrentDistribution",
+    "electrochemistry": "SecondaryCurrentDistribution",
+    "pcd": "PrimaryCurrentDistribution",
+    "primary_current_distribution": "PrimaryCurrentDistribution",
+    "primarycurrentdistribution": "PrimaryCurrentDistribution",
+    "tcd": "TertiaryCurrentDistributionNernstPlanck",
+    "tertiary_current_distribution": "TertiaryCurrentDistributionNernstPlanck",
+    "nernst_planck": "TertiaryCurrentDistributionNernstPlanck",
+    "tds": "TransportOfDilutedSpecies",
+    "diluted_species": "TransportOfDilutedSpecies",
+    "tcs": "TransportOfConcentratedSpecies",
+    "concentrated_species": "TransportOfConcentratedSpecies",
+    "fp": "FreeAndPorousMediaFlow",
+    "porous_flow": "FreeAndPorousMediaFlow",
+    "free_porous_flow": "FreeAndPorousMediaFlow",
+    "br": "BrinkmanEquations",
+    "brinkman": "BrinkmanEquations",
     "pde": "CoefficientFormPDE",
     "coefficient_form_pde": "CoefficientFormPDE",
     "general_form_pde": "GeneralFormPDE",
@@ -159,9 +223,81 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
         "PlaneWaveRadiation": "Plane-wave non-reflecting radiation boundary",
         "SphericalWaveRadiation": "Spherical-wave radiation boundary",
     },
+    "WaterElectrolyzer": {
+        "ElectrolytePhase": "Default electrolyte phase domain (tag: icph1; sigmal_mat, sigmal)",
+        "ElectronicConductingPhase": "Default electronic conducting phase (tag: ecph1)",
+        "H2GasPhase": "Default H2 gas phase (tag: h2gasph1)",
+        "O2GasPhase": "Default O2 gas phase (tag: o2gasph1)",
+        "Membrane": "Polymer electrolyte membrane domain (PEM/AEM)",
+        "Separator": "Porous diaphragm/separator domain (Alkaline; property: epsl)",
+        "H2GasDiffusionLayer": "H2 porous GDL/PTL domain (properties: sigmas_mat, sigmas)",
+        "O2GasDiffusionLayer": "O2 porous GDL/PTL domain (properties: sigmas_mat, sigmas)",
+        "H2GasElectrolyteCompartment": "Alkaline H2 compartment domain",
+        "O2GasElectrolyteCompartment": "Alkaline O2 compartment domain",
+        "H2GasDiffusionElectrode": "Porous H2 GDE domain",
+        "O2GasDiffusionElectrode": "Porous O2 GDE domain",
+        "ThinH2GasDiffusionElectrode": "Thin H2 catalyst layer boundary (auto-creates th2gder1)",
+        "ThinO2GasDiffusionElectrode": "Thin O2 catalyst layer boundary (auto-creates to2gder1)",
+        "ThinH2GasDiffusionElectrodeReaction": "Sub-feature of ThinH2GasDiffusionElectrode (i0_ref)",
+        "ThinO2GasDiffusionElectrodeReaction": "Sub-feature of ThinO2GasDiffusionElectrode (i0_ref)",
+        "H2ElectrodeSurface": "H2 cathode boundary (phisext0; auto-creates h2er1)",
+        "O2ElectrodeSurface": "O2 anode boundary (phisext0; auto-creates o2er1)",
+        "H2ElectrodeReaction": "Sub-feature of H2ElectrodeSurface (i0_ref, Eeq_ref)",
+        "O2ElectrodeReaction": "Sub-feature of O2ElectrodeSurface (i0_ref, Eeq_ref)",
+        "ElectricGround": "Sub-feature under ecph1 for electronic ground (0 V)",
+        "ElectricPotential": "Sub-feature under ecph1 for applied cell potential (property: phisbnd)",
+        "ElectrodeCurrent": "Sub-feature under ecph1 for applied current",
+        "H2Inlet": "H2 gas inlet boundary",
+        "H2Outlet": "H2 gas outlet boundary",
+        "O2Inlet": "O2 gas inlet boundary",
+        "O2Outlet": "O2 gas outlet boundary",
+        "H2FlowChannel": "H2 gas flow channel domain",
+        "O2FlowChannel": "O2 gas flow channel domain",
+    },
     "SecondaryCurrentDistribution": {
         "Electrolyte": "Ionic conductivity (sigmal_mat=userdef and sigmal)",
         "ElectrodeSurface": "External electrode potential phisext0 and er1.* reaction properties",
+        "ElectrodeReaction": "Sub-feature of ElectrodeSurface (Eeq, ElectrodeKinetics, i0, alphaa, alphac)",
+        "PorousElectrode": "Porous electrode domain",
+        "PorousElectrodeReaction": "Sub-feature of PorousElectrode",
+        "ElectrolytePotential": "Fixed electrolyte potential boundary (property: philbnd)",
+        "ElectrolyteCurrentDensity": "Normal electrolyte current density boundary",
+        "ElectricGround": "Electronic phase ground boundary",
+        "ElectricPotential": "Electronic phase potential boundary",
+        "ElectrodeCurrent": "Applied total electrode current",
+        "Separator": "Porous separator domain",
+        "Insulation": "Default insulating boundary",
+    },
+    "PrimaryCurrentDistribution": {
+        "Electrolyte": "Default electrolyte domain (tag: ice1; sigmal_mat, sigmal)",
+        "ElectrodeSurface": "Electrode boundary (phisext0)",
+        "ElectrodeReaction": "Sub-feature of ElectrodeSurface (Eeq)",
+        "PorousElectrode": "Porous electrode domain",
+        "PorousElectrodeReaction": "Sub-feature of PorousElectrode",
+        "ElectrolytePotential": "Fixed electrolyte potential boundary (property: philbnd)",
+        "ElectrolyteCurrentDensity": "Normal electrolyte current density boundary",
+        "ElectricGround": "Electronic phase ground boundary",
+        "ElectricPotential": "Electronic phase potential boundary",
+        "ElectrodeCurrent": "Applied total electrode current",
+        "Separator": "Porous separator domain",
+        "Insulation": "Default insulating boundary",
+    },
+    "FreeAndPorousMediaFlow": {
+        "FluidProperties": "Free-flow fluid domain properties",
+        "PorousMedium": "Porous medium domain (Brinkman)",
+        "InletBoundary": "Fluid inlet boundary (property: U0in)",
+        "OutletBoundary": "Fluid outlet boundary (property: p0)",
+        "WallBC": "Wall boundary condition",
+        "Gravity": "Volumetric gravity force",
+    },
+    "TransportOfDilutedSpecies": {
+        "TransportProperties": "Species diffusion/convection domain properties",
+        "Concentration": "Fixed species concentration boundary",
+        "Flux": "Prescribed molar flux boundary",
+        "Inflow": "Convective/concentration inflow boundary",
+        "Outflow": "Convective outflow boundary",
+        "NoFlux": "Default zero-flux boundary",
+        "Reactions": "Volumetric reaction source domain",
     },
     "CoefficientFormPDE": {
         "DirichletBoundary": "Prescribed field value u=r (property: r)",
@@ -217,6 +353,42 @@ BOUNDARY_ALIASES: dict[str, dict[str, str]] = {
         "softwall": "SoundSoft",
         "radiation": "PlaneWaveRadiation",
     },
+    "WaterElectrolyzer": {
+        "cathode": "H2ElectrodeSurface",
+        "her": "H2ElectrodeSurface",
+        "anode": "O2ElectrodeSurface",
+        "oer": "O2ElectrodeSurface",
+        "ground": "ElectricGround",
+        "gnd": "ElectricGround",
+        "potential": "ElectricPotential",
+        "voltage": "ElectricPotential",
+    },
+    "SecondaryCurrentDistribution": {
+        "electrode": "ElectrodeSurface",
+        "reaction": "ElectrodeReaction",
+        "butler_volmer": "ElectrodeReaction",
+        "ground": "ElectricGround",
+        "gnd": "ElectricGround",
+        "potential": "ElectricPotential",
+    },
+    "PrimaryCurrentDistribution": {
+        "electrode": "ElectrodeSurface",
+        "reaction": "ElectrodeReaction",
+        "ground": "ElectricGround",
+        "gnd": "ElectricGround",
+        "potential": "ElectricPotential",
+    },
+}
+
+VERIFIED_MULTIPHYSICS: dict[str, str] = {
+    "ThermalExpansion": "Thermal expansion routed via SolidMechanics lemm1 sub-feature",
+    "JouleHeating": "Couples ConductiveMedia electric currents and HeatTransfer (ElectromagneticHeating)",
+    "ElectrochemicalHeating": "Couples electrochemistry/electrolyzer heat sources to HeatTransfer",
+    "NonIsothermalFlow": "Couples HeatTransferInFluids/HeatTransfer and LaminarFlow",
+    "ReactingFlowH2GasPhase": "Couples WaterElectrolyzer H2 gas phase to porous/free flow",
+    "ReactingFlowO2GasPhase": "Couples WaterElectrolyzer O2 gas phase to porous/free flow",
+    "ElectromagneticHeating": "Couples ElectricCurrents/MagneticFields Joule heating to HeatTransfer",
+    "AcousticStructureBoundary": "Couples PressureAcoustics and SolidMechanics",
 }
 
 STUDY_TYPES: dict[str, str] = {
@@ -224,6 +396,7 @@ STUDY_TYPES: dict[str, str] = {
     "Transient": "Time-dependent solver step (set tlist, rtol)",
     "Eigenfrequency": "Modal / eigenfrequency analysis",
     "FrequencyDomain": "Harmonic frequency-domain sweep",
+    "CurrentDistributionInitialization": "Primary/secondary initialization step before Stationary/Transient",
 }
 
 MATERIAL_PRESETS: dict[str, dict[str, str]] = {
@@ -331,7 +504,193 @@ MATERIAL_PRESETS: dict[str, dict[str, str]] = {
         "thermalexpansioncoefficient": "310e-6 [1/K]",
         "relativepermittivity": "2.75",
     },
+    "nafion_117": {
+        "density": "1980 [kg/m^3]",
+        "thermalconductivity": "0.25 [W/(m*K)]",
+        "heatcapacity": "1050 [J/(kg*K)]",
+        "sigmal": "10 [S/m]",
+        "relativepermittivity": "20",
+    },
+    "koh_30wt": {
+        "density": "1280 [kg/m^3]",
+        "thermalconductivity": "0.60 [W/(m*K)]",
+        "heatcapacity": "3100 [J/(kg*K)]",
+        "dynamicviscosity": "1.1e-3 [Pa*s]",
+        "sigmal": "60 [S/m]",
+        "relativepermittivity": "65",
+    },
+    "nickel": {
+        "density": "8908 [kg/m^3]",
+        "youngsmodulus": "200e9 [Pa]",
+        "poissonsratio": "0.31",
+        "thermalconductivity": "90.9 [W/(m*K)]",
+        "heatcapacity": "444 [J/(kg*K)]",
+        "thermalexpansioncoefficient": "13.4e-6 [1/K]",
+        "electricconductivity": "1.43e7 [S/m]",
+        "relativepermittivity": "1",
+    },
+    "graphite": {
+        "density": "1800 [kg/m^3]",
+        "youngsmodulus": "11e9 [Pa]",
+        "poissonsratio": "0.20",
+        "thermalconductivity": "20 [W/(m*K)]",
+        "heatcapacity": "710 [J/(kg*K)]",
+        "thermalexpansioncoefficient": "4.0e-6 [1/K]",
+        "electricconductivity": "1e4 [S/m]",
+        "relativepermittivity": "1",
+    },
+    "platinum": {
+        "density": "21450 [kg/m^3]",
+        "youngsmodulus": "168e9 [Pa]",
+        "poissonsratio": "0.38",
+        "thermalconductivity": "71.6 [W/(m*K)]",
+        "heatcapacity": "133 [J/(kg*K)]",
+        "thermalexpansioncoefficient": "8.8e-6 [1/K]",
+        "electricconductivity": "9.43e6 [S/m]",
+        "relativepermittivity": "1",
+    },
 }
+
+ELECTROLYTE_CONDUCTIVITY_PROPS: frozenset[str] = frozenset(
+    {"sigmal", "electrolyteconductivity", "electrolyteconductivity.sigmal"}
+)
+
+MATERIAL_PROPERTY_GROUP_LABELS: dict[str, str] = {
+    "RefractiveIndex": "Refractive index",
+    "ElectrolyteConductivity": "Electrolyte conductivity",
+}
+
+
+def normalize_material_properties(
+    properties: dict[str, str],
+) -> tuple[dict[str, str], dict[str, str], list[str]]:
+    """Split Common material properties into 'def' and 'ElectrolyteConductivity' groups.
+
+    For SOFC/userdef expression compatibility (e.g. ``oxide.def.sigmal``) AND native
+    ``WaterElectrolyzer`` / ``SecondaryCurrentDistribution`` ``from_mat`` lookup,
+    electrolyte conductivity is written into both groups when ``sigmal`` is supplied.
+    """
+    def_props: dict[str, str] = {}
+    electrolyte_props: dict[str, str] = {}
+    warnings: list[str] = []
+    for key, val in properties.items():
+        clean_key = str(key).strip()
+        low = clean_key.lower()
+        if low in ELECTROLYTE_CONDUCTIVITY_PROPS:
+            electrolyte_props["sigmal"] = str(val)
+            def_props["sigmal"] = str(val)
+            if clean_key != "sigmal":
+                warnings.append(
+                    f"Mapped material property '{clean_key}' to "
+                    "ElectrolyteConductivity.sigmal."
+                )
+        elif clean_key in {"RefractiveIndex.n", "RefractiveIndex.ki"}:
+            # Handled via material_property_groups; omit from 'def'.
+            continue
+        else:
+            def_props[clean_key] = str(val)
+    return def_props, electrolyte_props, warnings
+
+
+def normalize_feature_properties(
+    physics_interface: str,
+    feature_type: str,
+    properties: dict[str, Any],
+) -> tuple[dict[str, Any], list[str]]:
+    """Normalize electrochemistry/electrolyzer COMSOL 6.4 feature property names and sources."""
+    warnings: list[str] = []
+    remapped: dict[str, Any] = {}
+    is_reaction = "Reaction" in feature_type
+    is_electrode_surface = feature_type in {
+        "ElectrodeSurface",
+        "H2ElectrodeSurface",
+        "O2ElectrodeSurface",
+    }
+
+    for key, val in properties.items():
+        k_str = str(key)
+        if is_reaction and k_str == "alpha_a" and "alphaa" not in properties:
+            remapped["alphaa"] = val
+            warnings.append(
+                f"Auto-corrected {feature_type} property 'alpha_a' to COMSOL 6.4 'alphaa'."
+            )
+        elif is_reaction and k_str == "alpha_c" and "alphac" not in properties:
+            remapped["alphac"] = val
+            warnings.append(
+                f"Auto-corrected {feature_type} property 'alpha_c' to COMSOL 6.4 'alphac'."
+            )
+        elif is_electrode_surface and k_str == "er1.alpha_a" and "er1.alphaa" not in properties:
+            remapped["er1.alphaa"] = val
+            warnings.append(
+                f"Auto-corrected {feature_type} property 'er1.alpha_a' to COMSOL 6.4 'er1.alphaa'."
+            )
+        elif is_electrode_surface and k_str == "er1.alpha_c" and "er1.alphac" not in properties:
+            remapped["er1.alphac"] = val
+            warnings.append(
+                f"Auto-corrected {feature_type} property 'er1.alpha_c' to COMSOL 6.4 'er1.alphac'."
+            )
+        elif is_electrode_surface and k_str in {"V0", "phis_ext"} and "phisext0" not in properties:
+            remapped["phisext0"] = val
+            warnings.append(
+                f"Auto-corrected {feature_type} property '{k_str}' to 'phisext0'."
+            )
+        else:
+            remapped[k_str] = val
+
+    ordered: dict[str, Any] = {}
+    if "sigmal" in remapped and "sigmal_mat" not in remapped:
+        ordered["sigmal_mat"] = "userdef"
+        warnings.append(
+            f"Auto-set 'sigmal_mat=\"userdef\"' on {physics_interface}.{feature_type} "
+            "because explicit 'sigmal' was provided."
+        )
+    if "sigmas" in remapped and "sigmas_mat" not in remapped:
+        ordered["sigmas_mat"] = "userdef"
+        warnings.append(
+            f"Auto-set 'sigmas_mat=\"userdef\"' on {physics_interface}.{feature_type} "
+            "because explicit 'sigmas' was provided."
+        )
+    if "minput_temperature" in remapped and "minput_temperature_src" not in remapped:
+        ordered["minput_temperature_src"] = "userdef"
+        warnings.append(
+            f"Auto-set 'minput_temperature_src=\"userdef\"' on {physics_interface}.{feature_type} "
+            "because explicit 'minput_temperature' was provided."
+        )
+
+    for key, val in remapped.items():
+        ordered[key] = val
+
+    return ordered, warnings
+
+
+def normalize_physics_properties(
+    interface: str,
+    properties: dict[str, dict[str, Any]] | None,
+) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """Inject safe COMSOL 6.4 physics-level defaults (e.g. WaterElectrolyzer thermodynamics)."""
+    warnings: list[str] = []
+    props: dict[str, dict[str, Any]] = {
+        str(group): dict(vals) for group, vals in (properties or {}).items()
+    }
+
+    if interface == "WaterElectrolyzer":
+        ders = props.setdefault("DefaultElectrodeReactionSettings", {})
+        if "OperationMode" not in ders:
+            ders["OperationMode"] = "Electrolyzer"
+            warnings.append(
+                "Auto-set WaterElectrolyzer.DefaultElectrodeReactionSettings.OperationMode="
+                "'Electrolyzer' (COMSOL Java API defaults to 'FuelCell')."
+            )
+        for gas_group in ("H2GasMixture", "O2GasMixture"):
+            mix = props.setdefault(gas_group, {})
+            if "H2O" not in mix:
+                mix["H2O"] = "1"
+                warnings.append(
+                    f"Auto-set WaterElectrolyzer.{gas_group}.H2O='1' so Nernst water "
+                    "thermodynamics remain physical."
+                )
+
+    return props, warnings
 
 
 def get_material_preset(name: str) -> dict[str, str] | None:
@@ -388,13 +747,17 @@ def validate_physics_tag(
 
 
 def material_property_groups(properties: dict[str, str]) -> dict[str, dict[str, str]]:
-    """Keep ordinary properties on def and route explicit optical constants together."""
+    """Route optical constants to RefractiveIndex and electrolyte conductivity to ElectrolyteConductivity (+def)."""
     groups: dict[str, dict[str, str]] = {}
     for key, value in properties.items():
-        if key in {"RefractiveIndex.n", "RefractiveIndex.ki"}:
-            groups.setdefault("RefractiveIndex", {})[key.split(".")[1]] = value
+        clean = str(key).strip()
+        if clean in {"RefractiveIndex.n", "RefractiveIndex.ki"}:
+            groups.setdefault("RefractiveIndex", {})[clean.split(".")[1]] = str(value)
+        elif clean.lower() in ELECTROLYTE_CONDUCTIVITY_PROPS:
+            groups.setdefault("def", {})["sigmal"] = str(value)
+            groups.setdefault("ElectrolyteConductivity", {})["sigmal"] = str(value)
         else:
-            groups.setdefault("def", {})[key] = value
+            groups.setdefault("def", {})[clean] = str(value)
     return groups
 
 
@@ -438,14 +801,19 @@ def export_verified_tags_doc() -> str:
         "physics_aliases": PHYSICS_ALIASES,
         "verified_boundary_features": VERIFIED_BOUNDARY_FEATURES,
         "boundary_aliases": BOUNDARY_ALIASES,
+        "verified_multiphysics": VERIFIED_MULTIPHYSICS,
         "study_types": STUDY_TYPES,
         "material_presets": list(MATERIAL_PRESETS.keys()),
         "known_client_api_pitfalls": [
             "COMSOL 6.4 HeatTransfer crashes in stand-alone mode; use client-server.",
-            "Use propertyGroup('def') for ordinary properties and RefractiveIndex for n and ki.",
+            "Use propertyGroup('def') for ordinary properties, RefractiveIndex for n/ki, and ElectrolyteConductivity for sigmal.",
             "Selection types drop the 'Selection' suffix: Box, Ball, Explicit, Cylinder.",
             "Ball selection radius property is 'r', not 'radius'; entitydim must be a string.",
             "ThermalExpansion must be added as a sub-feature of SolidMechanics lemm1.",
+            "Electrochemistry ElectrodeReaction uses 'alphaa'/'alphac' (no underscores).",
+            "WaterElectrolyzer dependent variables are physics-scoped (we.phil, we.phis, we.Ilx, we.itot).",
+            "WaterElectrolyzer Java API defaults to OperationMode='FuelCell' and H2O='0' in gas mixtures; set OperationMode='Electrolyzer' and H2O='1' for physical reversible potentials.",
+            "WaterElectrolyzer and SecondaryCurrentDistribution studies normally start with CurrentDistributionInitialization before Stationary.",
             "max(), min(), and if() evaluate to 0 on boundaries via the client API.",
         ],
     }

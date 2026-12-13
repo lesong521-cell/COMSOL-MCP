@@ -5,7 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from comsol_mcp.guardrails.registry import boundary_property_target, material_property_groups
+from comsol_mcp.guardrails.registry import (
+    MATERIAL_PROPERTY_GROUP_LABELS,
+    boundary_property_target,
+    material_property_groups,
+)
 from comsol_mcp.security import safe_ident
 from comsol_mcp.versions import release_line
 
@@ -146,16 +150,38 @@ class ScriptRecorder:
         self._append_selection_lines(mvar, selection_mode, selection_name, entities)
         for group, values in material_property_groups(properties).items():
             if group != "def":
-                self.lines.append(f"{mvar}.propertyGroup().create({group!r}, 'Refractive index')")
+                group_label = MATERIAL_PROPERTY_GROUP_LABELS.get(group, group)
+                self.lines.append(
+                    f"if {group!r} not in map(str, {mvar}.propertyGroup().tags()):"
+                )
+                self.lines.append(
+                    f"    {mvar}.propertyGroup().create({group!r}, {group_label!r})"
+                )
             self.lines.append(f"{gvar} = {mvar}.propertyGroup({group!r})")
             for key, val in values.items():
                 self.lines.append(f"{gvar}.set({key!r}, {str(val)!r})")
 
-    def record_physics(self, tag: str, interface: str, geom_tag: str) -> None:
+    def record_physics(
+        self,
+        tag: str,
+        interface: str,
+        geom_tag: str,
+        selection_mode: str = "all",
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
+        properties: dict[str, dict[str, Any]] | None = None,
+    ) -> None:
         pvar = safe_ident("phys", tag)
         self.lines.append(
             f"{pvar} = comp.physics().create({tag!r}, {interface!r}, {geom_tag!r})"
         )
+        if selection_mode != "all" or selection_name is not None or entities is not None:
+            self._append_selection_lines(pvar, selection_mode, selection_name, entities)
+        for prop_group, group_vals in (properties or {}).items():
+            for key, val in group_vals.items():
+                self.lines.append(
+                    f"{pvar}.prop({prop_group!r}).set({key!r}, {_format_java_value(val)})"
+                )
 
     def record_boundary(
         self,
@@ -164,16 +190,41 @@ class ScriptRecorder:
         feature_type: str,
         dim: int,
         properties: dict[str, Any],
-        selection_mode: str,
+        selection_mode: str | None,
         selection_name: str | None = None,
         entities: list[int] | None = None,
+        parent_feature: str | None = None,
+        mode: str = "upsert",
     ) -> None:
         pvar = f"comp.physics({physics_tag!r})" if self.loaded_from else safe_ident("phys", physics_tag)
-        var = safe_ident("bc", physics_tag, feature_tag)
-        self.lines.append(
-            f"{var} = {pvar}.create({feature_tag!r}, {feature_type!r}, {dim})"
-        )
-        self._append_selection_lines(var, selection_mode, selection_name, entities)
+        if parent_feature:
+            container_expr = pvar
+            for seg in parent_feature.split("/"):
+                container_expr += f".feature({seg!r})"
+            cvar = safe_ident("parent", physics_tag, parent_feature)
+            self.lines.append(f"{cvar} = {container_expr}")
+            var = safe_ident("bc", physics_tag, parent_feature, feature_tag)
+        else:
+            cvar = pvar
+            var = safe_ident("bc", physics_tag, feature_tag)
+
+        if mode == "create":
+            self.lines.append(
+                f"{var} = {cvar}.create({feature_tag!r}, {feature_type!r}, {dim})"
+            )
+        elif mode == "update":
+            self.lines.append(f"{var} = {cvar}.feature({feature_tag!r})")
+        else:
+            self.lines.extend(
+                [
+                    f"if {feature_tag!r} in map(str, {cvar}.feature().tags()):",
+                    f"    {var} = {cvar}.feature({feature_tag!r})",
+                    "else:",
+                    f"    {var} = {cvar}.create({feature_tag!r}, {feature_type!r}, {dim})",
+                ]
+            )
+        if selection_mode is not None:
+            self._append_selection_lines(var, selection_mode, selection_name, entities)
         for key, val in properties.items():
             child, prop = boundary_property_target(feature_type, key)
             target = f"{var}.feature({child!r})" if child else var
@@ -265,8 +316,36 @@ class ScriptRecorder:
         study_tag: str,
         study_type: str,
         step_params: dict[str, Any] | None = None,
+        steps: list[dict[str, Any]] | None = None,
     ) -> None:
-        java_type = self.study_step_type(study_type)
+        if not steps:
+            java_type = self.study_step_type(study_type)
+            self.lines.extend(
+                [
+                    f"if {study_tag!r} in map(str, j.study().tags()):",
+                    f"    std = j.study({study_tag!r})",
+                    "else:",
+                    f"    std = j.study().create({study_tag!r})",
+                    f"    std.label({study_tag!r})",
+                    "step_tags = list(map(str, std.feature().tags()))",
+                    "if len(step_tags) > 1:",
+                    "    raise ValueError('Study has multiple steps. Use a new study_tag.')",
+                    "if step_tags:",
+                    "    step = std.feature(step_tags[0])",
+                    f"    if str(step.getType()) != {java_type!r} or not step.isActive():",
+                    f"        raise ValueError('Expected an active {java_type} step. Use a new study_tag.')",
+                    f"study_node = next((node for node in pymodel / 'studies' if node.tag() == {study_tag!r}), None)",
+                    "if study_node is None:",
+                    "    raise ValueError('Cannot resolve study in MPh.')",
+                    "if not step_tags:",
+                    f"    step = std.create('step1', {java_type!r})",
+                ]
+            )
+            for key, val in (step_params or {}).items():
+                self.lines.append(f"step.set({key!r}, {_format_java_value(val)})")
+            self.lines.append("pymodel.solve(study_node)")
+            return
+
         self.lines.extend(
             [
                 f"if {study_tag!r} in map(str, j.study().tags()):",
@@ -274,22 +353,21 @@ class ScriptRecorder:
                 "else:",
                 f"    std = j.study().create({study_tag!r})",
                 f"    std.label({study_tag!r})",
-                "step_tags = list(map(str, std.feature().tags()))",
-                "if len(step_tags) > 1:",
-                "    raise ValueError('Study has multiple steps. Use a new study_tag.')",
-                "if step_tags:",
-                "    step = std.feature(step_tags[0])",
-                f"    if str(step.getType()) != {java_type!r} or not step.isActive():",
-                f"        raise ValueError('Expected an active {java_type} step. Use a new study_tag.')",
                 f"study_node = next((node for node in pymodel / 'studies' if node.tag() == {study_tag!r}), None)",
                 "if study_node is None:",
                 "    raise ValueError('Cannot resolve study in MPh.')",
-                "if not step_tags:",
-                f"    step = std.create('step1', {java_type!r})",
             ]
         )
-        for key, val in (step_params or {}).items():
-            self.lines.append(f"step.set({key!r}, {_format_java_value(val)})")
+        for idx, spec in enumerate(steps, start=1):
+            stag = str(spec.get("tag") or f"step{idx}")
+            java_type = self.study_step_type(str(spec["type"]))
+            svar = safe_ident("step", study_tag, stag)
+            self.lines.append(
+                f"{svar} = (std.feature({stag!r}) if {stag!r} in map(str, std.feature().tags()) "
+                f"else std.create({stag!r}, {java_type!r}))"
+            )
+            for key, val in (spec.get("params") or {}).items():
+                self.lines.append(f"{svar}.set({key!r}, {_format_java_value(val)})")
         self.lines.append("pymodel.solve(study_node)")
 
     def _append_selection_lines(

@@ -25,17 +25,17 @@ Always follow this sequence when using the `comsol` MCP server:
 4. **Define Selections, Materials, Physics & BCs**
    - If using geometric filters, create selections with `selection_create` (note: `"Box"`, `"Ball"`, `"Explicit"` — never `*Selection`, and `Ball` uses `"r"`) and verify `matched_entities` is non-empty.
    - Define materials with `material_define` (use built-in presets like `"aluminum"`, `"steel"`, `"copper"`, `"water"`, `"air"`, `"silicon"` or explicit SI properties).
-   - Add physics with `physics_add` (read `comsol://api/verified-tags/6.4` if unsure of exact COMSOL 6.4 interface tags).
-   - Apply boundary conditions via `boundary_add`. Avoid `max()`, `min()`, `if()` in boundary expressions over the client API.
-   - For Joule heating, use `ElectricCurrents` and `HeatTransfer` with `JouleHeating`. For fluid-only heat transport, use `HeatTransferInFluids` and `LaminarFlow` with `NonIsothermalFlow`. Check bindings and the selected entity count before solving.
+   - Add physics with `physics_add` (read `comsol://api/verified-tags/6.4` or `comsol://knowledge/physics-guides` if unsure of exact COMSOL 6.4 interface tags; `WaterElectrolyzer` auto-configures `OperationMode="Electrolyzer"` and gas H2O fractions).
+   - Apply boundary/domain conditions or nested sub-features (`parent_feature="es_ano/er1"`, `mode="update"`) via `boundary_add`. Avoid `max()`, `min()`, `if()` in boundary expressions over the client API.
+   - For Joule heating, use `ElectricCurrents` and `HeatTransfer` with `JouleHeating`. For electrolyzer thermal coupling, use `WaterElectrolyzer` or `SecondaryCurrentDistribution` + `HeatTransfer` with `ElectrochemicalHeating`. For fluid-only heat transport, use `HeatTransferInFluids` and `LaminarFlow` with `NonIsothermalFlow`. Check bindings and the selected entity count before solving.
    - For thermal expansion coupling, use `multiphysics_add(coupling="ThermalExpansion", ...)` so the server attaches `ThermalExpansion` under Solid Mechanics `lemm1`.
 
 5. **Mesh & Preflight Check**
-   - Run `mesh_build` (`FreeTet` for 3D, `FreeTri` for 2D).
+   - Run `mesh_build` (`FreeTet` for 3D, `FreeTri` for 2D, `Edge` for 1D).
    - Always call `model_preflight_check` before solving to catch missing materials, empty physics BCs, or unbuilt geometry/mesh.
 
 6. **Solve & Extract Results**
-   - Call `study_solve` (set `async_mode=True` for long transient or fine 3D solves, then poll `job_status`).
-   - Use `field_evaluate` for global statistics (`min`, `max`, `mean`, `std`) and nearest-node point probes (`points=[[x, y, z], ...]`).
-   - Use `result_export` to generate slice PNG plots or nodal CSV files.
+   - Call `study_solve` (use `steps=[{"tag":"cdi","type":"CurrentDistributionInitialization"},{"tag":"stat","type":"Stationary"}]` for electrolyzers; set `async_mode=True` for long transient or fine 3D solves, then poll `job_status`).
+   - Use `field_evaluate` for global statistics (`min`, `max`, `mean`, `std`) and nearest-node point probes (`points=[[x, y, z], ...]`), and `field_integrate` for line/surface/volume integrals, averages, or global values.
+   - Use `result_export` to generate 1D profiles, 2D slice PNG plots, or nodal CSV files.
    - Save the `.mph` model and/or export a standalone `mph` Python script via `model_manage(action="export_script")`.

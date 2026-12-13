@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import operator
 import re
 import uuid
 from dataclasses import dataclass
@@ -27,13 +29,16 @@ from comsol_mcp.guardrails.registry import (
     MATERIAL_PRESETS,
     STUDY_TYPES,
     get_material_preset,
+    normalize_feature_properties,
+    normalize_material_properties,
+    normalize_physics_properties,
     validate_boundary_tag,
     validate_physics_tag,
 )
 from comsol_mcp.guardrails.selections import normalize_selection_kind, normalize_selection_params
 from comsol_mcp.models import SelectionRef, err_response, ok_response
 from comsol_mcp.security import CAD_IMPORT_SUFFIXES, validate_file_path, validate_tag
-from comsol_mcp.spatial import synthesize_mock_boundaries
+from comsol_mcp.spatial import synthesize_mock_boundaries, synthesize_mock_domains
 
 
 @dataclass
@@ -116,7 +121,11 @@ class MockBackend:
             component_tag=component_tag,
             geom_tag=geom_tag,
             recorder=recorder,
-            bounds=[0.0, 0.1, 0.0, 0.1] if dim == 2 else [0.0, 0.1, 0.0, 0.1, 0.0, 0.1],
+            bounds=(
+                [0.0, 0.1]
+                if dim == 1
+                else ([0.0, 0.1, 0.0, 0.1] if dim == 2 else [0.0, 0.1, 0.0, 0.1, 0.0, 0.1])
+            ),
         )
         return ok_response(
             {
@@ -282,6 +291,97 @@ class MockBackend:
         state.recorder.record_params(params)
         return ok_response({"model_id": model_id, "params": dict(state.params)}, warnings=warnings)
 
+    @classmethod
+    def _eval_expr_scalar(cls, raw: Any, params: dict[str, str]) -> float | None:
+        text = str(raw).strip()
+        if not text:
+            return None
+        cleaned = re.sub(r"\s*\[[^\]]+\]\s*$", "", text).strip()
+        if cleaned in params:
+            return cls._eval_expr_scalar(params[cleaned], params)
+
+        ops: dict[type[ast.operator], Any] = {
+            ast.Add: operator.add,
+            ast.Sub: operator.sub,
+            ast.Mult: operator.mul,
+            ast.Div: operator.truediv,
+        }
+        uops: dict[type[ast.unaryop], Any] = {
+            ast.UAdd: operator.pos,
+            ast.USub: operator.neg,
+        }
+
+        def _eval_node(node: ast.AST) -> float:
+            if isinstance(node, ast.Expression):
+                return _eval_node(node.body)
+            if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+                return float(node.value)
+            if isinstance(node, ast.Name):
+                val = cls._parse_scalar(node.id, params)
+                if val is None:
+                    raise ValueError(f"Unknown param {node.id}")
+                return val
+            if isinstance(node, ast.UnaryOp) and type(node.op) in uops:
+                return float(uops[type(node.op)](_eval_node(node.operand)))
+            if isinstance(node, ast.BinOp) and type(node.op) in ops:
+                rhs = _eval_node(node.right)
+                if isinstance(node.op, ast.Div) and rhs == 0.0:
+                    raise ValueError("Division by zero")
+                return float(ops[type(node.op)](_eval_node(node.left), rhs))
+            raise ValueError("Unsupported AST node")
+
+        try:
+            tree = ast.parse(cleaned, mode="eval")
+            return _eval_node(tree)
+        except Exception:
+            return cls._parse_scalar(text, params)
+
+    @classmethod
+    def _extract_mock_geometry_layout(
+        cls, state: _MockModelState
+    ) -> tuple[list[float], list[float] | None, list[list[float]] | None]:
+        if state.dim == 1:
+            coords_1d: list[float] | None = None
+            for prim in state.primitives:
+                if prim.get("shape") == "Interval":
+                    raw_coords = prim.get("properties", {}).get("coord")
+                    if isinstance(raw_coords, list) and len(raw_coords) >= 2:
+                        parsed_c = [cls._eval_expr_scalar(v, state.params) for v in raw_coords]
+                        if all(v is not None for v in parsed_c):
+                            coords_1d = sorted(float(v) for v in parsed_c if v is not None)
+            if coords_1d:
+                return [coords_1d[0], coords_1d[-1]], coords_1d, None
+            b0 = float(state.bounds[0]) if state.bounds else 0.0
+            b1 = float(state.bounds[1]) if len(state.bounds) > 1 else 0.1
+            return [b0, b1], [b0, b1], None
+
+        layer_boxes: list[list[float]] = []
+        for prim in state.primitives:
+            shape = prim.get("shape")
+            props = prim.get("properties", {})
+            if shape in {"Block", "Rectangle"} and isinstance(props.get("size"), list):
+                sz = [cls._eval_expr_scalar(v, state.params) for v in props["size"][: state.dim]]
+                pos_raw = (
+                    props.get("pos") if isinstance(props.get("pos"), list) else ["0"] * state.dim
+                )
+                pos = [cls._eval_expr_scalar(v, state.params) or 0.0 for v in pos_raw[: state.dim]]
+                if len(sz) == state.dim and all(v is not None and v > 0 for v in sz):
+                    box: list[float] = []
+                    for d_idx in range(state.dim):
+                        p_val = float(pos[d_idx]) if d_idx < len(pos) else 0.0
+                        s_val = float(sz[d_idx])  # type: ignore[arg-type]
+                        box.extend([p_val, p_val + s_val])
+                    layer_boxes.append(box)
+
+        if layer_boxes:
+            global_bounds: list[float] = []
+            for d_idx in range(state.dim):
+                global_bounds.append(min(b[2 * d_idx] for b in layer_boxes))
+                global_bounds.append(max(b[2 * d_idx + 1] for b in layer_boxes))
+            return global_bounds, None, layer_boxes
+
+        return list(state.bounds), None, None
+
     def geom_add_primitive(
         self,
         model_id: str,
@@ -302,13 +402,8 @@ class MockBackend:
         entry = {"shape": shape, "tag": tag, "geom_tag": geom_tag, "properties": dict(properties)}
         state.primitives.append(entry)
         state.invalidate_geometry()
-        if shape == "Block" and isinstance(properties.get("size"), list):
-            try:
-                dims = [float(x) for x in properties["size"][:3]]
-                if len(dims) == 3 and all(d > 0 for d in dims):
-                    state.bounds = [0.0, dims[0], 0.0, dims[1], 0.0, dims[2]]
-            except (ValueError, TypeError):
-                pass
+        new_bounds, _, _ = self._extract_mock_geometry_layout(state)
+        state.bounds = new_bounds
         state.recorder.record_primitive(shape, tag, properties)
         return ok_response(
             {"model_id": model_id, "primitive": entry},
@@ -373,13 +468,28 @@ class MockBackend:
         state.invalidate_geometry()
         state.geom_tag = geom_tag
         state.geom_built = True
-        state.boundary_catalog = synthesize_mock_boundaries(state.bounds, state.dim)
-        state.recorder.record_geom_build()
-        counts = (
-            {"domains": 1, "boundaries": 6, "edges": 12, "vertices": 8}
-            if state.dim == 3
-            else {"domains": 1, "boundaries": 4, "vertices": 4}
+        bounds, coords_1d, layer_boxes = self._extract_mock_geometry_layout(state)
+        state.bounds = bounds
+        state.domain_catalog = synthesize_mock_domains(
+            bounds, state.dim, coords_1d=coords_1d, layer_boxes=layer_boxes
         )
+        state.boundary_catalog = synthesize_mock_boundaries(
+            bounds, state.dim, coords_1d=coords_1d, layer_boxes=layer_boxes
+        )
+        state.recorder.record_geom_build()
+        n_dom = len(state.domain_catalog)
+        n_bnd = len(state.boundary_catalog)
+        if state.dim == 1:
+            counts = {"domains": n_dom, "boundaries": n_bnd, "edges": n_dom, "vertices": n_bnd}
+        elif state.dim == 2:
+            counts = {"domains": n_dom, "boundaries": n_bnd, "vertices": max(n_bnd, 4)}
+        else:
+            counts = {
+                "domains": n_dom,
+                "boundaries": n_bnd,
+                "edges": 12 if n_dom == 1 else 4 + 8 * n_dom,
+                "vertices": 8 if n_dom == 1 else 4 + 4 * n_dom,
+            }
         return ok_response(
             {
                 "model_id": model_id,
@@ -387,6 +497,8 @@ class MockBackend:
                 "built": True,
                 "entities": counts,
                 "bounding_box": list(state.bounds),
+                "domains": list(state.domain_catalog),
+                "domain_catalog_truncated": False,
                 "boundaries": list(state.boundary_catalog),
                 "boundary_catalog_truncated": False,
             },
@@ -477,6 +589,9 @@ class MockBackend:
         if not merged:
             return err_response("Material properties cannot be empty without a preset.")
 
+        _, _, mat_warnings = normalize_material_properties(merged)
+        warnings.extend(mat_warnings)
+
         entry = {
             "tag": tag,
             "label": label,
@@ -490,16 +605,52 @@ class MockBackend:
         )
         return ok_response({"model_id": model_id, "material": entry}, warnings=warnings)
 
+    @staticmethod
+    def _mock_default_features(interface: str) -> list[str]:
+        defaults = {
+            "WaterElectrolyzer": ["icph1", "ecph1", "h2gasph1", "o2gasph1", "dcont1"],
+            "SecondaryCurrentDistribution": ["ice1", "ins1", "init1", "dcont1"],
+            "PrimaryCurrentDistribution": ["ice1", "ins1", "init1", "dcont1"],
+            "HeatTransfer": ["solid1", "init1", "ins1"],
+            "SolidMechanics": ["lemm1", "free1", "init1"],
+            "Electrostatics": ["ccn1", "zc1", "init1"],
+            "LaminarFlow": ["fp1", "init1", "wallbc1"],
+        }
+        return list(defaults.get(interface, ["init1"]))
+
+    @staticmethod
+    def _mock_sub_features(feature_type: str) -> list[dict[str, str]]:
+        mapping = {
+            "ElectrodeSurface": [
+                {"tag": "lc1", "type": "LoadCycle"},
+                {"tag": "er1", "type": "ElectrodeReaction"},
+            ],
+            "H2ElectrodeSurface": [{"tag": "h2er1", "type": "H2ElectrodeReaction"}],
+            "O2ElectrodeSurface": [{"tag": "o2er1", "type": "O2ElectrodeReaction"}],
+            "ThinH2GasDiffusionElectrode": [
+                {"tag": "th2gder1", "type": "ThinH2GasDiffusionElectrodeReaction"}
+            ],
+            "ThinO2GasDiffusionElectrode": [
+                {"tag": "to2gder1", "type": "ThinO2GasDiffusionElectrodeReaction"}
+            ],
+        }
+        return list(mapping.get(feature_type, []))
+
     def physics_add(
         self,
         model_id: str,
         tag: str,
         interface: str,
         geom_tag: str = "geom1",
+        selection_mode: str = "all",
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
+        properties: dict[str, dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         try:
             tag = validate_tag(tag, "tag")
             geom_tag = validate_tag(geom_tag, "geom_tag")
+            selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
         except ValueError as exc:
             return err_response(str(exc))
 
@@ -513,16 +664,31 @@ class MockBackend:
         )
         if errors:
             return err_response(errors, warnings=warnings)
-        state.physics[tag] = {
+        props, phys_warnings = normalize_physics_properties(resolved, properties)
+        warnings.extend(phys_warnings)
+        entry: dict[str, Any] = {
             "tag": tag,
             "interface": resolved,
             "geom_tag": geom_tag,
+            "default_features": self._mock_default_features(resolved),
+            "properties": props,
             "boundaries": [],
         }
+        if selection_mode != "all" or selection_name is not None or entities is not None:
+            entry["selection"] = selection.model_dump()
+        state.physics[tag] = entry
         state.solved = False
-        state.recorder.record_physics(tag, resolved, geom_tag)
+        state.recorder.record_physics(
+            tag,
+            resolved,
+            geom_tag,
+            selection_mode=selection.mode,
+            selection_name=selection.name,
+            entities=selection.entities,
+            properties=props,
+        )
         return ok_response(
-            {"model_id": model_id, "physics": state.physics[tag]},
+            {"model_id": model_id, "physics": entry},
             warnings=warnings,
             next_steps=[f"Add boundary conditions to '{tag}' with boundary_add."],
         )
@@ -551,17 +717,35 @@ class MockBackend:
         feature_type: str,
         dim: int,
         properties: dict[str, Any],
-        selection_mode: str = "all",
+        selection_mode: str | None = None,
         selection_name: str | None = None,
         entities: list[int] | None = None,
         inspection_id: str | None = None,
+        parent_feature: str | None = None,
+        mode: str = "upsert",
     ) -> dict[str, Any]:
         try:
             physics_tag = validate_tag(physics_tag, "physics_tag")
             feature_tag = validate_tag(feature_tag, "feature_tag")
-            selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
+            parent_segs = (
+                [validate_tag(seg, "parent_feature") for seg in parent_feature.split("/")]
+                if parent_feature
+                else []
+            )
+            no_sel_given = (
+                selection_mode is None and selection_name is None and entities is None
+            )
+            if no_sel_given and (parent_feature is not None or mode == "update"):
+                selection: SelectionRef | None = None
+            else:
+                selection = SelectionRef.from_parts(
+                    selection_mode or "all", selection_name, entities
+                )
         except ValueError as exc:
             return err_response(str(exc))
+
+        if mode not in {"upsert", "create", "update"}:
+            return err_response(f"Unsupported mode '{mode}'. Use 'upsert', 'create', or 'update'.")
 
         state = self._get(model_id)
         if state is None:
@@ -570,32 +754,104 @@ class MockBackend:
         if phys is None:
             return err_response(f"Unknown physics_tag '{physics_tag}'.")
 
-        try:
-            check_faces(state, phys["geom_tag"], dim, selection, inspection_id)
-        except ValueError as exc:
-            return err_response(str(exc))
-        resolved_type, warnings = validate_boundary_tag(phys["interface"], feature_type)
-        for prop_val in properties.values():
+        default_feats = set(phys.get("default_features") or [])
+        existing_top = {
+            b["tag"]: b for b in phys["boundaries"] if b.get("parent_feature") is None
+        }
+        if parent_segs:
+            root_seg = parent_segs[0]
+            if root_seg not in default_feats and root_seg not in existing_top:
+                return err_response(
+                    f"Unknown parent feature segment '{root_seg}' in '{parent_feature}' "
+                    f"under physics '{physics_tag}'."
+                )
+
+        existing_at_level = {
+            b["tag"]: b
+            for b in phys["boundaries"]
+            if b.get("parent_feature") == parent_feature
+        }
+        auto_subs_at_parent: set[str] = set()
+        if len(parent_segs) == 1 and parent_segs[0] in existing_top:
+            auto_subs_at_parent = {
+                s["tag"] for s in existing_top[parent_segs[0]].get("sub_features", [])
+            }
+        elif not parent_segs:
+            auto_subs_at_parent = default_feats
+
+        exists_already = feature_tag in existing_at_level or feature_tag in auto_subs_at_parent
+        if exists_already and mode == "create":
+            return err_response(
+                f"Feature '{feature_tag}' already exists under '{parent_feature or physics_tag}'."
+            )
+        if not exists_already and mode == "update":
+            return err_response(
+                f"Feature '{feature_tag}' does not exist under '{parent_feature or physics_tag}'."
+            )
+
+        if selection is not None and not parent_segs:
+            try:
+                check_faces(state, phys["geom_tag"], dim, selection, inspection_id)
+            except ValueError as exc:
+                return err_response(str(exc))
+
+        if feature_type.strip():
+            resolved_type, warnings = validate_boundary_tag(phys["interface"], feature_type)
+        elif feature_tag in existing_at_level:
+            resolved_type = str(existing_at_level[feature_tag]["type"])
+            warnings = []
+        else:
+            resolved_type = feature_tag
+            warnings = []
+
+        norm_props, w_props = normalize_feature_properties(
+            phys["interface"], resolved_type, properties
+        )
+        warnings.extend(w_props)
+        for prop_val in norm_props.values():
             warnings.extend(lint_expression(str(prop_val)))
 
-        bc = {
+        sub_features = (
+            existing_at_level[feature_tag].get("sub_features", [])
+            if feature_tag in existing_at_level
+            else self._mock_sub_features(resolved_type)
+        )
+        sel_dump = selection.model_dump() if selection is not None else None
+        bc: dict[str, Any] = {
             "tag": feature_tag,
             "type": resolved_type,
             "dim": dim,
-            "properties": dict(properties),
-            "selection": selection.model_dump(),
+            "parent_feature": parent_feature,
+            "mode": mode,
+            "updated": exists_already,
+            "properties": dict(norm_props),
+            "sub_features": sub_features,
+            "selection": sel_dump,
         }
-        phys["boundaries"].append(bc)
+        replaced = False
+        for idx, old in enumerate(phys["boundaries"]):
+            if old.get("tag") == feature_tag and old.get("parent_feature") == parent_feature:
+                bc["properties"] = {**old.get("properties", {}), **norm_props}
+                if bc["selection"] is None:
+                    bc["selection"] = old.get("selection")
+                phys["boundaries"][idx] = bc
+                replaced = True
+                break
+        if not replaced:
+            phys["boundaries"].append(bc)
+
         state.solved = False
         state.recorder.record_boundary(
             physics_tag,
             feature_tag,
             resolved_type,
             dim,
-            properties,
-            selection.mode,
-            selection.name,
-            selection.entities,
+            norm_props,
+            selection.mode if selection is not None else None,
+            selection.name if selection is not None else None,
+            selection.entities if selection is not None else None,
+            parent_feature=parent_feature,
+            mode=mode,
         )
         return ok_response({"model_id": model_id, "boundary": bc}, warnings=warnings)
 
@@ -672,7 +928,7 @@ class MockBackend:
 
         preset_map = {"coarse": 7, "normal": 5, "fine": 4, "finer": 3}
         hauto = preset_map.get(preset.lower()) if preset else None
-        element_type = "FreeTet" if state.dim == 3 else "FreeTri"
+        element_type = "FreeTet" if state.dim == 3 else ("FreeTri" if state.dim == 2 else "Edge")
         state.solved = False
         state.mesh = {
             "built": True,
@@ -681,7 +937,7 @@ class MockBackend:
             "hmax": hmax,
             "hmin": hmin,
             "element_type": element_type,
-            "num_elements": 1240 if state.dim == 3 else 360,
+            "num_elements": 1240 if state.dim == 3 else (360 if state.dim == 2 else 100),
             "min_quality": 0.64,
             "local_refinements": list(local_refinements or []),
         }
@@ -704,6 +960,7 @@ class MockBackend:
         study_tag: str = "std1",
         study_type: str = "Stationary",
         step_params: dict[str, Any] | None = None,
+        steps: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         try:
             study_tag = validate_tag(study_tag, "study_tag")
@@ -713,38 +970,81 @@ class MockBackend:
         state = self._get(model_id)
         if state is None:
             return self._missing_model(model_id)
-        if study_type not in STUDY_TYPES:
-            return err_response(
-                f"Unsupported study_type '{study_type}'.",
-                data={"supported_studies": sorted(STUDY_TYPES.keys())},
+
+        if steps is None:
+            if study_type not in STUDY_TYPES:
+                return err_response(
+                    f"Unsupported study_type '{study_type}'.",
+                    data={"supported_studies": sorted(STUDY_TYPES.keys())},
+                )
+            if not state.mesh.get("built"):
+                return err_response("Mesh must be built before solving (call mesh_build).")
+            for previous in state.studies:
+                if previous["study_tag"] == study_tag and previous["study_type"] != study_type:
+                    return err_response(
+                        f"Study '{study_tag}' already uses {previous['study_type']}. "
+                        f"Use a new study_tag for {study_type}."
+                    )
+            study_entry = {
+                "study_tag": study_tag,
+                "study_type": study_type,
+                "step_params": dict(step_params or {}),
+            }
+            state.studies.append(study_entry)
+            state.solved = True
+            state.recorder.record_study_solve(study_tag, study_type, step_params)
+            return ok_response(
+                {
+                    "model_id": model_id,
+                    "study_tag": study_tag,
+                    "study_type": study_type,
+                    "solved": True,
+                    "backend": "mock",
+                },
+                next_steps=["Inspect fields via field_evaluate or export via result_export."],
             )
+
+        step_specs: list[dict[str, Any]] = []
+        for idx, item in enumerate(steps, start=1):
+            try:
+                stag = validate_tag(str(item.get("tag") or f"step{idx}"), "study_step.tag")
+            except ValueError as exc:
+                return err_response(str(exc))
+            stype = str(item.get("type", study_type))
+            if stype not in STUDY_TYPES:
+                return err_response(
+                    f"Unsupported study_type '{stype}'.",
+                    data={"supported_studies": sorted(STUDY_TYPES.keys())},
+                )
+            step_specs.append(
+                {"tag": stag, "type": stype, "params": dict(item.get("params") or {})}
+            )
+        if not step_specs:
+            return err_response("'steps' cannot be empty when provided.")
         if not state.mesh.get("built"):
             return err_response("Mesh must be built before solving (call mesh_build).")
 
-        for previous in state.studies:
-            if previous["study_tag"] == study_tag and previous["study_type"] != study_type:
-                return err_response(
-                    f"Study '{study_tag}' already uses {previous['study_type']}. "
-                    f"Use a new study_tag for {study_type}."
-                )
-
-        study_entry = {
+        multi_study_entry: dict[str, Any] = {
             "study_tag": study_tag,
-            "study_type": study_type,
-            "step_params": dict(step_params or {}),
+            "study_type": step_specs[-1]["type"],
+            "step_params": dict(step_specs[-1]["params"]),
+            "steps": step_specs,
         }
-        state.studies.append(study_entry)
+        state.studies.append(multi_study_entry)
         state.solved = True
-        state.recorder.record_study_solve(study_tag, study_type, step_params)
+        state.recorder.record_study_solve(study_tag, study_type, step_params, steps=step_specs)
         return ok_response(
             {
                 "model_id": model_id,
                 "study_tag": study_tag,
-                "study_type": study_type,
+                "study_type": step_specs[-1]["type"],
+                "steps": step_specs,
                 "solved": True,
                 "backend": "mock",
             },
-            next_steps=["Inspect fields via field_evaluate or export via result_export."],
+            next_steps=[
+                "Inspect fields via field_evaluate, integrate via field_integrate, or export via result_export."
+            ],
         )
 
     @staticmethod
@@ -754,7 +1054,7 @@ class MockBackend:
         entity_ids: set[int] = set()
         for phys in state.physics.values():
             for bc in phys.get("boundaries", []):
-                sel = bc.get("selection", {})
+                sel = bc.get("selection") or {}
                 if sel.get("mode") == "entities" and sel.get("entities"):
                     entity_ids.update(int(x) for x in sel["entities"])
         if entity_ids and entity_ids.issubset({3, 4}):
@@ -806,10 +1106,69 @@ class MockBackend:
 
         return 300.0, 400.0
 
+    @classmethod
+    def _resolve_electrolyzer_metrics(
+        cls, state: _MockModelState, span: float
+    ) -> tuple[float, float, float, float]:
+        voltages: list[float] = []
+        eeq_vals: list[float] = []
+        sigmal: float | None = None
+        for phys in state.physics.values():
+            for bc in phys.get("boundaries", []):
+                props = bc.get("properties", {})
+                for key in ("phisext0", "phisbnd"):
+                    if key in props:
+                        v = cls._eval_expr_scalar(props[key], state.params)
+                        if v is not None:
+                            voltages.append(v)
+                if "Eeq" in props:
+                    eq = cls._eval_expr_scalar(props["Eeq"], state.params)
+                    if eq is not None:
+                        eeq_vals.append(eq)
+                if "sigmal" in props and sigmal is None:
+                    s = cls._eval_expr_scalar(props["sigmal"], state.params)
+                    if s is not None and s > 0:
+                        sigmal = s
+        if sigmal is None:
+            for mat in state.materials:
+                for key in ("sigmal", "electrolyteconductivity"):
+                    if key in mat.get("properties", {}):
+                        s = cls._eval_expr_scalar(mat["properties"][key], state.params)
+                        if s is not None and s > 0:
+                            sigmal = s
+                            break
+        if sigmal is None:
+            sigmal = 10.0
+
+        if len(voltages) >= 2:
+            e_cell = abs(max(voltages) - min(voltages))
+        elif len(voltages) == 1:
+            e_cell = abs(voltages[0])
+        else:
+            parsed_ecell: float | None = None
+            for pname in ("E_cell", "V_cell", "E_app"):
+                if pname in state.params:
+                    parsed_ecell = cls._eval_expr_scalar(state.params[pname], state.params)
+                    break
+            e_cell = parsed_ecell if parsed_ecell is not None else 1.8
+
+        e_rev = abs(max(eeq_vals) - min(eeq_vals)) if len(eeq_vals) >= 2 else 1.23
+        eta = max(e_cell - e_rev, 0.0)
+        r_ohm = max(span / max(sigmal, 1e-6), 1e-5)
+        j_cell = (eta / r_ohm) * (eta / (eta + 0.15)) if eta > 0 else 0.0
+        return e_cell, e_rev, sigmal, j_cell
+
     def _synthesize_field(
         self, state: _MockModelState, expr: str
     ) -> tuple[np.ndarray, np.ndarray]:
-        if state.dim == 2:
+        if state.dim == 1:
+            x0, x1 = float(state.bounds[0]), float(state.bounds[1])
+            xs = np.linspace(x0, x1, 41)
+            coords = xs[:, None]
+            axis = 0
+            span = max(x1 - x0, 1e-9)
+            origin = x0
+        elif state.dim == 2:
             x0, x1, y0, y1 = state.bounds[:4]
             xs = np.linspace(x0, x1, 15)
             ys = np.linspace(y0, y1, 15)
@@ -831,9 +1190,38 @@ class MockBackend:
 
         t_norm = (coords[:, axis] - origin) / span
         key = expr.strip().lower()
+        e_cell, _e_rev, sigmal, j_cell = self._resolve_electrolyzer_metrics(state, span)
+        has_ech = any(mp.get("coupling") == "ElectrochemicalHeating" for mp in state.multiphysics)
+
         if key in {"t", "temperature"}:
             t_min, t_max = self._resolve_temperature_bounds(state)
-            vals = t_min + (t_max - t_min) * t_norm
+            if has_ech and t_min == 300.0 and t_max == 400.0:
+                t_bcs = [
+                    self._eval_expr_scalar(bc.get("properties", {}).get("T0"), state.params)
+                    for phys in state.physics.values()
+                    for bc in phys.get("boundaries", [])
+                    if bc.get("type") == "TemperatureBoundary"
+                ]
+                t_base = next((v for v in t_bcs if v is not None), 333.15)
+                dt_peak = max(0.05, (j_cell * max(e_cell - 1.481, 0.05)) * span * 0.05)
+                vals = t_base + dt_peak * (1.0 - (2.0 * t_norm - 1.0) ** 2)
+            else:
+                vals = t_min + (t_max - t_min) * t_norm
+                if has_ech:
+                    dt_peak = max(0.05, (j_cell * max(e_cell - 1.481, 0.05)) * span * 0.05)
+                    vals = vals + dt_peak * np.sin(np.pi * t_norm)
+        elif key in {"phil", "we.phil", "cd.phil"}:
+            ohm_drop = j_cell * span / max(sigmal, 1e-6)
+            vals = 0.08 + ohm_drop * t_norm
+        elif key in {"phis", "we.phis"}:
+            vals = e_cell * t_norm
+        elif key in {"cd.ilx", "we.ilx", "we.isx", "cd.itot", "we.itot", "cd.iloc"}:
+            sign = -1.0 if key.endswith("lx") or key.endswith("sx") else 1.0
+            vals = np.full(coords.shape[0], sign * j_cell, dtype=float)
+        elif key in {"cd.ily", "we.ily", "cd.ilz", "we.ilz"}:
+            vals = -j_cell * (0.4 + 0.6 * np.sin(np.pi * t_norm))
+        elif "sqrt" in key or "normil" in key:
+            vals = j_cell * (0.65 + 0.55 * (1.0 - (2.0 * t_norm - 1.0) ** 2))
         elif key in {"v", "es.v"}:
             vals = 10.0 * t_norm
         elif "disp" in key or key in {"u", "v_disp", "w"}:
@@ -879,6 +1267,89 @@ class MockBackend:
             }
         )
         return ok_response(result)
+
+    def field_integrate(
+        self,
+        model_id: str,
+        expr: str,
+        operation: str = "integral",
+        entity_dim: int | None = None,
+        unit: str | None = None,
+        selection_mode: str = "all",
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
+        dataset_tag: str | None = None,
+        solution_index: int | None = None,
+    ) -> dict[str, Any]:
+        op = operation.strip().lower()
+        if op not in {"integral", "average", "point", "global"}:
+            return err_response(
+                f"Unsupported operation '{operation}'. Use 'integral', 'average', 'point', or 'global'."
+            )
+        state = self._get(model_id)
+        if state is None:
+            return self._missing_model(model_id)
+        if not state.solved:
+            return err_response("Model has not been solved yet (call study_solve first).")
+
+        int_types = {1: "IntLine", 2: "IntSurface", 3: "IntVolume"}
+        av_types = {1: "AvLine", 2: "AvSurface", 3: "AvVolume"}
+        edim = entity_dim if entity_dim is not None else max(state.dim - 1, 0)
+        if op == "global":
+            num_type = "EvalGlobal"
+        elif op == "point":
+            num_type = "EvalPoint"
+            edim = 0
+        elif op == "integral":
+            if edim not in int_types:
+                return err_response(f"Integral requires entity_dim 1, 2, or 3 (got {edim}).")
+            num_type = int_types[edim]
+        else:
+            if edim not in av_types:
+                return err_response(f"Average requires entity_dim 1, 2, or 3 (got {edim}).")
+            num_type = av_types[edim]
+
+        try:
+            self._check_source(dataset_tag, solution_index)
+            selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
+        except ValueError as exc:
+            return err_response(str(exc))
+
+        _, vals = self._synthesize_field(state, expr)
+        finite = vals[np.isfinite(vals)]
+        mean_val = float(np.mean(finite)) if finite.size > 0 else 0.0
+        if op in {"average", "point", "global"}:
+            out_val = mean_val
+        else:
+            measure = 1.0
+            catalog = state.domain_catalog if edim == state.dim else state.boundary_catalog
+            if catalog:
+                if selection.mode == "entities" and selection.entities:
+                    selected = [item for item in catalog if int(item["id"]) in set(selection.entities)]
+                else:
+                    selected = catalog
+                if selected:
+                    measure = sum(max(float(item.get("measure", 0.0)), 0.0) for item in selected)
+                    if measure <= 0.0:
+                        measure = 1.0
+            out_val = mean_val * measure
+
+        return ok_response(
+            {
+                **self._dataset(state),
+                "solution_index": 1,
+                "model_id": model_id,
+                "expr": expr,
+                "operation": op,
+                "entity_dim": edim,
+                "num_type": num_type,
+                "unit": unit,
+                "value": float(out_val),
+                "values": [float(out_val)],
+                "backend": "mock",
+                "model_fingerprint": model_tree_fingerprint(state.to_tree()),
+            }
+        )
 
     def result_export(
         self,

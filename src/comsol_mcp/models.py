@@ -99,6 +99,14 @@ class LocalSizeSpec(BaseModel):
     entities: list[int] | None = None
 
 
+class StudyStepSpec(BaseModel):
+    """Single step in a multi-step COMSOL study sequence."""
+
+    tag: str = "step1"
+    type: str = "Stationary"
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
 @dataclass(slots=True)
 class ModelSummary:
     """Lightweight summary metadata for an open COMSOL model."""

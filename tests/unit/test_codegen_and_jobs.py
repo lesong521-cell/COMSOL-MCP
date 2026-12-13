@@ -58,6 +58,66 @@ def test_script_recorder_generates_client_server_mph_script() -> None:
     assert "pymodel.solve(study_node)" in script
 
 
+def test_script_recorder_generates_electrolyzer_multistep_script() -> None:
+    rec = ScriptRecorder(model_name="Electrolyzer1D", dim=1)
+    rec.record_params({"L1": "200e-6 [m]", "E_cell": "1.8 [V]"})
+    rec.record_primitive("Interval", "i1", {"specify": "coord", "coord": ["0", "L1"]})
+    rec.record_geom_build()
+    rec.record_material("mat1", "KOH", {"density": "1280 [kg/m^3]", "sigmal": "60 [S/m]"}, "all")
+    rec.record_physics(
+        "we",
+        "WaterElectrolyzer",
+        "geom1",
+        properties={"DefaultElectrodeReactionSettings": {"ChargeCarryingIon": "Hydroxide"}},
+    )
+    rec.record_boundary(
+        "we",
+        "pot1",
+        "ElectricPotential",
+        0,
+        {"phisbnd": "E_cell"},
+        "entities",
+        entities=[2],
+        parent_feature="ecph1",
+        mode="create",
+    )
+    rec.record_boundary(
+        "we",
+        "h2er1",
+        "H2ElectrodeReaction",
+        0,
+        {"i0_ref": "10 [A/m^2]"},
+        None,
+        parent_feature="h2es1",
+        mode="update",
+    )
+    rec.record_coupling(
+        "ech1",
+        "ElectrochemicalHeating",
+        {"ECHeat_physics": "we", "Heat_physics": "ht"},
+    )
+    rec.record_mesh("mesh1", preset_hauto=4, element_type="Edge")
+    rec.record_study_solve(
+        "std1",
+        "Stationary",
+        steps=[
+            {"tag": "cdi", "type": "CurrentDistributionInitialization", "params": {}},
+            {"tag": "stat", "type": "Stationary", "params": {}},
+        ],
+    )
+    script = rec.render()
+    compile(script, "<electrolyzer_codegen>", "exec")
+    assert "ElectrolyteConductivity" in script
+    assert "phys_we.prop('DefaultElectrodeReactionSettings').set('ChargeCarryingIon', 'Hydroxide')" in script
+    assert "parent_we_ecph1 = phys_we.feature('ecph1')" in script
+    assert "parent_we_h2es1.feature('h2er1')" in script
+    assert "comp.multiphysics().create('ech1', 'ElectrochemicalHeating', 'geom1')" in script
+    assert "mesh.create('el1', 'Edge')" in script
+    assert "std.create('cdi', 'CurrentDistributionInitialization')" in script
+    assert "std.create('stat', 'Stationary')" in script
+    assert "pymodel.solve(study_node)" in script
+
+
 def test_job_manager_runs_async_and_tracks_failure() -> None:
     jm = JobManager()
     try:

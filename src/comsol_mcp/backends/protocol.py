@@ -87,6 +87,10 @@ class ComsolBackend(Protocol):
         tag: str,
         interface: str,
         geom_tag: str = "geom1",
+        selection_mode: str = "all",
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
+        properties: dict[str, dict[str, Any]] | None = None,
     ) -> dict[str, Any]: ...
 
     def boundary_inspect(
@@ -103,10 +107,12 @@ class ComsolBackend(Protocol):
         feature_type: str,
         dim: int,
         properties: dict[str, Any],
-        selection_mode: str = "all",
+        selection_mode: str | None = None,
         selection_name: str | None = None,
         entities: list[int] | None = None,
         inspection_id: str | None = None,
+        parent_feature: str | None = None,
+        mode: str = "upsert",
     ) -> dict[str, Any]: ...
 
     def multiphysics_add(
@@ -133,6 +139,7 @@ class ComsolBackend(Protocol):
         study_tag: str = "std1",
         study_type: str = "Stationary",
         step_params: dict[str, Any] | None = None,
+        steps: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]: ...
 
     def field_evaluate(
@@ -142,6 +149,20 @@ class ComsolBackend(Protocol):
         unit: str | None = None,
         points: list[list[float]] | None = None,
         stats_only: bool = False,
+        dataset_tag: str | None = None,
+        solution_index: int | None = None,
+    ) -> dict[str, Any]: ...
+
+    def field_integrate(
+        self,
+        model_id: str,
+        expr: str,
+        operation: str = "integral",
+        entity_dim: int | None = None,
+        unit: str | None = None,
+        selection_mode: str = "all",
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
         dataset_tag: str | None = None,
         solution_index: int | None = None,
     ) -> dict[str, Any]: ...

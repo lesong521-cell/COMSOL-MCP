@@ -37,10 +37,18 @@ RECIPES = {
             ("solid_tag", "SolidMechanics", "Structure_physics"),
         ),
     ),
+    "ElectrochemicalHeating": Recipe(
+        "ElectrochemicalHeating",
+        (
+            ("echem_tag", "SecondaryCurrentDistribution", "ECHeat_physics"),
+            ("heat_tag", "HeatTransfer", "Heat_physics"),
+        ),
+    ),
 }
 ALIASES = {
     "NonisothermalFlow": "NonIsothermalFlow",
     "AcousticStructure": "AcousticStructureBoundary",
+    "ElectrochemicalHeat": "ElectrochemicalHeating",
 }
 
 
@@ -83,6 +91,16 @@ def resolve_coupling(
             if interface == "HeatTransferInFluids":
                 # Imported conjugate models can also have fluid domains under HeatTransfer.
                 compatible.add("HeatTransfer")
+            elif name == "ElectrochemicalHeating" and key == "ECHeat_physics":
+                compatible = {
+                    "WaterElectrolyzer",
+                    "SecondaryCurrentDistribution",
+                    "PrimaryCurrentDistribution",
+                    "TertiaryCurrentDistributionNernstPlanck",
+                    "LithiumIonBatteryMPH",
+                }
+            elif name == "ElectrochemicalHeating" and key == "Heat_physics":
+                compatible.add("HeatTransferInFluids")
             candidates = [
                 t
                 for t, p in physics.items()

@@ -74,6 +74,13 @@ Live benchmarks cover specific models on 6.4. Check modules with comsol_doctor(c
 - Use FrequencyDomain with plist="c_const/(800[nm]) c_const/(600[nm])".
   Export real(ewfd.Ey) and imag(ewfd.Ey) at the same one-based solution_index.
   Subtract the unit incident field at the input before squaring its magnitude.
+
+## 9. Water Electrolyzers & Electrochemistry (`WaterElectrolyzer`, `SecondaryCurrentDistribution`)
+- **Geometry**: 1D MEA stacks use `Interval` (`coord: ["0", "L_gdl", "L_gdl+L_mem", "2*L_gdl+L_mem"]`), 2D/3D rib-channel cells use `Rectangle` / `Block` arrays. `geom_build` returns both `domains` and `boundaries`.
+- **Material conductivity (`sigmal`)**: `material_define` automatically routes `sigmal` / `nafion_117` / `koh_30wt` into BOTH `def` (for `oxide.def.sigmal`) and `ElectrolyteConductivity` (for native `from_mat`).
+- **WaterElectrolyzer thermodynamics (6.4)**: `physics_add` auto-sets `DefaultElectrodeReactionSettings.OperationMode="Electrolyzer"` and `H2GasMixture/O2GasMixture.H2O="1"` unless overridden (the raw Java API defaults to `FuelCell` and `H2O="0"`).
+- **Sub-feature configuration**: `boundary_add(..., parent_feature="es_ano/er1", mode="update")` or `"ecph1/pot1"` configures nested reaction kinetics (`i0_ref`, `alphaa`/`alphac` without underscores) and applied cell voltage without touching read-only parent selections.
+- **Multiphysics & solve**: Couple electrochemistry/electrolyzer heat sources to `HeatTransfer` via `multiphysics_add(..., coupling="ElectrochemicalHeating")`. Solve with 2-step `study_solve(steps=[{"tag":"cdi","type":"CurrentDistributionInitialization"},{"tag":"stat","type":"Stationary"}])` and integrate total electrode current (`we.itot`, `cd.itot`) with `field_integrate`.
 """
 
 
@@ -90,8 +97,8 @@ def get_troubleshooting_markdown() -> str:
    - *Fix*: Call `geom_build`, then `boundary_inspect`. Pass its `inspection_id` with numbered boundaries. Read the spatial catalog (`x_min`, `x_max`, `centroid`, `bbox`), or use `selection_create` and check `matched_entities`.
 
 3. **`material.set(...)` throws a Java property error**
-   - *Cause*: COMSOL stores material data in property groups such as `def` and `RefractiveIndex`.
-   - *Fix*: Use `material_define` (supports 12 built-in presets: `aluminum`, `copper`, `steel`, `silicon`, `water`, `air`, `titanium`, `gold`, `silver`, `glass`, `fr4`, `pdms`).
+   - *Cause*: COMSOL stores material data in property groups such as `def`, `RefractiveIndex`, and `ElectrolyteConductivity`.
+   - *Fix*: Use `material_define` (supports 17 built-in presets incl. `nafion_117`, `koh_30wt`, `nickel`, `graphite`, `platinum`) which routes property groups automatically.
 
 4. **`BallSelection` radius ignored or `entitydim` rejected**
    - *Cause*: COMSOL Java API uses `Ball` (no `Selection` suffix), `r` instead of `radius`, and string `entitydim` set before coordinates.
@@ -112,6 +119,10 @@ def get_troubleshooting_markdown() -> str:
 8. **Only one `mph.Client` allowed per Python process**
    - *Cause*: COMSOL `ModelUtil` JVM singleton constraint.
    - *Fix*: Reuse the single long-lived MCP server session and call `model_manage(action='close')` on finished models.
+
+9. **Electrolyzer reversible potential wrong (`we.Eeq_to2gder1 < 0`) or `sigmal` ignored**
+   - *Cause*: Raw Java API `WaterElectrolyzer` defaults to `OperationMode="FuelCell"` + `H2O="0"`, `ElectrodeReaction` uses `alphaa`/`alphac` (no underscores), and `SecondaryCurrentDistribution` reads `sigmal` from `ElectrolyteConductivity` rather than `def`.
+   - *Fix*: `physics_add`, `material_define`, and `boundary_add` normalize all three automatically; use 2-step `CurrentDistributionInitialization` + `Stationary` in `study_solve`.
 """
 
 

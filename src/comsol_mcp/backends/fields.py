@@ -14,19 +14,45 @@ class SolutionDataset:
     dataset_tag: str
     solution_tag: str
     study_tag: str
+    stored: bool = False
 
-    def describe(self) -> dict[str, str]:
-        return {
+    def describe(self) -> dict[str, Any]:
+        info: dict[str, Any] = {
             "dataset_tag": self.dataset_tag,
             "solution_tag": self.solution_tag,
             "study_tag": self.study_tag,
         }
+        if self.stored:
+            info["stored"] = True
+        return info
+
+
+def _stored_solution_tags(model: Any, sol_tags: set[str]) -> set[str]:
+    """Identify sub-solutions created by StoreSolution (e.g. initialization steps)."""
+    stored: set[str] = set()
+    for tag in sol_tags:
+        try:
+            sol = model.java.sol(tag)
+            ftags = [str(ft) for ft in sol.feature().tags()]
+        except Exception:
+            continue
+        for ftag in ftags:
+            try:
+                feat = sol.feature(ftag)
+                if str(feat.getType()) == "StoreSolution":
+                    target = str(feat.getString("sol") or "").strip()
+                    if target:
+                        stored.add(target)
+            except Exception:
+                continue
+    return stored
 
 
 def solution_datasets(model: Any) -> list[SolutionDataset]:
     """List direct, nonempty solution datasets. Derived plots cannot be evaluated by MPh."""
     datasets = []
     tags = set(map(str, model.java.sol().tags()))
+    stored_tags = _stored_solution_tags(model, tags)
     for node in model / "datasets":
         if node.type() != "Solution":
             continue
@@ -35,7 +61,15 @@ def solution_datasets(model: Any) -> list[SolutionDataset]:
             continue
         sol = model.java.sol(tag)
         if not sol.isEmpty():
-            datasets.append(SolutionDataset(node, str(node.tag()), tag, str(sol.study())))
+            datasets.append(
+                SolutionDataset(
+                    node,
+                    str(node.tag()),
+                    tag,
+                    str(sol.study()),
+                    stored=(tag in stored_tags),
+                )
+            )
     return datasets
 
 
@@ -48,6 +82,10 @@ def select_dataset(
         matches = [ds for ds in available if ds.dataset_tag == dataset_tag]
     elif latest_study is not None:
         matches = [ds for ds in available if ds.study_tag == latest_study]
+        if len(matches) > 1:
+            primary = [ds for ds in matches if not ds.stored]
+            if len(primary) == 1:
+                matches = primary
     else:
         matches = available
     if len(matches) != 1:
