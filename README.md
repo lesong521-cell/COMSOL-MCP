@@ -48,6 +48,16 @@ Try this prompt or explore the [runnable examples](#examples).
 
 > Use comsol-mock to build a 100 × 20 × 20 mm heat conduction model. Hold opposite ends at 300 K and 400 K. Mesh the bar, run preflight and solve. Export a temperature slice as PNG, the nodes as CSV and a Python script to reproduce the model.
 
+**Standalone Mock demo (no Codex or COMSOL required)**
+
+In a fresh folder, download [the v0.6.1 example](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.6.1/examples/00_mock_mcp_demo.py) using GitHub’s download button. With `uv` installed, run this in the same folder. The script starts its own local Mock server and uses synthetic data.
+
+```bash
+uv run --no-project --python 3.12 --with comsol-mcp==0.6.1 ./00_mock_mcp_demo.py --output-dir ./mock-run
+```
+
+Look for `temperature_slice.png`, `temperature_nodes.csv`, and `reproduce_heat3d.py` in `mock-run/`. The first run may download Python and dependencies. Tried it? Share your OS and whether the files appeared, or the first step that failed, in [Discussions](https://github.com/lesong521-cell/COMSOL-MCP/discussions). No model files needed.
+
 <details>
 <summary>Watch the offline demo</summary>
 
