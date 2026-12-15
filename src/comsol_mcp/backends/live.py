@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from comsol_mcp.backends.base_state import BaseModelState
+from comsol_mcp.backends.base_state import BaseModelState, normalize_auxiliary_sweep
 from comsol_mcp.backends.boundaries import (
     check_explicit,
     check_faces,
@@ -92,13 +92,26 @@ class LiveBackend:
 
     def __init__(self, config: ComsolMcpConfig | None = None) -> None:
         self.config = config or ComsolMcpConfig.from_env()
-        if self.config.comsol_port is not None:
+        if self.config.comsol_port is not None or self.config.comsol_portfile is not None:
             self.config = replace(self.config, session="client-server")
         self._lock = threading.RLock()
         self._client: Any | None = None
         self._comsol_version = self.config.comsol_version
         self._runtime_version: str | None = None
         self._models: dict[str, _LiveModelState] = {}
+
+    def _resolve_target_port(self) -> int | None:
+        if self.config.comsol_port is not None:
+            return self.config.comsol_port
+        if self.config.comsol_portfile is not None:
+            pf = self.config.comsol_portfile
+            if not pf.is_file():
+                raise FileNotFoundError(f"COMSOL portfile does not exist: {pf}")
+            raw = pf.read_text(encoding="utf-8", errors="replace").strip()
+            if not raw:
+                raise ValueError(f"COMSOL portfile is empty: {pf}")
+            return int(raw)
+        return None
 
     @staticmethod
     def _import_comsol() -> tuple[Any, Any]:
@@ -122,12 +135,24 @@ class LiveBackend:
             if requested is not None:
                 kwargs["version"] = requested
             mph.option("session", self.config.session)
-            if self.config.comsol_port is not None:
-                client = mph.Client(
-                    port=self.config.comsol_port,
-                    host=self.config.comsol_host,
-                    **kwargs,
-                )
+            target_port = self._resolve_target_port()
+            if target_port is not None:
+                if self.config.comsol_user and self.config.comsol_password:
+                    client = mph.Client(host=None, **kwargs)
+                    client.java.connect(
+                        self.config.comsol_host,
+                        target_port,
+                        self.config.comsol_user,
+                        self.config.comsol_password,
+                    )
+                    client.host = self.config.comsol_host
+                    client.port = target_port
+                else:
+                    client = mph.Client(
+                        port=target_port,
+                        host=self.config.comsol_host,
+                        **kwargs,
+                    )
             else:
                 client = mph.start(**kwargs)
             try:
@@ -135,7 +160,7 @@ class LiveBackend:
             except Exception:
                 # Only detach our own explicit connection. mph.start may have
                 # returned a pre-existing client that belongs to another caller.
-                if self.config.comsol_port is not None:
+                if target_port is not None:
                     with suppress(Exception):
                         client.disconnect()
                 raise
@@ -211,6 +236,9 @@ class LiveBackend:
             info.update(
                 comsol_host=self.config.comsol_host,
                 comsol_port=self.config.comsol_port,
+                comsol_portfile=str(self.config.comsol_portfile) if self.config.comsol_portfile else None,
+                comsol_user_configured=bool(self.config.comsol_user),
+                comsol_password_configured=bool(self.config.comsol_password),
                 workspace_dir=str(self.config.workspace_dir) if self.config.workspace_dir else None,
                 mph_version=getattr(mph, "__version__", "unknown"),
                 jpype_version=getattr(jpype, "__version__", "unknown"),
@@ -628,6 +656,34 @@ class LiveBackend:
             if state is None:
                 raise KeyError(f"Unknown model_id '{model_id}'")
             return state.recorder.render()
+
+    def get_electrolyzer_meta(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            return dict(state.electrolyzer_meta) if state.electrolyzer_meta is not None else None
+
+    def set_electrolyzer_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            state.electrolyzer_meta = dict(meta)
+
+    def get_air_cathode_meta(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            return dict(state.air_cathode_meta) if state.air_cathode_meta is not None else None
+
+    def set_air_cathode_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            state.air_cathode_meta = dict(meta)
 
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         try:
@@ -1099,9 +1155,14 @@ class LiveBackend:
         )
 
     def boundary_inspect(
-        self, model_id: str, offset: int = 0, limit: int = 64,
-        position: str | None = None, expected_count: int | None = None,
+        self,
+        model_id: str,
+        offset: int = 0,
+        limit: int = 64,
+        position: str | None = None,
+        expected_count: int | None = None,
         expected_measure: float | None = None,
+        allow_subset: bool = False,
     ) -> dict[str, Any]:
         try:
             with self._lock:
@@ -1114,9 +1175,15 @@ class LiveBackend:
                 geom = state.pymodel.java.component(state.component_tag).geom(state.geom_tag)
                 bounds = [float(v) for v in geom.getBoundingBox()]
                 return inspect_faces(
-                    state, int(geom.getNBoundaries()),
+                    state,
+                    int(geom.getNBoundaries()),
                     lambda a, b: _measure_faces(geom, state, bounds, jpype, a, b),
-                    offset, limit, position, expected_count, expected_measure,
+                    offset,
+                    limit,
+                    position,
+                    expected_count,
+                    expected_measure,
+                    allow_subset=allow_subset,
                 )
         except Exception as exc:
             return err_response(f"Failed to inspect boundaries: {exc}")
@@ -1529,6 +1596,16 @@ class LiveBackend:
             next_steps=["Call model_preflight_check and then study_solve."],
         )
 
+    @staticmethod
+    def _apply_live_auxiliary_sweep(step: Any, sweep: dict[str, Any], jpype: Any) -> None:
+        values_str = " ".join(f"{float(v):g}" for v in sweep["values"])
+        step.set("useparam", "on")
+        step.set("pname", jpype.JArray(jpype.JString, 1)([str(sweep["param"])]))
+        step.set("plistarr", jpype.JArray(jpype.JString, 1)([values_str]))
+        if sweep.get("unit"):
+            step.set("punit", jpype.JArray(jpype.JString, 1)([str(sweep["unit"])]))
+        step.set("pcontinuationmode", str(sweep.get("continuation", "last")))
+
     def study_solve(
         self,
         model_id: str,
@@ -1536,6 +1613,7 @@ class LiveBackend:
         study_type: str = "Stationary",
         step_params: dict[str, Any] | None = None,
         steps: list[dict[str, Any]] | None = None,
+        auxiliary_sweep: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         try:
             study_tag = validate_tag(study_tag, "study_tag")
@@ -1562,9 +1640,14 @@ class LiveBackend:
                         f"Unsupported study_type '{stype}'.",
                         data={"supported_studies": sorted(STUDY_TYPES.keys())},
                     )
-                step_specs.append(
-                    {"tag": stag, "type": stype, "params": dict(item.get("params") or {})}
-                )
+                step_entry: dict[str, Any] = {
+                    "tag": stag,
+                    "type": stype,
+                    "params": dict(item.get("params") or {}),
+                }
+                if item.get("auxiliary_sweep") is not None:
+                    step_entry["auxiliary_sweep"] = dict(item["auxiliary_sweep"])
+                step_specs.append(step_entry)
             if not step_specs:
                 return err_response("'steps' cannot be empty when provided.")
             raw_steps = step_specs
@@ -1579,6 +1662,40 @@ class LiveBackend:
                     return err_response("Mesh must be built before solving (call mesh_build).")
 
                 j = state.pymodel.java
+                defined_params = set(state.params.keys())
+                with suppress(Exception):
+                    defined_params.update(str(p) for p in j.param().varnames())
+
+                norm_top_sweep: dict[str, Any] | None = None
+                if raw_steps is None:
+                    if auxiliary_sweep is not None:
+                        norm_top_sweep = normalize_auxiliary_sweep(
+                            study_type, auxiliary_sweep, defined_params
+                        )
+                else:
+                    last_stat_idx = max(
+                        (i for i, s in enumerate(raw_steps) if s["type"] == "Stationary"),
+                        default=-1,
+                    )
+                    if auxiliary_sweep is not None and not any(
+                        "auxiliary_sweep" in s for s in raw_steps
+                    ):
+                        if last_stat_idx < 0:
+                            return err_response(
+                                "auxiliary_sweep requires at least one Stationary step in 'steps'."
+                            )
+                        raw_steps[last_stat_idx]["auxiliary_sweep"] = dict(auxiliary_sweep)
+                    elif auxiliary_sweep is not None:
+                        norm_top_sweep = normalize_auxiliary_sweep(
+                            "Stationary", auxiliary_sweep, defined_params
+                        )
+                    for spec in raw_steps:
+                        if "auxiliary_sweep" in spec:
+                            spec["auxiliary_sweep"] = normalize_auxiliary_sweep(
+                                spec["type"], spec["auxiliary_sweep"], defined_params
+                            )
+                            norm_top_sweep = spec["auxiliary_sweep"]
+
                 # COMSOL can remap selections when the geometry is rebuilt.
                 for physics in state.physics.values():
                     for bc in physics["boundaries"]:
@@ -1586,6 +1703,11 @@ class LiveBackend:
                             node = j.component(state.component_tag).physics(physics["tag"])
                             current = node.feature(bc["tag"]).selection().entities(bc["dim"])
                             verify_readback([int(x) for x in current], bc["readback_entities"])
+
+                prev_had_sweep = any(
+                    s.get("study_tag") == study_tag and s.get("auxiliary_sweep") is not None
+                    for s in state.studies
+                )
 
                 if raw_steps is None:
                     java_type = ScriptRecorder.study_step_type(study_type)
@@ -1618,24 +1740,36 @@ class LiveBackend:
                         step = std.create("step1", java_type)
                     for key, val in (step_params or {}).items():
                         self._set_java_prop(step, key, val, jpype)
+                    if norm_top_sweep is not None:
+                        self._apply_live_auxiliary_sweep(step, norm_top_sweep, jpype)
+                    elif prev_had_sweep and "useparam" not in (step_params or {}):
+                        step.set("useparam", "off")
                     state.pymodel.solve(study_node)
 
-                    entry = {
+                    entry: dict[str, Any] = {
                         "study_tag": study_tag,
                         "study_type": study_type,
                         "step_params": dict(step_params or {}),
                     }
+                    if norm_top_sweep is not None:
+                        entry["auxiliary_sweep"] = norm_top_sweep
                     state.studies.append(entry)
                     state.solved = True
-                    state.recorder.record_study_solve(study_tag, study_type, step_params)
+                    state.recorder.record_study_solve(
+                        study_tag, study_type, step_params, auxiliary_sweep=norm_top_sweep
+                    )
+                    resp: dict[str, Any] = {
+                        "model_id": model_id,
+                        "study_tag": study_tag,
+                        "study_type": study_type,
+                        "solved": True,
+                        "backend": "live",
+                    }
+                    if norm_top_sweep is not None:
+                        resp["auxiliary_sweep"] = norm_top_sweep
+                        resp["num_solutions"] = len(norm_top_sweep["values"])
                     return ok_response(
-                        {
-                            "model_id": model_id,
-                            "study_tag": study_tag,
-                            "study_type": study_type,
-                            "solved": True,
-                            "backend": "live",
-                        },
+                        resp,
                         next_steps=["Inspect fields via field_evaluate or export via result_export."],
                     )
 
@@ -1676,6 +1810,10 @@ class LiveBackend:
                     current_tags.add(stag)
                     for key, val in spec["params"].items():
                         self._set_java_prop(step, key, val, jpype)
+                    if "auxiliary_sweep" in spec:
+                        self._apply_live_auxiliary_sweep(step, spec["auxiliary_sweep"], jpype)
+                    elif prev_had_sweep and spec["type"] == "Stationary" and "useparam" not in spec["params"]:
+                        step.set("useparam", "off")
 
                 state.pymodel.solve(study_node)
 
@@ -1685,23 +1823,33 @@ class LiveBackend:
                     "step_params": dict(raw_steps[-1]["params"]),
                     "steps": raw_steps,
                 }
+                if norm_top_sweep is not None:
+                    multi_entry["auxiliary_sweep"] = norm_top_sweep
                 state.studies.append(multi_entry)
                 state.solved = True
                 state.recorder.record_study_solve(
-                    study_tag, study_type, step_params, steps=raw_steps
+                    study_tag,
+                    study_type,
+                    step_params,
+                    steps=raw_steps,
+                    auxiliary_sweep=norm_top_sweep,
                 )
         except Exception as exc:
             return err_response(f"COMSOL study_solve failed for '{study_tag}': {exc}")
 
+        multi_resp: dict[str, Any] = {
+            "model_id": model_id,
+            "study_tag": study_tag,
+            "study_type": raw_steps[-1]["type"],
+            "steps": raw_steps,
+            "solved": True,
+            "backend": "live",
+        }
+        if norm_top_sweep is not None:
+            multi_resp["auxiliary_sweep"] = norm_top_sweep
+            multi_resp["num_solutions"] = len(norm_top_sweep["values"])
         return ok_response(
-            {
-                "model_id": model_id,
-                "study_tag": study_tag,
-                "study_type": raw_steps[-1]["type"],
-                "steps": raw_steps,
-                "solved": True,
-                "backend": "live",
-            },
+            multi_resp,
             next_steps=[
                 "Inspect fields via field_evaluate, integrate via field_integrate, or export via result_export."
             ],
@@ -1821,6 +1969,19 @@ class LiveBackend:
                 dataset = select_dataset(state.pymodel, dataset_tag, latest)
 
                 j = state.pymodel.java
+                if solution_index is not None:
+                    if type(solution_index) is not int or solution_index < 1:
+                        return err_response("solution_index must be a positive integer (1-based).")
+                    sol_count: int | None = None
+                    with suppress(Exception):
+                        sol_count = len(
+                            j.sol(dataset.solution_tag).getSolutioninfo().getSolnum(1, True)
+                        )
+                    if sol_count is not None and solution_index > sol_count:
+                        return err_response(
+                            f"solution_index {solution_index} is out of range (1..{sol_count})."
+                        )
+
                 num_container = j.result().numerical()
                 tmp_tag = f"_mcp_num_{uuid.uuid4().hex[:8]}"
                 num_node = num_container.create(tmp_tag, num_type)

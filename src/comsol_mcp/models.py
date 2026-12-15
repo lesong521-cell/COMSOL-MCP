@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
 
@@ -99,12 +100,103 @@ class LocalSizeSpec(BaseModel):
     entities: list[int] | None = None
 
 
+class AuxiliarySweepSpec(BaseModel):
+    """Native COMSOL Stationary auxiliary parameter sweep with continuation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    param: str = Field(..., pattern=TAG_RE.pattern)
+    values: list[float] = Field(..., min_length=1)
+    unit: str | None = None
+    continuation: Literal["last", "manual", "off"] = "last"
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_bool_values(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "values" in data and isinstance(data["values"], list):
+            for item in data["values"]:
+                if isinstance(item, bool):
+                    raise ValueError("Auxiliary sweep values must be numeric, not booleans.")
+        return data
+
+    @model_validator(mode="after")
+    def check_finite_values(self) -> AuxiliarySweepSpec:
+        for val in self.values:
+            if not math.isfinite(val):
+                raise ValueError(f"Auxiliary sweep value must be finite (got {val!r}).")
+        return self
+
+
 class StudyStepSpec(BaseModel):
     """Single step in a multi-step COMSOL study sequence."""
 
     tag: str = "step1"
     type: str = "Stationary"
     params: dict[str, Any] = Field(default_factory=dict)
+    auxiliary_sweep: AuxiliarySweepSpec | None = None
+
+
+ElectrolyzerTopology = Literal[
+    "pem_1d",
+    "alkaline_2d",
+    "scd_thermal_2d",
+    "rib_channel_2d",
+    "rib_channel_3d",
+]
+
+
+class ElectrolyzerSpec(BaseModel):
+    """Typed parameter specification for parametric electrolyzer construction."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cell_voltage_V: float = Field(default=1.8, gt=0, allow_inf_nan=False)
+    temperature_K: float | None = Field(default=None, gt=200.0, allow_inf_nan=False)
+    electrolyte_conductivity_S_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    membrane_thickness_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    gdl_thickness_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    cell_height_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    cell_depth_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    rib_width_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    channel_width_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    i0_cathode_A_m2: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    i0_anode_A_m2: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    alpha_a: float = Field(default=0.5, gt=0, allow_inf_nan=False)
+    alpha_c: float = Field(default=0.5, gt=0, allow_inf_nan=False)
+    Eeq_anode_V: float = Field(default=1.23, ge=0, allow_inf_nan=False)
+    Eeq_cathode_V: float = Field(default=0.0, allow_inf_nan=False)
+    porosity: float = Field(default=0.5, gt=0, le=1.0, allow_inf_nan=False)
+    couple_thermal: bool | None = None
+    mesh_preset: Literal["coarse", "normal", "fine", "finer"] | None = None
+    material_preset: str | None = None
+
+
+AirCathodeTopology = Literal["air_cathode_1d", "air_cathode_2d", "air_cathode_3d"]
+
+
+class AirCathodeSpec(BaseModel):
+    """Typed parameter specification for air-battery cathode mass-transport modeling."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cell_voltage_V: float = Field(default=1.15, gt=0, allow_inf_nan=False)
+    temperature_K: float = Field(default=298.15, gt=200.0, allow_inf_nan=False)
+    gdl_thickness_m: float = Field(default=300e-6, gt=0, allow_inf_nan=False)
+    electrolyte_thickness_m: float = Field(default=500e-6, gt=0, allow_inf_nan=False)
+    cell_depth_m: float = Field(default=2.4e-3, gt=0, allow_inf_nan=False)
+    rib_width_m: float = Field(default=600e-6, gt=0, allow_inf_nan=False)
+    channel_width_m: float = Field(default=800e-6, gt=0, allow_inf_nan=False)
+    o2_diffusivity_m2_s: float = Field(default=3.5e-7, gt=0, allow_inf_nan=False)
+    o2_inlet_conc_mol_m3: float = Field(default=8.58, gt=0, allow_inf_nan=False)
+    electrolyte_conductivity_S_m: float = Field(default=20.0, gt=0, allow_inf_nan=False)
+    i0_cathode_A_m2: float = Field(default=25.0, gt=0, allow_inf_nan=False)
+    i0_anode_A_m2: float = Field(default=1000.0, gt=0, allow_inf_nan=False)
+    Eeq_cathode_V: float = Field(default=1.40, gt=0, allow_inf_nan=False)
+    Eeq_anode_V: float = Field(default=0.0, allow_inf_nan=False)
+    alpha_a: float = Field(default=0.5, gt=0, allow_inf_nan=False)
+    alpha_c: float = Field(default=0.5, gt=0, allow_inf_nan=False)
+    concentration_coupling: bool = True
+    mesh_preset: Literal["coarse", "normal", "fine", "finer"] | None = None
 
 
 @dataclass(slots=True)

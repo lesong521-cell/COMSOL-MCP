@@ -22,14 +22,15 @@ def inspect_faces(
     position: str | None,
     expected_count: int | None,
     expected_measure: float | None,
+    allow_subset: bool = False,
 ) -> dict[str, Any]:
     if not state.geom_built or state.dim not in (2, 3) or count <= 0:
         raise ValueError("No finalized 2D/3D boundaries. Call geom_build first.")
     if not 1 <= limit <= 256 or not 0 <= offset < count:
         raise ValueError("Use limit 1..256 and an offset inside the boundary catalog.")
     if position is None:
-        if expected_count is not None or expected_measure is not None:
-            raise ValueError("Coverage checks require a position.")
+        if expected_count is not None or expected_measure is not None or allow_subset:
+            raise ValueError("Coverage checks and allow_subset require a position.")
         end = min(offset + limit, count)
         faces = read(offset, end)
         if len(faces) != end - offset:
@@ -51,10 +52,15 @@ def inspect_faces(
             raise ValueError(f"No faces matched {position}.")
         if expected_count is not None and len(faces) != expected_count:
             raise ValueError(f"Expected {expected_count} faces at {position}, found {len(faces)}.")
-        if len(faces) > 1 and expected_count is None and expected_measure is None:
+        if (
+            not allow_subset
+            and len(faces) > 1
+            and expected_count is None
+            and expected_measure is None
+        ):
             raise ValueError(
                 f"{len(faces)} faces at {position}. Inspect pages and confirm expected_count "
-                "or expected_measure before selecting all of them."
+                "or expected_measure before selecting all of them (or pass allow_subset=True)."
             )
     ids = [f["id"] for f in faces]
     total = math.fsum(f["measure"] for f in faces)
@@ -71,7 +77,7 @@ def inspect_faces(
     token = uuid.uuid4().hex
     if len(state.inspections) >= 256:
         del state.inspections[next(iter(state.inspections))]
-    state.inspections[token] = (frozenset(ids), position is not None)
+    state.inspections[token] = (frozenset(ids), position is not None and not allow_subset)
     return ok_response(
         {
             "model_id": state.model_id,

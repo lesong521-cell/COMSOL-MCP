@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>Build, solve and inspect COMSOL Multiphysics® models with your AI assistant.</strong><br>
-  Try 20 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
+  Try 24 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
 </p>
 
 <p align="center">
@@ -29,6 +29,14 @@
 <p align="center">
   <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#electrolyzer">3D water electrolysis</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
 </p>
+
+**v0.8.0 · Submit Slurm jobs from a laptop without COMSOL**
+
+[Cluster setup](docs/verification/remote-hpc-slurm.md) · [Solve and reload evidence](docs/verification/remote-hpc-summary.json) · [Electrothermal actuation](docs/verification/actuator.md)
+
+For key-based SSH, run `comsol-mcp hpc init --ssh-target user@login --remote-workdir /scratch/user/comsol --scheduler slurm --output hpc.toml --check`. Resume from a checkpoint after edits and group fields and integrals into one job. For 2FA or Windows OpenSSH, see the persistent session option. COMSOL 6.4 solves, reloads and headless connections were tested on Windows. Linux Slurm scheduling used simulated commands.
+
+At 5 V the thermal actuator reached **543.92 K** and **1.464 µm** peak displacement. See also the [air cathode transport study and control](docs/verification/air-cathode.md).
 
 **v0.7.0 · Current and heat in a 3D water electrolyzer**
 
@@ -354,6 +362,9 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | [12 · Two-way fluid–structure interaction](examples/12_fsi.py) | Live 6.4 with installed tutorial |
 | [13 · Water electrolyzer polarization sweep (PEM1D / Alkaline2D / SCD+Thermal)](examples/13_electrolyzer_polarization.py) | Mock / Live 6.4 |
 | [14 · Water electrolyzer multiphysics showcase](examples/14_electrolyzer_showcase_3d.py) | Mock / Live 6.4 |
+| [15 · Electrothermal actuation and structural response](examples/15_thermal_actuator.py) | [Live 6.4 with installed tutorial](docs/verification/actuator.md) |
+| [16 · Batch and headless connections](examples/16_remote_hpc_batch_verify.py) | [Windows live and simulated scheduling](docs/verification/remote-hpc-slurm.md) |
+| [17 · Air cathode](examples/17_air_battery_cathode.py) | [Live and negative control](docs/verification/air-cathode.md) |
 | [Java · Standalone Joule heating cross-check](examples/java/README.md) | Live 6.4 |
 
 <a name="18-mcp-tools-overview"></a>
@@ -361,11 +372,12 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 ## Tools and resources
 
 <details>
-<summary>20 MCP tools by modeling step</summary>
+<summary>24 MCP tools by modeling step</summary>
 
 | Category | Tools |
 | :--- | :--- |
-| **Diagnostics &amp; Model** | `comsol_doctor` · `model_create` · `model_manage` (`open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java`) |
+| **Diagnostics &amp; Model** | `comsol_doctor` · `model_create` · `model_manage` (`open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java` / `upload_mph` / `download_mph`) |
+| Electrochemistry | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` |
 | **Parameters &amp; Geometry** | `param_set` · `geom_add_primitive` (incl. 1D `Interval`) · `geom_operation` · `geom_build` (domains + boundaries catalog) |
 | **Physics &amp; Materials** | `selection_create` · `material_define` (17 built-in presets incl. `nafion_117`, `koh_30wt`, `nickel`, `graphite`, `platinum`) · `physics_add` · `boundary_inspect` · `boundary_add` (supports `parent_feature` sub-feature edits) · `multiphysics_add` |
 | **Mesh &amp; Solve** | `mesh_build` (`FreeTet`/`FreeTri`/`Edge`) · `model_preflight_check` · `study_solve` (sync/async &amp; multi-step `steps`), `job_status` |
@@ -374,12 +386,13 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 </details>
 
 <details>
-<summary>6 resources, 2 model URI templates and 2 prompts</summary>
+<summary>7 resources, 2 model URI templates and 4 prompts</summary>
 
 | URI or template | Purpose |
 | --- | --- |
 | `comsol://api/capabilities` | Release selectors, coupling bindings, and benchmark coverage |
 | `comsol://api/verified-tags/6.4` | Legacy API tag registry with version notes |
+| `comsol://guides/remote-hpc-slurm` | SSH / Slurm |
 | `comsol://guides/live-gui-session` | Guide for sharing a live COMSOL Desktop GUI session (`--comsol-port`) |
 | `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Thermal Expansion, Electrostatics, Laminar Flow, Acoustics, Wave Optics, SOFC, Water Electrolyzers, PDEs |
 | `comsol://knowledge/troubleshooting` | Top COMSOL 6.4 / MPh / JPype failure modes and exact fixes |
@@ -387,7 +400,7 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | `comsol://model/{model_id}/tree` | Live structured model tree JSON |
 | `comsol://model/{model_id}/script` | Live standalone Python (`mph`) script |
 
-**Prompts**　`guided_simulation_workflow` · `troubleshoot_comsol_issue`
+**Prompts**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow`
 
 </details>
 

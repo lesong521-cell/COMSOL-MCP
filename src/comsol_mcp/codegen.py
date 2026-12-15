@@ -311,12 +311,27 @@ class ScriptRecorder:
         """Translate the public MCP study name to its COMSOL Java step type."""
         return "Frequency" if study_type == "FrequencyDomain" else study_type
 
+    @staticmethod
+    def _format_auxiliary_sweep_lines(step_var: str, sweep: dict[str, Any]) -> list[str]:
+        values_str = " ".join(f"{float(v):g}" for v in sweep["values"])
+        lines = [
+            f"{step_var}.set('useparam', 'on')",
+            f"{step_var}.set('pname', {_format_java_value([str(sweep['param'])])})",
+            f"{step_var}.set('plistarr', {_format_java_value([values_str])})",
+        ]
+        if sweep.get("unit"):
+            lines.append(f"{step_var}.set('punit', {_format_java_value([str(sweep['unit'])])})")
+        continuation = str(sweep.get("continuation", "last"))
+        lines.append(f"{step_var}.set('pcontinuationmode', {continuation!r})")
+        return lines
+
     def record_study_solve(
         self,
         study_tag: str,
         study_type: str,
         step_params: dict[str, Any] | None = None,
         steps: list[dict[str, Any]] | None = None,
+        auxiliary_sweep: dict[str, Any] | None = None,
     ) -> None:
         if not steps:
             java_type = self.study_step_type(study_type)
@@ -343,6 +358,8 @@ class ScriptRecorder:
             )
             for key, val in (step_params or {}).items():
                 self.lines.append(f"step.set({key!r}, {_format_java_value(val)})")
+            if auxiliary_sweep is not None:
+                self.lines.extend(self._format_auxiliary_sweep_lines("step", auxiliary_sweep))
             self.lines.append("pymodel.solve(study_node)")
             return
 
@@ -358,6 +375,10 @@ class ScriptRecorder:
                 "    raise ValueError('Cannot resolve study in MPh.')",
             ]
         )
+        last_stat_idx = max(
+            (i for i, s in enumerate(steps) if str(s.get("type", study_type)) == "Stationary"),
+            default=-1,
+        )
         for idx, spec in enumerate(steps, start=1):
             stag = str(spec.get("tag") or f"step{idx}")
             java_type = self.study_step_type(str(spec["type"]))
@@ -368,6 +389,11 @@ class ScriptRecorder:
             )
             for key, val in (spec.get("params") or {}).items():
                 self.lines.append(f"{svar}.set({key!r}, {_format_java_value(val)})")
+            step_sweep = spec.get("auxiliary_sweep")
+            if step_sweep is None and auxiliary_sweep is not None and (idx - 1) == last_stat_idx:
+                step_sweep = auxiliary_sweep
+            if step_sweep is not None:
+                self.lines.extend(self._format_auxiliary_sweep_lines(svar, step_sweep))
         self.lines.append("pymodel.solve(study_node)")
 
     def _append_selection_lines(

@@ -12,6 +12,10 @@ codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 
 On a workstation with a licensed COMSOL installation, install `comsol-mcp[comsol]` and run `comsol-mcp doctor --check-live`.
 
+## What changed in 0.8.0
+
+Run COMSOL on a remote Linux cluster from a local MCP client. Start with `comsol-mcp hpc init --ssh-target user@login --remote-workdir /scratch/user/comsol --scheduler slurm --output hpc.toml --check`. The [SSH and Slurm guide](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.0/docs/verification/remote-hpc-slurm.md) covers checkpoint reuse, file transfers, and persistent sessions. Windows COMSOL 6.4 tests cover headless login, solve and reload. Slurm scheduling used mocks. New examples cover electrothermal actuation and air cathode mass transport.
+
 ## What changed in 0.7.0
 
 Build PEM and alkaline cells, integrate electrode currents with `field_integrate` and inspect coupled heating. The [3D example and live exports](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.7.0/docs/verification/electrolyzer.md) include the current balance, temperature field and reproduction steps.

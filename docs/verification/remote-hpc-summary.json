@@ -1,0 +1,57 @@
+{
+  "mode": "live",
+  "proofs": {
+    "proof1_offline_inspect": {
+      "ok": true,
+      "file": "capacitive_position_sensor.mph",
+      "comsol_version": "6.4.0.257",
+      "parameters_count": 1,
+      "materials": [
+        "Nylon",
+        "Copper"
+      ],
+      "excitations": [
+        "gnd1(Ground)",
+        "term1(Terminal)",
+        "term2(Terminal)",
+        "term3(Terminal)",
+        "term4(Terminal)",
+        "term5(Terminal)",
+        "term6(DomainTerminal)"
+      ]
+    },
+    "proof2_batch_from_scratch": {
+      "ok": true,
+      "cores": 4,
+      "center_rise_K": 49.99989586845783,
+      "analytical_rise_K": 50.0,
+      "rel_err_rise": 2.08263084346072e-06,
+      "total_power_W": 15.999996723199903,
+      "analytical_power_W": 16.0,
+      "rel_err_power": 2.0480000606504234e-07,
+      "reload_verified": true,
+      "csv": "batch_joule_2v.csv",
+      "png": "batch_joule_2v.png",
+      "java": "BatchJoule2V.java"
+    },
+    "proof3_open_edit_save_reload": {
+      "ok": true,
+      "source_mph": "baseline_1v.mph",
+      "source_sha256_before": "99bf9eb2b9af7fc852e6f55501700dbe4baae10bc2044321a2b2b4d0fcb828fa",
+      "source_sha256_after": "99bf9eb2b9af7fc852e6f55501700dbe4baae10bc2044321a2b2b4d0fcb828fa",
+      "source_unchanged": true,
+      "edited_mph": "edited_2v.mph",
+      "edited_sha256": "13b4b50f02e2aa314e4b898928491513ade08495613ac4887e41c65a6297da4b",
+      "reload_verified": true,
+      "reloaded_center_rise_K": 49.99989586845783
+    },
+    "proof4_mphserver_client_server": {
+      "ok": true,
+      "port": 60852,
+      "login_properties_seeded": true,
+      "reload_verified": true,
+      "source_unchanged": true,
+      "center_rise_K": 49.99989586845783
+    }
+  }
+}

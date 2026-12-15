@@ -14,7 +14,7 @@ _REQUIRED_MATERIAL_PROPS: dict[str, tuple[str, ...]] = {
     "ConductiveMedia": ("electricconductivity",),
     "LaminarFlow": ("density", "dynamicviscosity"),
     "FreeAndPorousMediaFlow": ("density", "dynamicviscosity"),
-    "BrinkmanEquations": ("density", "dynamicviscosity"),
+    "Brinkman": ("density", "dynamicviscosity"),
 }
 
 _ELECTROCHEM_INTERFACES: frozenset[str] = frozenset(
@@ -24,6 +24,9 @@ _ELECTROCHEM_INTERFACES: frozenset[str] = frozenset(
         "PrimaryCurrentDistribution",
         "TertiaryCurrentDistributionNernstPlanck",
     }
+)
+_MASS_TRANSPORT_INTERFACES: frozenset[str] = frozenset(
+    {"DilutedSpecies", "ConcentratedSpecies"}
 )
 _BATTERY_OR_EC_INTERFACES: frozenset[str] = _ELECTROCHEM_INTERFACES | {
     "LithiumIonBatteryMPH",
@@ -49,6 +52,109 @@ def _has_feature_prop(physics: list[dict[str, Any]], key: str) -> bool:
     return False
 
 
+def _collect_feature_types(phys: dict[str, Any]) -> list[str]:
+    return [str(bc.get("type", "")) for bc in phys.get("boundaries", [])]
+
+
+def _check_electrolyzer_physics(
+    phys: dict[str, Any],
+    params: dict[str, Any],
+    has_ech: bool,
+    warnings: list[str],
+) -> None:
+    tag = phys.get("tag", "<unknown>")
+    iface = str(phys.get("interface", ""))
+    bcs = phys.get("boundaries", [])
+    types = _collect_feature_types(phys)
+
+    if iface in {"SecondaryCurrentDistribution", "PrimaryCurrentDistribution"}:
+        electrode_types = {
+            "ElectrodeSurface",
+            "PorousElectrode",
+            "ElectrolytePotential",
+            "ElectrolyteCurrentDensity",
+        }
+        electrode_count = sum(1 for t in types if t in electrode_types)
+        if electrode_count < 2:
+            warnings.append(
+                f"Physics '{tag}' ({iface}) has {electrode_count} electrode/potential "
+                "constraint(s); an electrolyzer or cell requires both cathode and anode boundaries."
+            )
+        if not has_ech:
+            temp_param_names = {"t_op", "tcell", "t_cell", "t_cool"}
+            has_temp_param = any(str(k).strip().lower() in temp_param_names for k in params)
+            has_ice_temp = _has_feature_prop([phys], "minput_temperature")
+            if has_temp_param or has_ice_temp:
+                es_nodes = [bc for bc in bcs if bc.get("type") == "ElectrodeSurface"]
+                er_nodes = [bc for bc in bcs if bc.get("type") == "ElectrodeReaction"]
+                unpinned = False
+                for es in es_nodes:
+                    es_props = es.get("properties", {})
+                    es_has_rxn_temp = "er1.minput_temperature" in es_props
+                    child_has_temp = any(
+                        er.get("parent_feature") == es.get("tag")
+                        and "minput_temperature" in er.get("properties", {})
+                        for er in er_nodes
+                    )
+                    if not es_has_rxn_temp and not child_has_temp:
+                        unpinned = True
+                        break
+                if unpinned:
+                    warnings.append(
+                        f"Physics '{tag}' ({iface}) has no ElectrochemicalHeating coupling and "
+                        "at least one ElectrodeSurface reaction omits minput_temperature; "
+                        "COMSOL 6.4 leaves reaction temperature at 293.15 K unless set explicitly."
+                    )
+
+    elif iface == "WaterElectrolyzer":
+        h2_types = {"H2ElectrodeSurface", "ThinH2GasDiffusionElectrode", "H2GasDiffusionElectrode"}
+        o2_types = {"O2ElectrodeSurface", "ThinO2GasDiffusionElectrode", "O2GasDiffusionElectrode"}
+        has_h2 = any(t in h2_types for t in types)
+        has_o2 = any(t in o2_types for t in types)
+        if not has_h2 or not has_o2:
+            warnings.append(
+                f"WaterElectrolyzer '{tag}' should define both H2 cathode and O2 anode "
+                "electrode features."
+            )
+        uses_gdl = any(
+            t
+            in {
+                "ThinH2GasDiffusionElectrode",
+                "ThinO2GasDiffusionElectrode",
+                "H2GasDiffusionLayer",
+                "O2GasDiffusionLayer",
+                "H2GasDiffusionElectrode",
+                "O2GasDiffusionElectrode",
+            }
+            for t in types
+        )
+        if uses_gdl:
+            has_gnd = any(t == "ElectricGround" for t in types)
+            has_drive = any(t in {"ElectricPotential", "ElectrodeCurrent"} for t in types)
+            if not has_gnd or not has_drive:
+                warnings.append(
+                    f"WaterElectrolyzer '{tag}' uses GDL/porous electrode features but is missing "
+                    "ElectricGround and/or ElectricPotential under parent_feature='ecph1'."
+                )
+
+
+def _check_diluted_species_physics(
+    phys: dict[str, Any],
+    warnings: list[str],
+) -> None:
+    tag = phys.get("tag", "<unknown>")
+    types = _collect_feature_types(phys)
+    if not any(t in {"Concentration", "Inflow"} for t in types):
+        warnings.append(
+            f"DilutedSpecies '{tag}' has no Concentration or Inflow boundary feature; "
+            "species transport may be under-constrained or trivial."
+        )
+    if not _has_feature_prop([phys], "D_c"):
+        warnings.append(
+            f"DilutedSpecies '{tag}' has no explicit diffusivity ('D_c') configured on Fluid/cdm1."
+        )
+
+
 def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Scan model structure and physics-material consistency before solving.
 
@@ -68,19 +174,26 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
     mat_keys = _collect_material_prop_keys(materials)
 
     physics = model_tree.get("physics", [])
+    params = model_tree.get("params", {}) or {}
+    multiphysics = model_tree.get("multiphysics", []) or []
+    has_ech = any(
+        mp.get("coupling") == "ElectrochemicalHeating" and mp.get("active") is not False
+        for mp in multiphysics
+    )
     active_interfaces: set[str] = {str(p.get("interface", "")) for p in physics if p.get("interface")}
     has_feature_sigmal = _has_feature_prop(physics, "sigmal")
+    has_feature_dc = _has_feature_prop(physics, "D_c")
     only_userdef_ec = (
         bool(physics)
         and bool(active_interfaces)
-        and active_interfaces.issubset(_ELECTROCHEM_INTERFACES)
-        and has_feature_sigmal
+        and active_interfaces.issubset(_ELECTROCHEM_INTERFACES | _MASS_TRANSPORT_INTERFACES)
+        and (has_feature_sigmal or has_feature_dc)
     )
     if not materials:
         if only_userdef_ec:
             warnings.append(
-                "No Common material node defined; electrochemistry physics uses user-defined "
-                "feature conductivity ('sigmal')."
+                "No Common material node defined; electrochemistry/mass-transport physics "
+                "uses user-defined feature properties ('sigmal'/'D_c')."
             )
         else:
             blocking.append("No materials defined (call material_define before solving).")
@@ -116,6 +229,9 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
                         f"Physics '{tag}' ({iface}) has no electrolyte conductivity ('sigmal') "
                         "defined in materials or domain features."
                     )
+                _check_electrolyzer_physics(phys, params, has_ech, warnings)
+            elif iface == "DilutedSpecies":
+                _check_diluted_species_physics(phys, warnings)
 
     for mp in model_tree.get("multiphysics", []):
         label = mp.get("tag", "<unknown>")

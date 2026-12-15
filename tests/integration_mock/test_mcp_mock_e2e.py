@@ -56,6 +56,10 @@ def test_mcp_surface_registration() -> None:
         "field_evaluate",
         "field_integrate",
         "result_export",
+        "electrolyzer_build",
+        "electrolyzer_analyze",
+        "air_cathode_build",
+        "air_cathode_analyze",
     }
     assert tool_names == expected_tools
 
@@ -66,6 +70,7 @@ def test_mcp_surface_registration() -> None:
         "comsol://api/verified-tags/6.4",
         "comsol://api/capabilities",
         "comsol://guides/live-gui-session",
+        "comsol://guides/remote-hpc-slurm",
         "comsol://knowledge/physics-guides",
         "comsol://knowledge/troubleshooting",
         "comsol://knowledge/best-practices",
@@ -77,6 +82,8 @@ def test_mcp_surface_registration() -> None:
     assert {p.name for p in prompts} == {
         "guided_simulation_workflow",
         "troubleshoot_comsol_issue",
+        "electrolyzer_simulation_workflow",
+        "air_cathode_simulation_workflow",
     }
 
 
@@ -809,6 +816,151 @@ def test_mock_electrolyzer_polarization_workflow_via_mcp(tmp_path: Path) -> None
             )
         )
         assert ev_t["ok"] is True and ev_t["data"]["stats"]["max"] > 333.15
+
+    asyncio.run(_run())
+    mcp._comsol_job_manager.shutdown()  # type: ignore[attr-defined]
+    mcp._comsol_backend.shutdown()  # type: ignore[attr-defined]
+
+
+def test_mock_electrolyzer_build_analyze_and_subset_inspection(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    mcp = create_server(ComsolMcpConfig(backend="mock", workspace_dir=ws))
+
+    async def _run() -> None:
+        for topo in ("pem_1d", "alkaline_2d", "scd_thermal_2d", "rib_channel_2d", "rib_channel_3d"):
+            built = _decode_tool_result(
+                await mcp.call_tool("electrolyzer_build", {"topology": topo})
+            )
+            assert built["ok"] is True, built
+            mid = built["data"]["model_id"]
+            assert built["data"]["ready_to_solve"] is True
+
+            out_dir = ws / topo
+            analyzed = _decode_tool_result(
+                await mcp.call_tool(
+                    "electrolyzer_analyze",
+                    {
+                        "model_id": mid,
+                        "voltages": [1.5, 1.75, 2.0],
+                        "output_dir": str(out_dir),
+                    },
+                )
+            )
+            assert analyzed["ok"] is True, analyzed
+            pts = analyzed["data"]["points"]
+            assert len(pts) == 3
+            assert pts[2]["current_density_A_m2"] > pts[0]["current_density_A_m2"] > 0.0
+            assert analyzed["data"]["conservation_checks"]["passed"] is True
+            artifacts = analyzed["data"]["artifacts"]
+            for key in ("polarization_csv", "polarization_png", "dashboard_png", "reproduce_script"):
+                assert Path(artifacts[key]["path"]).exists()
+            compile(Path(artifacts["reproduce_script"]["path"]).read_text(encoding="utf-8"), topo, "exec")
+
+            if topo == "pem_1d":
+                escaped = _decode_tool_result(
+                    await mcp.call_tool(
+                        "electrolyzer_analyze",
+                        {
+                            "model_id": mid,
+                            "output_dir": str(tmp_path / "escaped"),
+                        },
+                    )
+                )
+                assert escaped["ok"] is False
+
+            await mcp.call_tool("model_manage", {"action": "close", "model_id": mid})
+
+        # Verify boundary_inspect(allow_subset=True) + auxiliary_sweep via MCP tools
+        c = _decode_tool_result(await mcp.call_tool("model_create", {"name": "SubsetRib", "dim": 2}))
+        mid_s = c["data"]["model_id"]
+        await mcp.call_tool("param_set", {"model_id": mid_s, "params": {"E_cell": "1.6 [V]"}})
+        for tag, x0 in (("r1", "0"), ("r2", "0.002")):
+            await mcp.call_tool(
+                "geom_add_primitive",
+                {
+                    "model_id": mid_s,
+                    "shape": "Rectangle",
+                    "tag": tag,
+                    "properties": {"size": ["0.002", "0.002"], "pos": [x0, "0"]},
+                },
+            )
+        await mcp.call_tool("geom_build", {"model_id": mid_s})
+        strict_fail = _decode_tool_result(
+            await mcp.call_tool("boundary_inspect", {"model_id": mid_s, "position": "y_min"})
+        )
+        assert strict_fail["ok"] is False
+        sub_ok = _decode_tool_result(
+            await mcp.call_tool(
+                "boundary_inspect",
+                {"model_id": mid_s, "position": "y_min", "allow_subset": True},
+            )
+        )
+        assert sub_ok["ok"] is True
+        first_id = sub_ok["data"]["matched_entities"][0]
+        await mcp.call_tool(
+            "material_define",
+            {"model_id": mid_s, "tag": "mat1", "label": "Nafion", "preset": "nafion_117"},
+        )
+        await mcp.call_tool("physics_add", {"model_id": mid_s, "tag": "cd", "interface": "scd"})
+        bc_sub = _decode_tool_result(
+            await mcp.call_tool(
+                "boundary_add",
+                {
+                    "model_id": mid_s,
+                    "physics_tag": "cd",
+                    "feature_tag": "es_cat",
+                    "feature_type": "ElectrodeSurface",
+                    "dim": 1,
+                    "properties": {"phisext0": "0 [V]"},
+                    "selection": {"mode": "entities", "entities": [first_id]},
+                    "inspection_id": sub_ok["data"]["inspection_id"],
+                },
+            )
+        )
+        assert bc_sub["ok"] is True
+        await mcp.call_tool("mesh_build", {"model_id": mid_s, "preset": "normal"})
+        sw = _decode_tool_result(
+            await mcp.call_tool(
+                "study_solve",
+                {
+                    "model_id": mid_s,
+                    "auxiliary_sweep": {"param": "E_cell", "values": [1.6, 1.8], "unit": "V"},
+                },
+            )
+        )
+        assert sw["ok"] is True and sw["data"]["num_solutions"] == 2
+        ev = _decode_tool_result(
+            await mcp.call_tool("field_evaluate", {"model_id": mid_s, "expr": "phil", "stats_only": True})
+        )
+        assert len(ev["data"]["frame_stats"]) == 2
+
+        for air_topo, air_vs in (
+            ("air_cathode_1d", [1.30, 1.05, 0.85]),
+            ("air_cathode_2d", [1.30, 1.00, 0.70]),
+            ("air_cathode_3d", [1.30, 1.00, 0.70]),
+        ):
+            built_air = _decode_tool_result(
+                await mcp.call_tool("air_cathode_build", {"topology": air_topo})
+            )
+            assert built_air["ok"] is True, built_air
+            mid_air = built_air["data"]["model_id"]
+            out_air = ws / air_topo
+            analyzed_air = _decode_tool_result(
+                await mcp.call_tool(
+                    "air_cathode_analyze",
+                    {
+                        "model_id": mid_air,
+                        "voltages": air_vs,
+                        "output_dir": str(out_air),
+                    },
+                )
+            )
+            assert analyzed_air["ok"] is True, analyzed_air
+            assert analyzed_air["data"]["conservation_checks"]["passed"] is True
+            for key in ("polarization_csv", "polarization_png", "dashboard_png", "reproduce_script"):
+                assert Path(analyzed_air["data"]["artifacts"][key]["path"]).exists()
+            await mcp.call_tool("model_manage", {"action": "close", "model_id": mid_air})
 
     asyncio.run(_run())
     mcp._comsol_job_manager.shutdown()  # type: ignore[attr-defined]

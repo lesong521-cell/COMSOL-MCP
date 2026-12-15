@@ -17,10 +17,12 @@ from mcp.server.stdio import stdio_server
 from pydantic import AnyHttpUrl, Field
 from starlette.applications import Starlette
 
+from comsol_mcp.air_battery import analyze_air_cathode, build_air_cathode
 from comsol_mcp.backends import create_backend
 from comsol_mcp.backends.postprocess import model_tree_fingerprint
 from comsol_mcp.backends.protocol import ComsolBackend
 from comsol_mcp.config import ComsolMcpConfig
+from comsol_mcp.electrolyzer import analyze_electrolyzer, build_electrolyzer
 from comsol_mcp.guardrails.couplings import RECIPES
 from comsol_mcp.guardrails.preflight import run_preflight
 from comsol_mcp.guardrails.registry import export_verified_tags_doc
@@ -31,7 +33,12 @@ from comsol_mcp.knowledge import (
     get_troubleshooting_markdown,
 )
 from comsol_mcp.models import (
+    AirCathodeSpec,
+    AirCathodeTopology,
+    AuxiliarySweepSpec,
     BoundarySelection,
+    ElectrolyzerSpec,
+    ElectrolyzerTopology,
     LocalSizeSpec,
     SelectionRef,
     StudyStepSpec,
@@ -155,35 +162,65 @@ def create_server(
         description=(
             "Manage open COMSOL models: open, save, close, list, inspect model tree "
             "(including fluid-structure bindings and CouplingType), "
-            "inspect_file (.mph ZIP/XML offline without COMSOL), or export a standalone "
-            "runnable Python (mph) script. Live only: export_java writes native model "
-            "source to a new ClassName.java file. Review paths and model history before sharing."
+            "inspect_file (.mph ZIP/XML offline without COMSOL), export_script (standalone "
+            "runnable Python mph script), export_java (native COMSOL Java source; live or batch), "
+            "upload_mph (stage a local .mph to remote cluster), or download_mph (pull remote .mph "
+            "to local disk). In SSH batch mode, open/inspect_file accept local paths (auto-staged) "
+            "or remote cluster paths, and save accepts remote paths or 'local:' / workspace paths. "
+            "Review paths and model history before sharing."
         )
     )
     def model_manage(
         action: Literal[
-            "open", "save", "close", "list", "inspect", "inspect_file", "export_script", "export_java"
+            "open",
+            "save",
+            "close",
+            "list",
+            "inspect",
+            "inspect_file",
+            "export_script",
+            "export_java",
+            "upload_mph",
+            "download_mph",
         ],
         model_id: str | None = None,
         path: str | None = None,
         name: str | None = None,
+        remote_path: str | None = None,
     ) -> dict[str, Any]:
         if action == "list":
             return active_backend.model_list()
         if action == "inspect_file":
             if not path:
                 return err_response("'path' is required for action='inspect_file'.")
+            inspect_fn = getattr(active_backend, "inspect_file", None)
+            if callable(inspect_fn):
+                return cast(dict[str, Any], inspect_fn(path))
             return inspect_mph_file(path=path, workspace_dir=cfg.workspace_dir)
         if action == "open":
             if not path:
                 return err_response("'path' is required for action='open'.")
             return active_backend.model_open(path=path, name=name)
+        if action == "upload_mph":
+            if not path:
+                return err_response("'path' (local .mph path) is required for action='upload_mph'.")
+            upload_fn = getattr(active_backend, "model_upload_mph", None)
+            if callable(upload_fn):
+                return cast(dict[str, Any], upload_fn(path, remote_path=remote_path))
+            return err_response("action='upload_mph' is only supported with --backend batch.")
         if not model_id:
             return err_response(f"'model_id' is required for action='{action}'.")
         if action == "save":
             if not path:
                 return err_response("'path' is required for action='save'.")
             return active_backend.model_save(model_id=model_id, path=path)
+        if action == "download_mph":
+            if not path:
+                return err_response("'path' (local output .mph path) is required for action='download_mph'.")
+            download_fn = getattr(active_backend, "model_download_mph", None)
+            if callable(download_fn):
+                return cast(dict[str, Any], download_fn(model_id=model_id, local_path=path))
+            return err_response("action='download_mph' is only supported with --backend batch.")
         if action == "export_java":
             if not path:
                 return err_response("'path' is required for action='export_java'.")
@@ -342,8 +379,9 @@ def create_server(
         description=(
             "Inspect finalized boundaries before boundary_add. Page by offset or resolve "
             "an entire axis end by position. For split ends specify expected_count or "
-            "expected_measure (area in 3D or length in 2D, geometry units, rel_tol 1e-5). "
-            "Pass inspection_id and matched_entities to boundary_add. Mock is synthetic."
+            "expected_measure (area in 3D or length in 2D, geometry units, rel_tol 1e-5), "
+            "or pass allow_subset=True with position when assigning a subset of faces/edges "
+            "(e.g. rib vs channel). Pass inspection_id and matched_entities to boundary_add. Mock is synthetic."
         )
     )
     def boundary_inspect(
@@ -353,9 +391,16 @@ def create_server(
         position: Literal["x_min", "x_max", "y_min", "y_max", "z_min", "z_max"] | None = None,
         expected_count: Annotated[int, Field(gt=0)] | None = None,
         expected_measure: Annotated[float, Field(gt=0, allow_inf_nan=False)] | None = None,
+        allow_subset: bool = False,
     ) -> dict[str, Any]:
         return active_backend.boundary_inspect(
-            model_id, offset, limit, position, expected_count, expected_measure
+            model_id,
+            offset,
+            limit,
+            position,
+            expected_count,
+            expected_measure,
+            allow_subset=allow_subset,
         )
 
     @mcp.tool(
@@ -477,7 +522,8 @@ def create_server(
     @mcp.tool(
         description=(
             "Create and solve a COMSOL study (single step or multi-step via `steps`, e.g. "
-            "CurrentDistributionInitialization + Stationary) synchronously or asynchronously via JobManager."
+            "CurrentDistributionInitialization + Stationary) with optional native Stationary "
+            "`auxiliary_sweep` continuation, synchronously or asynchronously via JobManager."
         )
     )
     def study_solve(
@@ -492,9 +538,11 @@ def create_server(
         ] = "Stationary",
         step_params: dict[str, Any] | None = None,
         steps: list[StudyStepSpec] | None = None,
+        auxiliary_sweep: AuxiliarySweepSpec | None = None,
         async_mode: bool = False,
     ) -> dict[str, Any]:
         step_dicts = [s.model_dump() for s in steps] if steps else None
+        sweep_dict = auxiliary_sweep.model_dump() if auxiliary_sweep else None
         if not async_mode:
             return active_backend.study_solve(
                 model_id=model_id,
@@ -502,6 +550,7 @@ def create_server(
                 study_type=study_type,
                 step_params=step_params,
                 steps=step_dicts,
+                auxiliary_sweep=sweep_dict,
             )
 
         try:
@@ -514,6 +563,7 @@ def create_server(
                     study_type=study_type,
                     step_params=step_params,
                     steps=step_dicts,
+                    auxiliary_sweep=sweep_dict,
                 ),
             )
         except JobUnavailableError as exc:
@@ -622,12 +672,103 @@ def create_server(
             solution_index=solution_index,
         )
 
+    @mcp.tool(
+        description=(
+            "Build and mesh a parametric water electrolyzer model (pem_1d, alkaline_2d, "
+            "scd_thermal_2d, rib_channel_2d, rib_channel_3d) with COMSOL 6.4 electrochemistry "
+            "guardrails, preflight verification, and full Python/Java script recording."
+        )
+    )
+    def electrolyzer_build(
+        topology: ElectrolyzerTopology = "pem_1d",
+        name: str | None = None,
+        params: ElectrolyzerSpec | None = None,
+    ) -> dict[str, Any]:
+        return build_electrolyzer(
+            active_backend,
+            topology=topology,
+            name=name,
+            spec=params,
+        )
+
+    @mcp.tool(
+        description=(
+            "Solve (via native Stationary auxiliary sweep with continuation when `voltages` "
+            "is provided) and extract electrolyzer polarization curve, H2 flux/rate, HHV/LHV "
+            "efficiency, overpotential breakdown, charge/energy conservation checks, and "
+            "optional CSV/PNG/dashboard/reproduce-script artifacts."
+        )
+    )
+    def electrolyzer_analyze(
+        model_id: str,
+        voltages: list[float] | None = None,
+        study_tag: str = "std1",
+        output_dir: str | None = None,
+        export_dashboard: bool = True,
+    ) -> dict[str, Any]:
+        return analyze_electrolyzer(
+            active_backend,
+            model_id=model_id,
+            voltages=voltages,
+            study_tag=study_tag,
+            output_dir=output_dir,
+            export_dashboard=export_dashboard,
+            workspace_dir=cfg.workspace_dir,
+        )
+
+    @mcp.tool(
+        description=(
+            "Build and mesh a parametric air-battery cathode mass-transport model "
+            "(air_cathode_1d, air_cathode_2d, or air_cathode_3d) coupling DilutedSpecies O2 "
+            "diffusion in the porous GDL with SecondaryCurrentDistribution ConcentrationDependentKinetics ORR."
+        )
+    )
+    def air_cathode_build(
+        topology: AirCathodeTopology = "air_cathode_1d",
+        name: str | None = None,
+        params: AirCathodeSpec | None = None,
+    ) -> dict[str, Any]:
+        return build_air_cathode(
+            active_backend,
+            topology=topology,
+            name=name,
+            spec=params,
+        )
+
+    @mcp.tool(
+        description=(
+            "Solve (via native Stationary auxiliary sweep with continuation when `voltages` "
+            "is provided) and extract air-battery cathode discharge polarization, limiting "
+            "current density, O2 depletion, Faraday O2 mass conservation, charge balance, and "
+            "optional CSV/PNG/dashboard/reproduce-script artifacts."
+        )
+    )
+    def air_cathode_analyze(
+        model_id: str,
+        voltages: list[float] | None = None,
+        study_tag: str = "std1",
+        output_dir: str | None = None,
+        export_dashboard: bool = True,
+    ) -> dict[str, Any]:
+        return analyze_air_cathode(
+            active_backend,
+            model_id=model_id,
+            voltages=voltages,
+            study_tag=study_tag,
+            output_dir=output_dir,
+            export_dashboard=export_dashboard,
+            workspace_dir=cfg.workspace_dir,
+        )
+
     @mcp.resource("comsol://api/capabilities", mime_type="application/json")
     def capabilities_resource() -> str:
         """Static project evidence. Use doctor to check local installations and licenses."""
         return json.dumps(
             {
                 "backend": cfg.backend,
+                "supported_backends": ["live", "mock", "batch"],
+                "batch_transports": ["local", "ssh"],
+                "schedulers": ["none", "slurm"],
                 "requested_version": cfg.comsol_version or "auto",
                 "version_selectors": ["auto", *COMSOL_VERSIONS],
                 "evidence": {
@@ -644,7 +785,14 @@ def create_server(
                         "reduced_model_comparisons": ["SecondaryCurrentDistribution (SOFC)"],
                         "electrolyzer_benchmarks": [
                             "WaterElectrolyzer (1D PEMWE, 2D Alkaline)",
-                            "SecondaryCurrentDistribution + ElectrochemicalHeating (2D/3D Rib-Channel)",
+                            "SecondaryCurrentDistribution + ElectrochemicalHeating (2D/3D Rib-Channel & Planar)",
+                            "Native Stationary auxiliary_sweep continuation + electrolyzer_build / electrolyzer_analyze",
+                            "Verified charge conservation (<1%) & first-law thermal energy balance (<1%)",
+                        ],
+                        "air_battery_mass_transport_benchmarks": [
+                            "DilutedSpecies + SecondaryCurrentDistribution (1D analytical O2 diffusion + 2D/3D rib-channel under-rib O2 starvation)",
+                            "ConcentrationDependentKinetics (CO/CR) + FluxBoundary + conservative tds.ntflux_c Faraday O2 mass balance (<=0.10%)",
+                            "air_cathode_build / air_cathode_analyze + fixed COMSOL 6.4 DilutedSpecies/ConcentratedSpecies/Brinkman guardrails",
                         ],
                         "flow_control_comparison": ["NonIsothermalFlow"],
                         "imported_transient_models": ["FluidStructureInteractionBC (MEMS, ALE)"],
@@ -688,6 +836,30 @@ def create_server(
             "   `File -> Client Server -> Connect to Server` (`localhost`, port `2036`)\n"
             "3. Start `comsol-mcp` attached to the same server port:\n"
             "   `comsol-mcp serve --comsol-port 2036 --cores 4`\n"
+        )
+
+    @mcp.resource("comsol://guides/remote-hpc-slurm", mime_type="text/markdown")
+    def remote_hpc_slurm_guide() -> str:
+        return (
+            "# Remote Linux HPC / Slurm Execution (Zero Local COMSOL Required)\n\n"
+            "Run Codex CLI / Claude Code / Cursor locally without COMSOL installed, while\n"
+            "COMSOL 6.4 (`glnxa64`) executes on a remote Linux Slurm cluster via SSH.\n\n"
+            "## Quick Setup (`comsol-mcp hpc init`)\n"
+            "```bash\n"
+            "comsol-mcp hpc init --ssh-target user@hpc-login --remote-workdir /scratch/user/comsol_mcp \\\n"
+            "  --scheduler slurm --slurm-partition compute --slurm-cpus-per-task 4 \\\n"
+            "  --remote-setup-cmd \"module load comsol/6.4\" --output ~/.comsol-mcp/hpc.toml --check\n"
+            "comsol-mcp serve --config ~/.comsol-mcp/hpc.toml\n"
+            "```\n\n"
+            "## Mode A: SSH + Slurm Batch Java Backend (`--backend batch`)\n"
+            "- Zero cluster-side Python installation required; each solve compiles and runs pure COMSOL 6.4 Java.\n"
+            "- `model_manage(action='inspect_file'|'open')` reads `.mph` metadata without JVM; local `.mph` files are auto-staged via SCP, and `action='download_mph'` pulls solved `.mph` files back.\n"
+            "- `boundary_inspect` reuses `geom_build` measurements (<=64 faces), and multi-field post-processing is coalesced into a single `BatchPost` job.\n\n"
+            "## Mode B: Interactive Headless `mphserver` / `mcp-http` (Best for Multi-Step GUI/2FA/Windows)\n"
+            "Recommended when your cluster uses 2FA/Duo, Windows OpenSSH lacks `ControlMaster`, or you run many interactive steps:\n"
+            "1. Generate script: `comsol-mcp hpc slurm-script --mode mphserver` (or `--mode mcp-http`).\n"
+            "2. Submit once (`sbatch ...`), open one SSH tunnel (`ssh -N -L 2036:<compute-node>:<port> user@hpc-login`), and attach `comsol-mcp serve --comsol-port 2036`.\n"
+            "3. Headless `mphserver` uses `-silent -login auto -port 0 -portfile $PORTFILE -multi on -autosave off -np 4 -prefsdir $PREFSDIR` so empty `-prefsdir` sessions never hang on interactive auth.\n"
         )
 
     @mcp.resource("comsol://knowledge/physics-guides", mime_type="text/markdown")
@@ -749,6 +921,45 @@ def create_server(
             "2. Call `comsol_doctor` to verify session mode (client-server vs stand-alone) and port.\n"
             "3. Call `model_preflight_check` and `model_manage(action='inspect')` to check material properties, "
             "selections, and multiphysics links before retrying `study_solve`."
+        )
+
+    @mcp.prompt(
+        description="Fast 2-step workflow for parametric water electrolyzer modeling, auxiliary sweeps, and conservation checks."
+    )
+    def electrolyzer_simulation_workflow(
+        topology: str = "pem_1d",
+        goal: str = "PEM water electrolyzer polarization curve and loss breakdown",
+    ) -> str:
+        return (
+            f"Run the water electrolyzer simulation workflow for goal: {goal}\n"
+            f"1. Call `comsol_doctor` to confirm backend/release (`pem_1d`, `alkaline_2d`, "
+            "`scd_thermal_2d`, `rib_channel_2d`, or `rib_channel_3d`).\n"
+            f"2. Call `electrolyzer_build(topology='{topology}', params={{...}})` to build geometry, "
+            "materials, WaterElectrolyzer/SecondaryCurrentDistribution physics, optional ElectrochemicalHeating, "
+            "mesh, and run `model_preflight_check` automatically.\n"
+            "3. Call `electrolyzer_analyze(model_id=..., voltages=[1.45, 1.55, 1.65, 1.75, 1.85, 1.95, 2.05], "
+            "output_dir=...)` to run one native Stationary `auxiliary_sweep` with continuation, extract "
+            "polarization/H2/HHV/overpotential KPIs, verify charge & energy conservation, and export CSV/PNG/script.\n"
+            "4. For custom edits after `electrolyzer_build`, modify boundaries with `boundary_inspect(allow_subset=True)` "
+            "+ `boundary_add`, or export standalone Python/Java via `model_manage`."
+        )
+
+    @mcp.prompt(
+        description="Fast 2-step workflow for air-battery cathode O2 mass-transport modeling, limiting current, and Faraday O2 balance."
+    )
+    def air_cathode_simulation_workflow(
+        topology: str = "air_cathode_2d",
+        goal: str = "Air-battery cathode O2 diffusion limitation and under-rib depletion analysis",
+    ) -> str:
+        return (
+            f"Run the air-battery cathode mass-transport workflow for goal: {goal}\n"
+            "1. Call `comsol_doctor` to verify backend/release and Electrochemistry / Battery / Chemical modules.\n"
+            f"2. Call `air_cathode_build(topology='{topology}', params={{...}})` (`air_cathode_1d` or `air_cathode_2d`) "
+            "to build the GDL + electrolyte geometry, DilutedSpecies O2 transport, SecondaryCurrentDistribution "
+            "ConcentrationDependentKinetics ORR, mesh, and run `model_preflight_check`.\n"
+            "3. Call `air_cathode_analyze(model_id=..., voltages=[1.30, 1.15, 1.00, 0.85, 0.70, 0.55], "
+            "output_dir=...)` to solve the native discharge auxiliary sweep, verify Faraday O2 mass conservation "
+            "(via `tds.ntflux_c`) and charge balance, and export CSV/PNG/dashboard/script."
         )
 
     mcp._comsol_config = replace(cfg)

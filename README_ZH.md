@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>用 AI 助手构建并求解 COMSOL 模型。</strong><br>
-  无需许可证即可试用 20 个工具。连接已授权的工作站后，可导出场数据与模型源码。
+  无需许可证即可试用 24 个工具。连接已授权的工作站后，可导出场数据与模型源码。
 </p>
 
 <p align="center">
@@ -29,6 +29,14 @@
 <p align="center">
   <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a> · <a href="#electrolyzer">三维水电解槽</a> · <a href="#wave-optics">波动光学&nbsp;9/9</a>
 </p>
+
+**v0.8.0 · 本地没有 COMSOL，也能从 AI 客户端提交 Slurm 作业**
+
+[配置远程集群](docs/verification/remote-hpc-slurm.md#中文说明) · [求解与重载记录](docs/verification/remote-hpc-summary.json) · [电—热—力耦合](docs/verification/actuator.md#中文说明)
+
+免密 SSH 可用批处理模式。用 `comsol-mcp hpc init --ssh-target user@login --remote-workdir /scratch/user/comsol --scheduler slurm --output hpc.toml --check` 建档并体检。调参后从检查点继续，多个场和积分可以合并提交。双因素认证或 Windows 原生 SSH 用户可用长驻会话。COMSOL 6.4 求解、重载和无头连接在 Windows 上验证，Linux Slurm 调度采用模拟测试。
+
+双热臂微执行器在 5 V 下的峰值温度为 **543.92 K**，最大总位移为 **1.464 µm**。另见[空气电池阴极传质与对照工况](docs/verification/air-cathode.md)。
 
 **v0.7.0 · 三维水电解槽的电流与温升**
 
@@ -354,6 +362,9 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | [12 · 微通道双向流固耦合](examples/12_fsi.py) | 真机 6.4，需自带教程模型 |
 | [13 · 电解槽极化曲线扫参（1D PEMWE / 2D 碱性 / 二次电流+产热）](examples/13_electrolyzer_polarization.py) | Mock / 真机 6.4 |
 | [14 · 电解槽多物理场仿真可视化合集](examples/14_electrolyzer_showcase_3d.py) | Mock / 真机 6.4 |
+| [15 · 双热臂微执行器电—热—力耦合](examples/15_thermal_actuator.py) | [真机 6.4，需自带教程模型](docs/verification/actuator.md#中文说明) |
+| [16 · 批处理与无头连接](examples/16_remote_hpc_batch_verify.py) | [Windows 真机与调度模拟](docs/verification/remote-hpc-slurm.md) |
+| [17 · 空气电池阴极](examples/17_air_battery_cathode.py) | [真机与负对照](docs/verification/air-cathode.md) |
 | [Java · 独立复算焦耳热](examples/java/README.md#中文说明) | 真机 6.4 |
 
 <a name="18-个核心-mcp-工具一览"></a>
@@ -361,11 +372,12 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 ## 工具与资源
 
 <details>
-<summary>20 个 MCP 工具，按建模步骤排列</summary>
+<summary>24 个 MCP 工具，按建模步骤排列</summary>
 
 | 分类 | 工具列表 |
 | :--- | :--- |
-| **环境与模型** | `comsol_doctor` · `model_create` · `model_manage`（支持 `open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java`） |
+| **环境与模型** | `comsol_doctor` · `model_create` · `model_manage`（支持 `open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java` / `upload_mph` / `download_mph`） |
+| 电化学 | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` |
 | **参数与几何** | `param_set` · `geom_add_primitive`（支持一维 `Interval`） · `geom_operation` · `geom_build`（返回域目录与边界目录） |
 | **选择集、材料与物理场** | `selection_create` · `material_define`（内置 17 种材料模板，含 `nafion_117`/`koh_30wt`/`nickel`/`graphite`/`platinum`） · `physics_add` · `boundary_inspect` · `boundary_add`（支持 `parent_feature` 子特征配置） · `multiphysics_add` |
 | **网格、预检与求解** | `mesh_build`（支持 `FreeTet`/`FreeTri`/`Edge`） · `model_preflight_check` · `study_solve`（支持同步/异步 `job_id` 与多步骤 `steps`） · `job_status` |
@@ -374,12 +386,13 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 </details>
 
 <details>
-<summary>6 个资源、2 个模型 URI 模板和 2 个提示词</summary>
+<summary>7 个资源、2 个模型 URI 模板和 4 个提示词</summary>
 
 | 资源地址或模板 | 用途 |
 | --- | --- |
 | `comsol://api/capabilities` | 可选版本、各耦合所需物理场、绑定参数与实测覆盖范围 |
 | `comsol://api/verified-tags/6.4` | 旧版 API 标签注册表，附版本备注 |
+| `comsol://guides/remote-hpc-slurm` | SSH / Slurm |
 | `comsol://guides/live-gui-session` | 共享实时 COMSOL Desktop GUI 会话操作指南（`--comsol-port`） |
 | `comsol://knowledge/physics-guides` | 内置物理场快速配置指南（传热、力学、热膨胀、静电、层流、声学、波动光学、SOFC、电解槽、PDE） |
 | `comsol://knowledge/troubleshooting` | COMSOL 6.4 / MPh / JPype 高频报错与精准排查库 |
@@ -387,7 +400,7 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | `comsol://model/{model_id}/tree` | 实时结构化模型树 JSON |
 | `comsol://model/{model_id}/script` | 实时可独立运行的 `mph` Python 脚本 |
 
-**提示词**　`guided_simulation_workflow` · `troubleshoot_comsol_issue`
+**提示词**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow`
 
 </details>
 
