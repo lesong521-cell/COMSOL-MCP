@@ -354,6 +354,7 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | [12 · 微通道双向流固耦合](examples/12_fsi.py) | 真机 6.4，需自带教程模型 |
 | [13 · 电解槽极化曲线扫参（1D PEMWE / 2D 碱性 / 二次电流+产热）](examples/13_electrolyzer_polarization.py) | Mock / 真机 6.4 |
 | [14 · 电解槽多物理场仿真可视化合集](examples/14_electrolyzer_showcase_3d.py) | Mock / 真机 6.4 |
+| [15 · 双热臂微执行器电—热—力耦合](examples/15_thermal_actuator.py) | [真机 6.4，需自带教程模型](docs/verification/actuator.md#中文说明) |
 | [Java · 独立复算焦耳热](examples/java/README.md#中文说明) | 真机 6.4 |
 
 <a name="18-个核心-mcp-工具一览"></a>

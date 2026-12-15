@@ -1,0 +1,45 @@
+{
+  "dim": 3,
+  "physics": [
+    {
+      "tag": "solid",
+      "interface": "SolidMechanics",
+      "geom_tag": "geom1",
+      "boundaries": []
+    },
+    {
+      "tag": "ht",
+      "interface": "HeatTransfer",
+      "geom_tag": "geom1",
+      "boundaries": []
+    },
+    {
+      "tag": "ec",
+      "interface": "ConductiveMedia",
+      "geom_tag": "geom1",
+      "boundaries": []
+    }
+  ],
+  "multiphysics": [
+    {
+      "tag": "te1",
+      "options": {
+        "Heat_physics": "ht",
+        "Solid_physics": "solid"
+      },
+      "coupling": "ThermalExpansion",
+      "active": true,
+      "selected_entities": 7
+    },
+    {
+      "tag": "emh1",
+      "options": {
+        "EMHeat_physics": "ec",
+        "Heat_physics": "ht"
+      },
+      "coupling": "ElectromagneticHeating",
+      "active": true,
+      "selected_entities": 7
+    }
+  ]
+}

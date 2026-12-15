@@ -354,6 +354,7 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | [12 · Two-way fluid–structure interaction](examples/12_fsi.py) | Live 6.4 with installed tutorial |
 | [13 · Water electrolyzer polarization sweep (PEM1D / Alkaline2D / SCD+Thermal)](examples/13_electrolyzer_polarization.py) | Mock / Live 6.4 |
 | [14 · Water electrolyzer multiphysics showcase](examples/14_electrolyzer_showcase_3d.py) | Mock / Live 6.4 |
+| [15 · Electrothermal actuation and structural response](examples/15_thermal_actuator.py) | [Live 6.4 with installed tutorial](docs/verification/actuator.md) |
 | [Java · Standalone Joule heating cross-check](examples/java/README.md) | Live 6.4 |
 
 <a name="18-mcp-tools-overview"></a>
