@@ -20,39 +20,12 @@
 
 <p align="center">
   <a href="#quick-start"><strong>Start</strong></a> ·
+  <a href="#industrial-gallery">Gallery</a> ·
   <a href="#how-it-works">Workflow</a> ·
-  <a href="#live-verification-results">Results</a> ·
   <a href="#examples">Examples</a> ·
+  <a href="#live-verification-results">Results</a> ·
   <a href="README_ZH.md">中文</a>
 </p>
-
-<p align="center">
-  <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#electrolyzer">3D water electrolysis</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
-</p>
-
-**v0.8.0 · Submit Slurm jobs from a laptop without COMSOL**
-
-[Cluster setup](docs/verification/remote-hpc-slurm.md) · [Solve and reload evidence](docs/verification/remote-hpc-summary.json) · [Electrothermal actuation](docs/verification/actuator.md)
-
-For key-based SSH, run `comsol-mcp hpc init --ssh-target user@login --remote-workdir /scratch/user/comsol --scheduler slurm --output hpc.toml --check`. Resume from a checkpoint after edits and group fields and integrals into one job. For 2FA or Windows OpenSSH, see the persistent session option. COMSOL 6.4 solves, reloads and headless connections were tested on Windows. Linux Slurm scheduling used simulated commands.
-
-At 5 V the thermal actuator reached **543.92 K** and **1.464 µm** peak displacement. See also the [air cathode transport study and control](docs/verification/air-cathode.md).
-
-**v0.7.0 · Current and heat in a 3D water electrolyzer**
-
-Where does current concentrate between staggered electrodes? At 2.0 V, the live COMSOL 6.4 solve reached **335.61 K** with **0.00924%** imbalance between electrode currents.
-
-[![3D electrolyte surface current density and coupled temperature](docs/images/comsol-electrolyzer-3d.png)](docs/images/comsol-electrolyzer-3d.png)
-
-[Reproduce the checks](docs/verification/electrolyzer.md#reproduce) · [Download the fields](docs/verification/electrolyzer.md#download-the-fields) · [Copy a modeling prompt](#electrolyzer)
-
-**v0.6.1 · Two-way fluid–structure interaction**　[Example 12](docs/verification/fsi.md) runs the installed COMSOL 6.4 microchannel model over MCP and checks how the fluid mesh follows the bending obstacle.
-
-**v0.6.0 · Inspect before applying a load**　[Chip example 07](#chip-inspect) finds split end faces, checks their combined area and reads the selection back from COMSOL. [Migrate existing calls](docs/verification/field-results.md#boundary-inspection)
-
-**Offline demo (Mock)** · Select a boundary, run preflight and export a temperature slice using synthetic data.
-
-![Offline Mock demo of an MCP connection, boundary selection, preflight and temperature export with synthetic data](docs/images/mock-mcp-demo.gif)
 
 ## Quick start
 
@@ -73,6 +46,15 @@ claude mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 Try this prompt or explore the [runnable examples](#examples).
 
 > Use comsol-mock to build a 100 × 20 × 20 mm heat conduction model. Hold opposite ends at 300 K and 400 K. Mesh the bar, run preflight and solve. Export a temperature slice as PNG, the nodes as CSV and a Python script to reproduce the model.
+
+<details>
+<summary>Watch the offline demo</summary>
+
+**Offline demo (Mock)** · Select a boundary, run preflight and export a temperature slice using synthetic data.
+
+![Offline Mock demo of an MCP connection, boundary selection, preflight and temperature export with synthetic data](docs/images/mock-mcp-demo.gif)
+
+</details>
 
 <details>
 <summary><strong>Other clients</strong> · Claude Desktop, Cursor, Cline, Cherry Studio and OpenCode</summary>
@@ -157,6 +139,33 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 
 </details>
 
+<details>
+<summary>Remote clusters and Slurm</summary>
+
+[Cluster setup](docs/verification/remote-hpc-slurm.md) · [Solve and reload evidence](docs/verification/remote-hpc-summary.json)
+
+For key-based SSH, run `comsol-mcp hpc init --ssh-target user@login --remote-workdir /scratch/user/comsol --scheduler slurm --output hpc.toml --check`. Resume from a checkpoint after edits and group fields and integrals into one job. For 2FA or Windows OpenSSH, see the persistent session option. COMSOL 6.4 solves, reloads and headless connections were tested on Windows. Linux Slurm scheduling used simulated commands.
+
+</details>
+
+## Industrial gallery
+
+Solved over MCP in COMSOL 6.4 using installed tutorials. Select a plot for a closer look.
+
+<p align="center">
+  <a href="docs/images/industrial-motor.png"><img src="docs/images/industrial-motor.png" width="32%" alt="Magnetic flux density in a permanent magnet motor"></a>
+  <a href="docs/images/industrial-vane.png"><img src="docs/images/industrial-vane.png" width="32%" alt="Total displacement on a cooled turbine stator blade"></a>
+  <a href="docs/images/industrial-brake.png"><img src="docs/images/industrial-brake.png" width="32%" alt="Brake disc surface temperature with the pad hidden"></a>
+</p>
+
+| Live study | Plotted condition | Peak |
+| --- | --- | ---: |
+| PM motor · flux density | 200° initial electrical angle | 1.930 T |
+| Turbine stator · displacement | 1150 K gas, 650 K coolant | 2.694 mm |
+| Disc brake · disc surface temperature | 3.40 s, pad hidden | 407.74 K |
+
+[Reproduction and brake line discrepancy](docs/verification/industrial.md) · [Example 18](examples/18_industrial_gallery.py) · [Field statistics](docs/verification/industrial.csv)
+
 <a name="why-comsol-mcp"></a>
 <a name="architecture--workflow"></a>
 
@@ -184,7 +193,60 @@ Keep `.bak-*` backups when overwriting a model. Use SHA-256 digests and `model_f
 
 </details>
 
+<a name="runnable-examples"></a>
+
+## Examples
+
+| Source | Backend |
+| --- | --- |
+| [00 · Heat conduction over stdio](examples/00_mock_mcp_demo.py) | Mock |
+| [01 · 3D steady heat conduction](examples/01_heat_conduction_3d.py) | Mock / Live 6.4 |
+| [02 · Cantilever bending](examples/02_cantilever_beam_3d.py) | Mock / Live 6.4 |
+| [03 · Parallel-plate electrostatics](examples/03_parallel_plate_capacitor_3d.py) | Mock / Live 6.4 |
+| [04 · Thermal expansion](examples/04_coupled_thermal_expansion_3d.py) | Mock / Live 6.4 |
+| [05 · 16-case verification matrix](examples/05_live_verification_matrix.py) | Live 6.4 |
+| [06 · Parameter sweep on a saved model](examples/06_parametric_sweep.py) | Mock / Live 6.4 |
+| [07 · Split-face silicon die](examples/07_chip_tsv_thermal.py) | Mock / [Live 6.4](#chip-inspect) |
+| [08 · Joule heating at three voltages](examples/08_joule_heating.py) | Mock / Live 6.4 |
+| [09 · Closed-end duct frequency sweep](examples/09_acoustic_duct.py) | Mock / Live 6.4 |
+| [10 · Isothermal SOFC polarization](examples/10_sofc_polarization.py) | Mock / Live 6.4 |
+| [11 · Wave optics reflection and transmission sweep](examples/11_wave_optics.py) | Mock / Live 6.4 |
+| [12 · Two-way fluid–structure interaction](examples/12_fsi.py) | Live 6.4 with installed tutorial |
+| [13 · Water electrolyzer polarization sweep (PEM1D / Alkaline2D / SCD+Thermal)](examples/13_electrolyzer_polarization.py) | Mock / Live 6.4 |
+| [14 · Water electrolyzer multiphysics showcase](examples/14_electrolyzer_showcase_3d.py) | Mock / Live 6.4 |
+| [15 · Electrothermal actuation and structural response](examples/15_thermal_actuator.py) | [Live 6.4 with installed tutorial](docs/verification/actuator.md) |
+| [16 · Batch and headless connections](examples/16_remote_hpc_batch_verify.py) | [Windows live and simulated scheduling](docs/verification/remote-hpc-slurm.md) |
+| [17 · Air cathode](examples/17_air_battery_cathode.py) | [Live and negative control](docs/verification/air-cathode.md) |
+| [18 · PM motor, turbine stator and disc brake](examples/18_industrial_gallery.py) | [Live 6.4 with installed tutorials](docs/verification/industrial.md) |
+| [Java · Standalone Joule heating cross-check](examples/java/README.md) | Live 6.4 |
+
 ## Live verification results
+
+<p align="center">
+  <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#electrolyzer">3D water electrolysis</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
+</p>
+
+### Two-hot-arm actuator
+
+The two thin arms heat up and expand more than the cold arm, bending the structure. Increasing the drive from 2.5 V to 5 V raised peak temperature from **355.89 K** to **543.92 K** and peak displacement from **0.365 µm** to **1.464 µm**.
+
+[Reproduce example 15](docs/verification/actuator.md) · [Three voltage steps](docs/verification/actuator.csv) · [COMSOL model 8493](https://www.comsol.com/model/thermal-actuator-parameterized-8493)
+
+### 3D water electrolyzer
+
+Where does current concentrate between staggered electrodes? At 2.0 V, the live COMSOL 6.4 solve reached **335.61 K** with **0.00924%** imbalance between electrode currents.
+
+[![3D electrolyte surface current density and coupled temperature](docs/images/comsol-electrolyzer-3d.png)](docs/images/comsol-electrolyzer-3d.png)
+
+[Reproduce](docs/verification/electrolyzer.md#reproduce) · [Download fields](docs/verification/electrolyzer.md#download-the-fields) · [Modeling prompts](#electrolyzer)
+
+### Air cathode
+
+![Oxygen concentration and electrolyte current density at 1.0 V](docs/images/comsol-air-cathode-3d.png)
+
+At 1.0 V the 3D model produced **0.177 A/cm²**. [Reproduce example 17 and its uncoupled control](docs/verification/air-cathode.md) · [3D data](docs/verification/air-cathode-3d.csv)
+
+### Joule heating against an analytical solution
 
 **What happens when you double the voltage?** For this conductor with constant electrical and thermal conductivity, doubling the bias from **1 V to 2 V** quadruples the peak temperature rise from **12.5 K to 50.0 K**. Both ends stay at 300 K and the sides are insulated.
 
@@ -333,40 +395,6 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 
 </details>
 
-<a name="runnable-examples"></a>
-
-## Examples
-
-<p align="center">
-  <a href="docs/images/concept-structural.webp"><img src="docs/images/concept-structural.webp" width="32%" alt="Concept render of a meshed bracket with a displacement field"></a>
-  <a href="docs/images/concept-thermal.webp"><img src="docs/images/concept-thermal.webp" width="32%" alt="Concept render of a chip with a thermal field"></a>
-  <a href="docs/images/concept-flow.webp"><img src="docs/images/concept-flow.webp" width="32%" alt="Concept render of two streams merging in a microchannel"></a>
-  <br>
-  <sub>Structural mechanics · Chip heat transfer · Microfluidics　|　AI illustrations, including the cover impeller. See <a href="#live-verification-results">live solver results</a>.</sub>
-</p>
-
-| Source | Backend |
-| --- | --- |
-| [00 · Heat conduction over stdio](examples/00_mock_mcp_demo.py) | Mock |
-| [01 · 3D steady heat conduction](examples/01_heat_conduction_3d.py) | Mock / Live 6.4 |
-| [02 · Cantilever bending](examples/02_cantilever_beam_3d.py) | Mock / Live 6.4 |
-| [03 · Parallel-plate electrostatics](examples/03_parallel_plate_capacitor_3d.py) | Mock / Live 6.4 |
-| [04 · Thermal expansion](examples/04_coupled_thermal_expansion_3d.py) | Mock / Live 6.4 |
-| [05 · 16-case verification matrix](examples/05_live_verification_matrix.py) | Live 6.4 |
-| [06 · Parameter sweep on a saved model](examples/06_parametric_sweep.py) | Mock / Live 6.4 |
-| [07 · Split-face silicon die](examples/07_chip_tsv_thermal.py) | Mock / Live 6.4 |
-| [08 · Joule heating at three voltages](examples/08_joule_heating.py) | Mock / Live 6.4 |
-| [09 · Closed-end duct frequency sweep](examples/09_acoustic_duct.py) | Mock / Live 6.4 |
-| [10 · Isothermal SOFC polarization](examples/10_sofc_polarization.py) | Mock / Live 6.4 |
-| [11 · Wave optics reflection and transmission sweep](examples/11_wave_optics.py) | Mock / Live 6.4 |
-| [12 · Two-way fluid–structure interaction](examples/12_fsi.py) | Live 6.4 with installed tutorial |
-| [13 · Water electrolyzer polarization sweep (PEM1D / Alkaline2D / SCD+Thermal)](examples/13_electrolyzer_polarization.py) | Mock / Live 6.4 |
-| [14 · Water electrolyzer multiphysics showcase](examples/14_electrolyzer_showcase_3d.py) | Mock / Live 6.4 |
-| [15 · Electrothermal actuation and structural response](examples/15_thermal_actuator.py) | [Live 6.4 with installed tutorial](docs/verification/actuator.md) |
-| [16 · Batch and headless connections](examples/16_remote_hpc_batch_verify.py) | [Windows live and simulated scheduling](docs/verification/remote-hpc-slurm.md) |
-| [17 · Air cathode](examples/17_air_battery_cathode.py) | [Live and negative control](docs/verification/air-cathode.md) |
-| [Java · Standalone Joule heating cross-check](examples/java/README.md) | Live 6.4 |
-
 <a name="18-mcp-tools-overview"></a>
 
 ## Tools and resources
@@ -407,6 +435,8 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 <a name="comsol-version-compatibility--community"></a>
 
 ## Versions and reproduction
+
+[Changelog](CHANGELOG.md) · [Boundary selection migration](docs/verification/field-results.md#boundary-inspection)
 
 Live numerical evidence covers **COMSOL 6.4.0.293 on Windows**. Versions 6.1–6.3 have offline checks for version selection, mismatches and Mock workflows. Acoustic–structure checks cover node creation and bindings only. The single-domain probe had an empty selection.
 

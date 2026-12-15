@@ -20,39 +20,12 @@
 
 <p align="center">
   <a href="#快速开始"><strong>快速开始</strong></a> ·
+  <a href="#工业案例">工业案例</a> ·
   <a href="#工作流程">工作流</a> ·
-  <a href="#真机验证结果">真机验证</a> ·
   <a href="#示例">示例</a> ·
+  <a href="#真机验证结果">真机验证</a> ·
   <a href="README.md">English</a>
 </p>
-
-<p align="center">
-  <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a> · <a href="#electrolyzer">三维水电解槽</a> · <a href="#wave-optics">波动光学&nbsp;9/9</a>
-</p>
-
-**v0.8.0 · 本地没有 COMSOL，也能从 AI 客户端提交 Slurm 作业**
-
-[配置远程集群](docs/verification/remote-hpc-slurm.md#中文说明) · [求解与重载记录](docs/verification/remote-hpc-summary.json) · [电—热—力耦合](docs/verification/actuator.md#中文说明)
-
-免密 SSH 可用批处理模式。用 `comsol-mcp hpc init --ssh-target user@login --remote-workdir /scratch/user/comsol --scheduler slurm --output hpc.toml --check` 建档并体检。调参后从检查点继续，多个场和积分可以合并提交。双因素认证或 Windows 原生 SSH 用户可用长驻会话。COMSOL 6.4 求解、重载和无头连接在 Windows 上验证，Linux Slurm 调度采用模拟测试。
-
-双热臂微执行器在 5 V 下的峰值温度为 **543.92 K**，最大总位移为 **1.464 µm**。另见[空气电池阴极传质与对照工况](docs/verification/air-cathode.md)。
-
-**v0.7.0 · 三维水电解槽的电流与温升**
-
-2.0 V 下，交错电极之间的电流集中在哪里？COMSOL 6.4 真机求解得到最高温度 **335.61 K**，两极积分电流偏差 **0.00924%**。
-
-[![三维电解质表面电流密度与电化学产热温度场](docs/images/comsol-electrolyzer-3d.png)](docs/images/comsol-electrolyzer-3d.png)
-
-[复现实验与误差判据](docs/verification/electrolyzer.md#中文说明) · [下载场数据](docs/verification/electrolyzer.md#download-the-fields) · [复制建模指令](#electrolyzer)
-
-**v0.6.1 · 双向流固耦合**　[示例 12](docs/verification/fsi.md#中文说明) 用 MCP 求解 COMSOL 6.4 自带的微通道模型，核对柔性障碍物与流体网格的运动。
-
-**v0.6.0 · 先查面，再加载荷**　[硅片算例 07](#chip-inspect) 展示如何识别被分割的端面、核对总面积，并从 COMSOL 回读实际选中的面。[旧版调用迁移](docs/verification/field-results.md#boundary-inspection)
-
-**离线演示（Mock）** · 使用合成数据，从选择边界、运行预检到导出温度切片。
-
-![离线演示展示 MCP 连接、边界选择、预检和温度切片导出。数据由 Mock 合成。](docs/images/mock-mcp-demo.gif)
 
 ## 快速开始
 
@@ -73,6 +46,15 @@ claude mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 连接后，把下面这句话发给助手，或查看[完整示例](#示例)。
 
 > 用 comsol-mock 建立一个 100 × 20 × 20 mm 的三维导热模型。两端分别设为 300 K 和 400 K，划分网格，先预检再求解。把温度切片、节点数据和复现脚本分别保存为 PNG、CSV 和 Python 文件。
+
+<details>
+<summary>查看离线演示</summary>
+
+**离线演示（Mock）** · 使用合成数据，从选择边界、运行预检到导出温度切片。
+
+![离线演示展示 MCP 连接、边界选择、预检和温度切片导出。数据由 Mock 合成。](docs/images/mock-mcp-demo.gif)
+
+</details>
 
 <details>
 <summary><strong>其他客户端</strong> · Claude Desktop、Cursor、Cline、Cherry Studio、OpenCode</summary>
@@ -157,6 +139,33 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 
 </details>
 
+<details>
+<summary>远程集群与 Slurm</summary>
+
+[配置远程集群](docs/verification/remote-hpc-slurm.md#中文说明) · [求解与重载记录](docs/verification/remote-hpc-summary.json)
+
+免密 SSH 可用批处理模式。用 `comsol-mcp hpc init --ssh-target user@login --remote-workdir /scratch/user/comsol --scheduler slurm --output hpc.toml --check` 建档并体检。调参后从检查点继续，多个场和积分可以合并提交。双因素认证或 Windows 原生 SSH 用户可用长驻会话。COMSOL 6.4 求解、重载和无头连接在 Windows 上验证，Linux Slurm 调度采用模拟测试。
+
+</details>
+
+## 工业案例
+
+在 COMSOL 6.4 中通过 MCP 求解官方教程模型。点击查看大图。
+
+<p align="center">
+  <a href="docs/images/industrial-motor.png"><img src="docs/images/industrial-motor.png" width="32%" alt="永磁电机磁通密度"></a>
+  <a href="docs/images/industrial-vane.png"><img src="docs/images/industrial-vane.png" width="32%" alt="涡轮静叶总位移"></a>
+  <a href="docs/images/industrial-brake.png"><img src="docs/images/industrial-brake.png" width="32%" alt="制动盘表面温度，隐藏摩擦片"></a>
+</p>
+
+| 真机案例 | 图示工况 | 峰值 |
+| --- | --- | ---: |
+| 永磁电机 · 磁通密度 | 初始电角度 200° | 1.930 T |
+| 涡轮静叶 · 总位移 | 燃气 1150 K，冷却介质 650 K | 2.694 mm |
+| 盘式制动器 · 盘面温度 | 3.40 s，隐藏摩擦片 | 407.74 K |
+
+[复现步骤与制动盘测线偏差](docs/verification/industrial.md#中文说明) · [示例 18](examples/18_industrial_gallery.py) · [求解数据](docs/verification/industrial.csv)
+
 <a name="为什么选择-comsol-mcp"></a>
 <a name="系统架构与工作流"></a>
 
@@ -184,7 +193,60 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 
 </details>
 
+<a name="可直接运行的示例脚本"></a>
+
+## 示例
+
+| 示例源码 | 运行模式 |
+| --- | --- |
+| [00 · 通过 stdio 运行导热演示](examples/00_mock_mcp_demo.py) | Mock |
+| [01 · 三维稳态导热](examples/01_heat_conduction_3d.py) | Mock / 真机 6.4 |
+| [02 · 悬臂梁弯曲](examples/02_cantilever_beam_3d.py) | Mock / 真机 6.4 |
+| [03 · 平行板静电场](examples/03_parallel_plate_capacitor_3d.py) | Mock / 真机 6.4 |
+| [04 · 铝棒热膨胀](examples/04_coupled_thermal_expansion_3d.py) | Mock / 真机 6.4 |
+| [05 · 四类物理场的 16 个验证工况](examples/05_live_verification_matrix.py) | 真机 6.4 |
+| [06 · 已有模型的参数扫描](examples/06_parametric_sweep.py) | Mock / 真机 6.4 |
+| [07 · 分区硅片导热](examples/07_chip_tsv_thermal.py) | Mock / [真机 6.4](#chip-inspect) |
+| [08 · 三档电压下的焦耳热](examples/08_joule_heating.py) | Mock / 真机 6.4 |
+| [09 · 封闭端声管频域扫描](examples/09_acoustic_duct.py) | Mock / 真机 6.4 |
+| [10 · 等温 SOFC 极化曲线](examples/10_sofc_polarization.py) | Mock / 真机 6.4 |
+| [11 · 波动光学薄膜反射与透射扫描](examples/11_wave_optics.py) | Mock / 真机 6.4 |
+| [12 · 微通道双向流固耦合](examples/12_fsi.py) | 真机 6.4，需自带教程模型 |
+| [13 · 电解槽极化曲线扫参（1D PEMWE / 2D 碱性 / 二次电流+产热）](examples/13_electrolyzer_polarization.py) | Mock / 真机 6.4 |
+| [14 · 电解槽多物理场仿真可视化合集](examples/14_electrolyzer_showcase_3d.py) | Mock / 真机 6.4 |
+| [15 · 双热臂微执行器电—热—力耦合](examples/15_thermal_actuator.py) | [真机 6.4，需自带教程模型](docs/verification/actuator.md#中文说明) |
+| [16 · 批处理与无头连接](examples/16_remote_hpc_batch_verify.py) | [Windows 真机与调度模拟](docs/verification/remote-hpc-slurm.md) |
+| [17 · 空气电池阴极](examples/17_air_battery_cathode.py) | [真机与负对照](docs/verification/air-cathode.md) |
+| [18 · 永磁电机、涡轮静叶与盘式制动器](examples/18_industrial_gallery.py) | [真机 6.4，需自带教程模型](docs/verification/industrial.md#中文说明) |
+| [Java · 独立复算焦耳热](examples/java/README.md#中文说明) | 真机 6.4 |
+
 ## 真机验证结果
+
+<p align="center">
+  <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a> · <a href="#electrolyzer">三维水电解槽</a> · <a href="#wave-optics">波动光学&nbsp;9/9</a>
+</p>
+
+### 双热臂微执行器
+
+两条细臂受热后比冷臂膨胀得更多，带动结构弯曲。电压从 2.5 V 增至 5 V 时，峰值温度从 **355.89 K** 升至 **543.92 K**，最大总位移从 **0.365 µm** 增至 **1.464 µm**。
+
+[复现示例 15](docs/verification/actuator.md#中文说明) · [三档电压数据](docs/verification/actuator.csv) · [COMSOL 官方模型 8493](https://www.comsol.com/model/thermal-actuator-parameterized-8493)
+
+### 三维水电解槽
+
+2.0 V 下，交错电极之间的电流集中在哪里？COMSOL 6.4 真机求解得到最高温度 **335.61 K**，两极积分电流偏差 **0.00924%**。
+
+[![三维电解质表面电流密度与电化学产热温度场](docs/images/comsol-electrolyzer-3d.png)](docs/images/comsol-electrolyzer-3d.png)
+
+[复现实验](docs/verification/electrolyzer.md#中文说明) · [下载场数据](docs/verification/electrolyzer.md#download-the-fields) · [建模指令](#electrolyzer)
+
+### 空气电池阴极
+
+![1.0 V 下的氧浓度和电解液电流密度](docs/images/comsol-air-cathode-3d.png)
+
+在 1.0 V 下，三维模型的电流密度为 **0.177 A/cm²**。[复现示例 17 与关闭耦合的对照](docs/verification/air-cathode.md#中文说明) · [三维数据](docs/verification/air-cathode-3d.csv)
+
+### 焦耳热与解析解
 
 **电压加倍，峰值温升会怎样变化？** 在这根电导率和热导率恒定的导体上，电压从 **1 V** 升至 **2 V**，峰值温升从 **12.5 K** 升至 **50.0 K**。两端均保持 300 K，侧面绝热、绝缘。
 
@@ -333,40 +395,6 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 
 </details>
 
-<a name="可直接运行的示例脚本"></a>
-
-## 示例
-
-<p align="center">
-  <a href="docs/images/concept-structural.webp"><img src="docs/images/concept-structural.webp" width="32%" alt="结构力学概念图，支架表面的有限元网格和位移场"></a>
-  <a href="docs/images/concept-thermal.webp"><img src="docs/images/concept-thermal.webp" width="32%" alt="传热概念图，芯片表面的温度分布"></a>
-  <a href="docs/images/concept-flow.webp"><img src="docs/images/concept-flow.webp" width="32%" alt="流热耦合概念图，微通道内两股流体汇合"></a>
-  <br>
-  <sub>结构力学 · 芯片传热 · 微通道流动　｜　这些图与页首叶轮均为 AI 示意图。数据见<a href="#真机验证结果">真机验证</a>。</sub>
-</p>
-
-| 示例源码 | 运行模式 |
-| --- | --- |
-| [00 · 通过 stdio 运行导热演示](examples/00_mock_mcp_demo.py) | Mock |
-| [01 · 三维稳态导热](examples/01_heat_conduction_3d.py) | Mock / 真机 6.4 |
-| [02 · 悬臂梁弯曲](examples/02_cantilever_beam_3d.py) | Mock / 真机 6.4 |
-| [03 · 平行板静电场](examples/03_parallel_plate_capacitor_3d.py) | Mock / 真机 6.4 |
-| [04 · 铝棒热膨胀](examples/04_coupled_thermal_expansion_3d.py) | Mock / 真机 6.4 |
-| [05 · 四类物理场的 16 个验证工况](examples/05_live_verification_matrix.py) | 真机 6.4 |
-| [06 · 已有模型的参数扫描](examples/06_parametric_sweep.py) | Mock / 真机 6.4 |
-| [07 · 分区硅片导热](examples/07_chip_tsv_thermal.py) | Mock / 真机 6.4 |
-| [08 · 三档电压下的焦耳热](examples/08_joule_heating.py) | Mock / 真机 6.4 |
-| [09 · 封闭端声管频域扫描](examples/09_acoustic_duct.py) | Mock / 真机 6.4 |
-| [10 · 等温 SOFC 极化曲线](examples/10_sofc_polarization.py) | Mock / 真机 6.4 |
-| [11 · 波动光学薄膜反射与透射扫描](examples/11_wave_optics.py) | Mock / 真机 6.4 |
-| [12 · 微通道双向流固耦合](examples/12_fsi.py) | 真机 6.4，需自带教程模型 |
-| [13 · 电解槽极化曲线扫参（1D PEMWE / 2D 碱性 / 二次电流+产热）](examples/13_electrolyzer_polarization.py) | Mock / 真机 6.4 |
-| [14 · 电解槽多物理场仿真可视化合集](examples/14_electrolyzer_showcase_3d.py) | Mock / 真机 6.4 |
-| [15 · 双热臂微执行器电—热—力耦合](examples/15_thermal_actuator.py) | [真机 6.4，需自带教程模型](docs/verification/actuator.md#中文说明) |
-| [16 · 批处理与无头连接](examples/16_remote_hpc_batch_verify.py) | [Windows 真机与调度模拟](docs/verification/remote-hpc-slurm.md) |
-| [17 · 空气电池阴极](examples/17_air_battery_cathode.py) | [真机与负对照](docs/verification/air-cathode.md) |
-| [Java · 独立复算焦耳热](examples/java/README.md#中文说明) | 真机 6.4 |
-
 <a name="18-个核心-mcp-工具一览"></a>
 
 ## 工具与资源
@@ -407,6 +435,8 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 <a name="comsol-版本兼容性与社区"></a>
 
 ## 版本与复现
+
+[更新日志](CHANGELOG.md) · [边界选择迁移指南](docs/verification/field-results.md#boundary-inspection)
 
 **COMSOL 6.4.0.293（Windows）** 有真机数值记录。6.1–6.3 已完成离线选版、错版拦截和 Mock 流程测试。声固耦合仅核对了节点创建和接口绑定，尚无声固求解结果。
 
