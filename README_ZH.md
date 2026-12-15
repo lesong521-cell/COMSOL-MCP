@@ -16,6 +16,7 @@
   <a href="https://pypi.org/project/comsol-mcp/"><img src="https://img.shields.io/pypi/v/comsol-mcp?style=flat-square&amp;color=2463c5" alt="PyPI"></a>
   <a href="https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml"><img src="https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-087e76?style=flat-square" alt="MIT"></a>
+  <a href="https://m8ven.ai/mcp/lesong521-cell/comsol-mcp"><img src="https://m8ven.ai/badge/mcp/lesong521-cell/comsol-mcp?variant=verified" alt="M8ven 独立评分"></a>
 </p>
 
 <p align="center">
@@ -500,7 +501,10 @@ python examples/05_live_verification_matrix.py --output-dir outputs/live-verific
 
 [官方 MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.lesong521-cell%2Fcomsol-mcp/versions/latest) · [Glama](https://glama.ai/mcp/servers/lesong521-cell/comsol-mcp) · [getmcpindex](https://getmcpindex.com/s/io-github-lesong521-cell-comsol-mcp) · [MCP Radar](https://mcp.liqiwa.com/s/lesong521-cell--COMSOL-MCP.html) · [TensorBlock（已合并收录）](https://github.com/TensorBlock/awesome-mcp-servers/pull/9304) · [mcprush](https://mcprush.com/lesong521-cell/comsol-mcp)
 
+[M8ven 评估报告](https://m8ven.ai/mcp/lesong521-cell/comsol-mcp)列出了受评的 Git 提交和检查日期。连接前，请核对所用版本，并阅读[安全说明](SECURITY.md)。
+
 [![Listed on MCP Servers](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/lesong521-cell/comsol-mcp)
+
 <a href="https://mcprush.com/lesong521-cell/comsol-mcp"><img width="380" height="200" src="https://mcprush.com/badge/comsol-mcp/card.svg" alt="COMSOL MCP server" loading="lazy" /></a>
 
 [mcpcost 独立探测](https://mcpcost.ulehla.dev/s/io.github.lesong521-cell/comsol-mcp)在 PyPI v0.4.0 中通过 stdio 识别到 18 个工具。
