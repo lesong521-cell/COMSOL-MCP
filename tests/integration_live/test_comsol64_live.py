@@ -1334,3 +1334,93 @@ def test_live_2d_electrolyzer_secondary_current_and_heating(
         compile(live_backend.get_model_script(model_id), "<live_scd_thermal>", "exec")
     finally:
         live_backend.model_close(model_id)
+
+
+def test_live_electrolyzer_build_and_auxiliary_sweep_analyze(
+    live_backend: LiveBackend, tmp_path: Path
+) -> None:
+    from comsol_mcp.electrolyzer import analyze_electrolyzer, build_electrolyzer
+
+    for topo, voltages in [
+        ("pem_1d", [1.50, 1.75, 2.00]),
+        ("alkaline_2d", [1.50, 1.80, 2.00]),
+        ("scd_thermal_2d", [1.50, 1.80, 2.00]),
+        ("rib_channel_2d", [1.50, 1.75, 2.00]),
+        ("rib_channel_3d", [1.50, 1.75, 2.00]),
+    ]:
+        built = build_electrolyzer(live_backend, topo, name=f"LiveAuto_{topo}")
+        assert built["ok"] is True, built
+        mid = str(built["data"]["model_id"])
+        try:
+            out_dir = tmp_path / topo
+            analyzed = analyze_electrolyzer(
+                live_backend,
+                mid,
+                voltages=voltages,
+                output_dir=str(out_dir),
+                workspace_dir=live_backend.config.workspace_dir,
+            )
+            assert analyzed["ok"] is True, analyzed
+            data = analyzed["data"]
+            pts = data["points"]
+            assert len(pts) == len(voltages)
+            assert pts[-1]["current_density_A_m2"] > pts[0]["current_density_A_m2"] > 0.0
+            assert pts[-1]["current_density_A_m2"] > 10.0
+
+            checks = data["conservation_checks"]
+            assert checks["passed"] is True, checks
+            if checks["max_charge_balance_rel_error"] is not None:
+                assert checks["max_charge_balance_rel_error"] < 0.01
+            if checks["max_energy_balance_rel_error"] is not None:
+                assert checks["max_energy_balance_rel_error"] < 0.01
+
+            artifacts = data["artifacts"]
+            for key in ("polarization_csv", "polarization_png", "dashboard_png", "reproduce_script"):
+                assert Path(artifacts[key]["path"]).exists()
+            compile(Path(artifacts["reproduce_script"]["path"]).read_text(encoding="utf-8"), topo, "exec")
+        finally:
+            live_backend.model_close(mid)
+
+
+def test_live_air_cathode_build_and_analyze(
+    live_backend: LiveBackend, tmp_path: Path
+) -> None:
+    from comsol_mcp.air_battery import analyze_air_cathode, build_air_cathode
+
+    for topo, voltages in [
+        ("air_cathode_1d", [1.30, 1.05, 0.85, 0.55]),
+        ("air_cathode_2d", [1.30, 1.00, 0.70]),
+        ("air_cathode_3d", [1.30, 1.00, 0.70]),
+    ]:
+        built = build_air_cathode(live_backend, topo, name=f"LiveAir_{topo}")
+        assert built["ok"] is True, built
+        mid = str(built["data"]["model_id"])
+        try:
+            out_dir = tmp_path / topo
+            analyzed = analyze_air_cathode(
+                live_backend,
+                mid,
+                voltages=voltages,
+                output_dir=str(out_dir),
+                workspace_dir=live_backend.config.workspace_dir,
+            )
+            assert analyzed["ok"] is True, analyzed
+            data = analyzed["data"]
+            pts = data["points"]
+            assert len(pts) == len(voltages)
+            assert pts[-1]["current_density_A_m2"] > pts[0]["current_density_A_m2"] > 0.0
+
+            checks = data["conservation_checks"]
+            assert checks["passed"] is True, checks
+            assert checks["max_o2_mass_balance_rel_error"] < 2e-3
+            if checks["max_charge_balance_rel_error"] is not None:
+                assert checks["max_charge_balance_rel_error"] < 1e-3
+            if checks["max_c_o2_abs_error_mol_m3"] is not None:
+                assert checks["max_c_o2_abs_error_mol_m3"] < 1e-4
+
+            artifacts = data["artifacts"]
+            for key in ("polarization_csv", "polarization_png", "dashboard_png", "reproduce_script"):
+                assert Path(artifacts[key]["path"]).exists()
+            compile(Path(artifacts["reproduce_script"]["path"]).read_text(encoding="utf-8"), topo, "exec")
+        finally:
+            live_backend.model_close(mid)

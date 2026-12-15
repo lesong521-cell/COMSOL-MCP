@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from comsol_mcp.backends.base_state import BaseModelState
+from comsol_mcp.backends.base_state import BaseModelState, normalize_auxiliary_sweep
 from comsol_mcp.backends.boundaries import check_explicit, check_faces, inspect_faces
 from comsol_mcp.backends.postprocess import (
     backup_existing_file,
@@ -257,17 +257,59 @@ class MockBackend:
         return {"dataset_tag": "dset1", "solution_tag": "sol1", "study_tag": study}
 
     @staticmethod
-    def _check_source(dataset_tag: str | None, solution_index: int | None) -> None:
+    def _latest_sweep(state: _MockModelState) -> dict[str, Any] | None:
+        if not state.studies:
+            return None
+        last = state.studies[-1]
+        sweep = last.get("auxiliary_sweep")
+        return dict(sweep) if isinstance(sweep, dict) else None
+
+    @classmethod
+    def _check_source(
+        cls,
+        state: _MockModelState,
+        dataset_tag: str | None,
+        solution_index: int | None,
+    ) -> None:
+        sweep = cls._latest_sweep(state)
+        n_frames = len(sweep["values"]) if sweep and sweep.get("values") else 1
         if dataset_tag not in (None, "dset1") or (
-            solution_index is not None and (type(solution_index) is not int or solution_index != 1)
+            solution_index is not None
+            and (type(solution_index) is not int or not (1 <= solution_index <= n_frames))
         ):
-            raise ValueError("Mock supplies only dataset_tag='dset1' and solution_index=1.")
+            raise ValueError(
+                f"Mock supplies dataset_tag='dset1' and solution_index in 1..{n_frames}."
+            )
 
     def get_model_script(self, model_id: str) -> str:
         state = self._get(model_id)
         if state is None:
             raise KeyError(f"Unknown model_id '{model_id}'")
         return state.recorder.render()
+
+    def get_electrolyzer_meta(self, model_id: str) -> dict[str, Any] | None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        return dict(state.electrolyzer_meta) if state.electrolyzer_meta is not None else None
+
+    def set_electrolyzer_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        state.electrolyzer_meta = dict(meta)
+
+    def get_air_cathode_meta(self, model_id: str) -> dict[str, Any] | None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        return dict(state.air_cathode_meta) if state.air_cathode_meta is not None else None
+
+    def set_air_cathode_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        state.air_cathode_meta = dict(meta)
 
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         if model_id not in self._models:
@@ -611,6 +653,11 @@ class MockBackend:
             "WaterElectrolyzer": ["icph1", "ecph1", "h2gasph1", "o2gasph1", "dcont1"],
             "SecondaryCurrentDistribution": ["ice1", "ins1", "init1", "dcont1"],
             "PrimaryCurrentDistribution": ["ice1", "ins1", "init1", "dcont1"],
+            "TertiaryCurrentDistributionNernstPlanck": ["sp1", "ice1", "nflx1", "ein1", "init1", "dcont1"],
+            "DilutedSpecies": ["sp1", "cdm1", "nflx1", "init1", "dcont1"],
+            "ConcentratedSpecies": ["sp1", "cdm1", "init1", "nflx1", "dcont1"],
+            "Brinkman": ["fp1", "init1", "wallbc1"],
+            "DarcysLaw": ["dlm1", "nf1", "init1", "dcont1"],
             "HeatTransfer": ["solid1", "init1", "ins1"],
             "SolidMechanics": ["lemm1", "free1", "init1"],
             "Electrostatics": ["ccn1", "zc1", "init1"],
@@ -694,17 +741,29 @@ class MockBackend:
         )
 
     def boundary_inspect(
-        self, model_id: str, offset: int = 0, limit: int = 64,
-        position: str | None = None, expected_count: int | None = None,
+        self,
+        model_id: str,
+        offset: int = 0,
+        limit: int = 64,
+        position: str | None = None,
+        expected_count: int | None = None,
         expected_measure: float | None = None,
+        allow_subset: bool = False,
     ) -> dict[str, Any]:
         state = self._get(model_id)
         if state is None:
             return self._missing_model(model_id)
         try:
             return inspect_faces(
-                state, len(state.boundary_catalog), lambda a, b: state.boundary_catalog[a:b],
-                offset, limit, position, expected_count, expected_measure,
+                state,
+                len(state.boundary_catalog),
+                lambda a, b: state.boundary_catalog[a:b],
+                offset,
+                limit,
+                position,
+                expected_count,
+                expected_measure,
+                allow_subset=allow_subset,
             )
         except ValueError as exc:
             return err_response(str(exc))
@@ -961,6 +1020,7 @@ class MockBackend:
         study_type: str = "Stationary",
         step_params: dict[str, Any] | None = None,
         steps: list[dict[str, Any]] | None = None,
+        auxiliary_sweep: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         try:
             study_tag = validate_tag(study_tag, "study_tag")
@@ -985,22 +1045,39 @@ class MockBackend:
                         f"Study '{study_tag}' already uses {previous['study_type']}. "
                         f"Use a new study_tag for {study_type}."
                     )
-            study_entry = {
+            norm_sweep: dict[str, Any] | None = None
+            if auxiliary_sweep is not None:
+                try:
+                    norm_sweep = normalize_auxiliary_sweep(
+                        study_type, auxiliary_sweep, state.params.keys()
+                    )
+                except ValueError as exc:
+                    return err_response(str(exc))
+
+            study_entry: dict[str, Any] = {
                 "study_tag": study_tag,
                 "study_type": study_type,
                 "step_params": dict(step_params or {}),
             }
+            if norm_sweep is not None:
+                study_entry["auxiliary_sweep"] = norm_sweep
             state.studies.append(study_entry)
             state.solved = True
-            state.recorder.record_study_solve(study_tag, study_type, step_params)
+            state.recorder.record_study_solve(
+                study_tag, study_type, step_params, auxiliary_sweep=norm_sweep
+            )
+            resp: dict[str, Any] = {
+                "model_id": model_id,
+                "study_tag": study_tag,
+                "study_type": study_type,
+                "solved": True,
+                "backend": "mock",
+            }
+            if norm_sweep is not None:
+                resp["auxiliary_sweep"] = norm_sweep
+                resp["num_solutions"] = len(norm_sweep["values"])
             return ok_response(
-                {
-                    "model_id": model_id,
-                    "study_tag": study_tag,
-                    "study_type": study_type,
-                    "solved": True,
-                    "backend": "mock",
-                },
+                resp,
                 next_steps=["Inspect fields via field_evaluate or export via result_export."],
             )
 
@@ -1016,13 +1093,45 @@ class MockBackend:
                     f"Unsupported study_type '{stype}'.",
                     data={"supported_studies": sorted(STUDY_TYPES.keys())},
                 )
-            step_specs.append(
-                {"tag": stag, "type": stype, "params": dict(item.get("params") or {})}
-            )
+            entry: dict[str, Any] = {
+                "tag": stag,
+                "type": stype,
+                "params": dict(item.get("params") or {}),
+            }
+            if item.get("auxiliary_sweep") is not None:
+                entry["auxiliary_sweep"] = dict(item["auxiliary_sweep"])
+            step_specs.append(entry)
         if not step_specs:
             return err_response("'steps' cannot be empty when provided.")
         if not state.mesh.get("built"):
             return err_response("Mesh must be built before solving (call mesh_build).")
+
+        norm_multi_sweep: dict[str, Any] | None = None
+        last_stat_idx = max(
+            (i for i, s in enumerate(step_specs) if s["type"] == "Stationary"),
+            default=-1,
+        )
+        try:
+            if auxiliary_sweep is not None and not any(
+                "auxiliary_sweep" in s for s in step_specs
+            ):
+                if last_stat_idx < 0:
+                    raise ValueError(
+                        "auxiliary_sweep requires at least one Stationary step in 'steps'."
+                    )
+                step_specs[last_stat_idx]["auxiliary_sweep"] = dict(auxiliary_sweep)
+            elif auxiliary_sweep is not None:
+                norm_multi_sweep = normalize_auxiliary_sweep(
+                    "Stationary", auxiliary_sweep, state.params.keys()
+                )
+            for spec in step_specs:
+                if "auxiliary_sweep" in spec:
+                    spec["auxiliary_sweep"] = normalize_auxiliary_sweep(
+                        spec["type"], spec["auxiliary_sweep"], state.params.keys()
+                    )
+                    norm_multi_sweep = spec["auxiliary_sweep"]
+        except ValueError as exc:
+            return err_response(str(exc))
 
         multi_study_entry: dict[str, Any] = {
             "study_tag": study_tag,
@@ -1030,18 +1139,30 @@ class MockBackend:
             "step_params": dict(step_specs[-1]["params"]),
             "steps": step_specs,
         }
+        if norm_multi_sweep is not None:
+            multi_study_entry["auxiliary_sweep"] = norm_multi_sweep
         state.studies.append(multi_study_entry)
         state.solved = True
-        state.recorder.record_study_solve(study_tag, study_type, step_params, steps=step_specs)
+        state.recorder.record_study_solve(
+            study_tag,
+            study_type,
+            step_params,
+            steps=step_specs,
+            auxiliary_sweep=norm_multi_sweep,
+        )
+        multi_resp: dict[str, Any] = {
+            "model_id": model_id,
+            "study_tag": study_tag,
+            "study_type": step_specs[-1]["type"],
+            "steps": step_specs,
+            "solved": True,
+            "backend": "mock",
+        }
+        if norm_multi_sweep is not None:
+            multi_resp["auxiliary_sweep"] = norm_multi_sweep
+            multi_resp["num_solutions"] = len(norm_multi_sweep["values"])
         return ok_response(
-            {
-                "model_id": model_id,
-                "study_tag": study_tag,
-                "study_type": step_specs[-1]["type"],
-                "steps": step_specs,
-                "solved": True,
-                "backend": "mock",
-            },
+            multi_resp,
             next_steps=[
                 "Inspect fields via field_evaluate, integrate via field_integrate, or export via result_export."
             ],
@@ -1108,8 +1229,14 @@ class MockBackend:
 
     @classmethod
     def _resolve_electrolyzer_metrics(
-        cls, state: _MockModelState, span: float
+        cls,
+        state: _MockModelState,
+        span: float,
+        params_override: dict[str, str] | None = None,
     ) -> tuple[float, float, float, float]:
+        params = dict(state.params)
+        if params_override:
+            params.update(params_override)
         voltages: list[float] = []
         eeq_vals: list[float] = []
         sigmal: float | None = None
@@ -1118,22 +1245,22 @@ class MockBackend:
                 props = bc.get("properties", {})
                 for key in ("phisext0", "phisbnd"):
                     if key in props:
-                        v = cls._eval_expr_scalar(props[key], state.params)
+                        v = cls._eval_expr_scalar(props[key], params)
                         if v is not None:
                             voltages.append(v)
                 if "Eeq" in props:
-                    eq = cls._eval_expr_scalar(props["Eeq"], state.params)
+                    eq = cls._eval_expr_scalar(props["Eeq"], params)
                     if eq is not None:
                         eeq_vals.append(eq)
                 if "sigmal" in props and sigmal is None:
-                    s = cls._eval_expr_scalar(props["sigmal"], state.params)
+                    s = cls._eval_expr_scalar(props["sigmal"], params)
                     if s is not None and s > 0:
                         sigmal = s
         if sigmal is None:
             for mat in state.materials:
                 for key in ("sigmal", "electrolyteconductivity"):
                     if key in mat.get("properties", {}):
-                        s = cls._eval_expr_scalar(mat["properties"][key], state.params)
+                        s = cls._eval_expr_scalar(mat["properties"][key], params)
                         if s is not None and s > 0:
                             sigmal = s
                             break
@@ -1142,25 +1269,126 @@ class MockBackend:
 
         if len(voltages) >= 2:
             e_cell = abs(max(voltages) - min(voltages))
-        elif len(voltages) == 1:
+        elif len(voltages) == 1 and abs(voltages[0]) > 0.0:
             e_cell = abs(voltages[0])
         else:
             parsed_ecell: float | None = None
             for pname in ("E_cell", "V_cell", "E_app"):
-                if pname in state.params:
-                    parsed_ecell = cls._eval_expr_scalar(state.params[pname], state.params)
+                if pname in params:
+                    parsed_ecell = cls._eval_expr_scalar(params[pname], params)
                     break
             e_cell = parsed_ecell if parsed_ecell is not None else 1.8
 
-        e_rev = abs(max(eeq_vals) - min(eeq_vals)) if len(eeq_vals) >= 2 else 1.23
+        e_rev = abs(max(eeq_vals) - min(eeq_vals)) if len(eeq_vals) >= 2 else 1.212
         eta = max(e_cell - e_rev, 0.0)
         r_ohm = max(span / max(sigmal, 1e-6), 1e-5)
         j_cell = (eta / r_ohm) * (eta / (eta + 0.15)) if eta > 0 else 0.0
         return e_cell, e_rev, sigmal, j_cell
 
-    def _synthesize_field(
-        self, state: _MockModelState, expr: str
+    @staticmethod
+    def _boundary_area_ratio(
+        state: _MockModelState,
+        numerator_ids: set[int],
+        denominator_ids: set[int],
+    ) -> float:
+        if not state.boundary_catalog or not numerator_ids or not denominator_ids:
+            return 1.0
+        num_area = sum(
+            float(b.get("measure", 0.0)) for b in state.boundary_catalog if int(b["id"]) in numerator_ids
+        )
+        den_area = sum(
+            float(b.get("measure", 0.0)) for b in state.boundary_catalog if int(b["id"]) in denominator_ids
+        )
+        if num_area > 0.0 and den_area > 0.0:
+            return num_area / den_area
+        return 1.0
+
+    @classmethod
+    def _cooling_area_ratio(cls, state: _MockModelState) -> float:
+        meta = state.electrolyzer_meta
+        if not meta:
+            return 1.0
+        roles = meta.get("roles", {})
+        return cls._boundary_area_ratio(
+            state,
+            {int(x) for x in (roles.get("anode_entities") or [])},
+            {int(x) for x in (roles.get("cooling_entities") or [])},
+        )
+
+    @classmethod
+    def _electrode_area_ratio(cls, state: _MockModelState, selected_entities: list[int]) -> float:
+        meta = state.electrolyzer_meta
+        if not meta:
+            return 1.0
+        roles = meta.get("roles", {})
+        ano_ids = {int(x) for x in (roles.get("anode_entities") or [])}
+        cat_ids = {int(x) for x in (roles.get("cathode_entities") or [])}
+        sel_ids = {int(x) for x in selected_entities}
+        if sel_ids and sel_ids == cat_ids and not (sel_ids & ano_ids):
+            return cls._boundary_area_ratio(state, ano_ids, cat_ids)
+        return 1.0
+
+    @classmethod
+    def _resolve_air_cathode_metrics(
+        cls,
+        state: _MockModelState,
+        params_override: dict[str, str] | None = None,
+    ) -> dict[str, float]:
+        from comsol_mcp.air_battery import solve_air_cathode_1d_analytical
+
+        meta = state.air_cathode_meta or {}
+        spec = dict(meta.get("spec") or {})
+        params = dict(state.params)
+        if params_override:
+            params.update(params_override)
+        raw_v = params.get("E_cell", str(spec.get("cell_voltage_V", 1.15)))
+        e_cell = cls._eval_expr_scalar(raw_v, params)
+        if e_cell is None:
+            e_cell = float(spec.get("cell_voltage_V", 1.15))
+
+        ana = solve_air_cathode_1d_analytical(
+            e_cell,
+            temperature_K=float(spec.get("temperature_K", 298.15)),
+            gdl_thickness_m=float(spec.get("gdl_thickness_m", 300e-6)),
+            electrolyte_thickness_m=float(spec.get("electrolyte_thickness_m", 500e-6)),
+            o2_diffusivity_m2_s=float(spec.get("o2_diffusivity_m2_s", 3.5e-7)),
+            o2_inlet_conc_mol_m3=float(spec.get("o2_inlet_conc_mol_m3", 8.58)),
+            electrolyte_conductivity_S_m=float(spec.get("electrolyte_conductivity_S_m", 20.0)),
+            i0_cathode_A_m2=float(spec.get("i0_cathode_A_m2", 25.0)),
+            i0_anode_A_m2=float(spec.get("i0_anode_A_m2", 1000.0)),
+            Eeq_cathode_V=float(spec.get("Eeq_cathode_V", 1.40)),
+            Eeq_anode_V=float(spec.get("Eeq_anode_V", 0.0)),
+            alpha_a=float(spec.get("alpha_a", 0.5)),
+            alpha_c=float(spec.get("alpha_c", 0.5)),
+            concentration_coupling=bool(spec.get("concentration_coupling", True)),
+        )
+        c_air = float(spec.get("o2_inlet_conc_mol_m3", 8.58))
+        j_val = float(ana["j_A_m2"])
+        c_cat = float(ana["c_cat_mol_m3"])
+        n_flux = float(ana["o2_flux_mol_m2_s"])
+        if meta.get("dim") in (2, 3):
+            j_val *= 0.58
+            n_flux *= 0.58
+            c_cat = max(c_air * (1.0 - min(0.995, j_val / max(ana["j_lim_A_m2"] * 0.62, 1e-9))), 1e-4)
+        return {
+            "e_cell": e_cell,
+            "j_A_m2": j_val,
+            "j_lim_A_m2": float(ana["j_lim_A_m2"]),
+            "c_air": c_air,
+            "c_cat": c_cat,
+            "n_flux": n_flux,
+            "ohmic_loss_V": float(ana["ohmic_loss_V"]),
+        }
+
+    def _synthesize_single_frame(
+        self,
+        state: _MockModelState,
+        expr: str,
+        params_override: dict[str, str] | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
+        is_air = state.air_cathode_meta is not None or any(
+            p.get("interface") == "DilutedSpecies" for p in state.physics.values()
+        )
         if state.dim == 1:
             x0, x1 = float(state.bounds[0]), float(state.bounds[1])
             xs = np.linspace(x0, x1, 41)
@@ -1170,8 +1398,9 @@ class MockBackend:
             origin = x0
         elif state.dim == 2:
             x0, x1, y0, y1 = state.bounds[:4]
-            xs = np.linspace(x0, x1, 15)
-            ys = np.linspace(y0, y1, 15)
+            n_grid = 25 if is_air else 15
+            xs = np.linspace(x0, x1, n_grid)
+            ys = np.linspace(y0, y1, n_grid)
             gx2, gy2 = np.meshgrid(xs, ys, indexing="ij")
             coords = np.column_stack([gx2.ravel(), gy2.ravel()])
             axis = 0
@@ -1179,9 +1408,17 @@ class MockBackend:
             origin = x0
         else:
             x0, x1, y0, y1, z0, z1 = state.bounds[:6]
-            xs = np.linspace(x0, x1, 9)
-            ys = np.linspace(y0, y1, 9)
-            zs = np.linspace(z0, z1, 9)
+            if is_air:
+                xs = np.linspace(x0, x1, 13)
+                ys = np.linspace(y0, y1, 9)
+                l_el_s = float((state.air_cathode_meta or {}).get("spec", {}).get("electrolyte_thickness_m", 500e-6))
+                zs_el = np.linspace(z0, min(l_el_s, z1), 6)
+                zs_gdl = np.linspace(min(l_el_s, z1), z1, 6)
+                zs = np.unique(np.concatenate([zs_el, zs_gdl]))
+            else:
+                xs = np.linspace(x0, x1, 9)
+                ys = np.linspace(y0, y1, 9)
+                zs = np.linspace(z0, z1, 9)
             gx3, gy3, gz3 = np.meshgrid(xs, ys, zs, indexing="ij")
             coords = np.column_stack([gx3.ravel(), gy3.ravel(), gz3.ravel()])
             axis = self._detect_primary_axis(state)
@@ -1190,14 +1427,104 @@ class MockBackend:
 
         t_norm = (coords[:, axis] - origin) / span
         key = expr.strip().lower()
-        e_cell, _e_rev, sigmal, j_cell = self._resolve_electrolyzer_metrics(state, span)
+        params = dict(state.params)
+        if params_override:
+            params.update(params_override)
+
+        if is_air and key in {
+            "c",
+            "tds.tflux_cx",
+            "tds.tflux_cy",
+            "tds.ntflux_c",
+            "sqrt(tds.tflux_cx^2+tds.tflux_cy^2)",
+            "cd.iloc_er1",
+            "cd.itot",
+            "phil",
+            "cd.ilx",
+            "cd.ily",
+            "sqrt(cd.ilx^2+cd.ily^2)",
+            "sqrt(cd.ilx^2+cd.ily^2+cd.ilz^2)",
+        }:
+            air = self._resolve_air_cathode_metrics(state, params_override=params_override)
+            meta = state.air_cathode_meta or {}
+            spec = meta.get("spec") or {}
+            l_gdl = float(spec.get("gdl_thickness_m", 300e-6))
+            l_el = float(spec.get("electrolyte_thickness_m", 500e-6))
+            if state.dim == 1:
+                xs_1d = coords[:, 0]
+                in_gdl = xs_1d <= l_gdl + 1e-12
+                in_el = xs_1d >= l_gdl - 1e-12
+                if key == "c":
+                    vals = np.where(
+                        in_gdl,
+                        air["c_air"] - (air["c_air"] - air["c_cat"]) * np.clip(xs_1d / max(l_gdl, 1e-9), 0.0, 1.0),
+                        np.nan,
+                    )
+                elif key in {"tds.tflux_cx", "tds.ntflux_c"}:
+                    vals = np.where(in_gdl, air["n_flux"], np.nan)
+                elif key == "phil":
+                    vals = np.where(
+                        in_el,
+                        -0.05 - air["ohmic_loss_V"] * np.clip((xs_1d - l_gdl) / max(l_el, 1e-9), 0.0, 1.0),
+                        np.nan,
+                    )
+                elif key in {"cd.iloc_er1", "cd.itot"}:
+                    vals = np.full(coords.shape[0], -air["j_A_m2"], dtype=float)
+                else:
+                    vals = np.where(in_el, air["j_A_m2"], np.nan)
+            else:
+                geom = meta.get("geometry") or {}
+                w_rib = float(geom.get("w_rib_m", 600e-6))
+                w_ch = float(geom.get("w_ch_m", 800e-6))
+                w_tot = float(geom.get("w_tot_m", max(2.0 * w_rib + w_ch, 1e-9)))
+                xs_d = coords[:, 0]
+                zs_d = coords[:, 1] if state.dim == 2 else coords[:, 2]
+                in_gdl = zs_d >= l_el - 1e-12
+                in_el = zs_d <= l_el + 1e-12
+                under_ch = np.exp(-(((xs_d - 0.5 * w_tot) / max(0.55 * w_ch, 1e-9)) ** 2))
+                z_gdl_frac = np.clip((zs_d - l_el) / max(l_gdl, 1e-9), 0.0, 1.0)
+                z_el_frac = np.clip(zs_d / max(l_el, 1e-9), 0.0, 1.0)
+                if key == "c":
+                    c_top = air["c_cat"] + (air["c_air"] - air["c_cat"]) * under_ch
+                    c_bot = air["c_cat"] * (0.25 + 0.95 * under_ch)
+                    c_field = c_bot + (c_top - c_bot) * z_gdl_frac
+                    vals = np.where(in_gdl, np.clip(c_field, 1e-4, air["c_air"]), np.nan)
+                elif key == "tds.tflux_cx":
+                    vals = np.where(in_gdl, -air["n_flux"] * 0.45 * np.sin(2.0 * np.pi * (xs_d / w_tot - 0.5)), np.nan)
+                elif key == "tds.tflux_cy":
+                    vals = np.where(in_gdl, -air["n_flux"] * (0.5 + 0.9 * under_ch), np.nan)
+                elif key == "sqrt(tds.tflux_cx^2+tds.tflux_cy^2)":
+                    fx = -air["n_flux"] * 0.45 * np.sin(2.0 * np.pi * (xs_d / w_tot - 0.5))
+                    fy = -air["n_flux"] * (0.5 + 0.9 * under_ch)
+                    vals = np.where(in_gdl, np.hypot(fx, fy), np.nan)
+                elif key == "tds.ntflux_c":
+                    vals = np.where(in_gdl, -air["n_flux"] * (w_tot / max(w_ch, 1e-9)), np.nan)
+                elif key == "phil":
+                    vals = np.where(
+                        in_el,
+                        -0.04 - air["ohmic_loss_V"] * z_el_frac * (0.7 + 0.4 * under_ch),
+                        np.nan,
+                    )
+                elif key == "cd.ilx":
+                    vals = np.where(in_el, -air["j_A_m2"] * 0.25 * np.sin(2.0 * np.pi * (xs_d / w_tot - 0.5)), np.nan)
+                elif key == "cd.ily":
+                    vals = np.where(in_el, -air["j_A_m2"] * (0.65 + 0.55 * under_ch), np.nan)
+                elif "sqrt" in key:
+                    vals = np.where(in_el, air["j_A_m2"] * (0.65 + 0.55 * under_ch), np.nan)
+                else:
+                    vals = np.full(coords.shape[0], -air["j_A_m2"], dtype=float)
+            return coords, vals
+
+        e_cell, e_rev, sigmal, j_cell = self._resolve_electrolyzer_metrics(
+            state, span, params_override=params_override
+        )
         has_ech = any(mp.get("coupling") == "ElectrochemicalHeating" for mp in state.multiphysics)
 
         if key in {"t", "temperature"}:
             t_min, t_max = self._resolve_temperature_bounds(state)
             if has_ech and t_min == 300.0 and t_max == 400.0:
                 t_bcs = [
-                    self._eval_expr_scalar(bc.get("properties", {}).get("T0"), state.params)
+                    self._eval_expr_scalar(bc.get("properties", {}).get("T0"), params)
                     for phys in state.physics.values()
                     for bc in phys.get("boundaries", [])
                     if bc.get("type") == "TemperatureBoundary"
@@ -1205,6 +1532,15 @@ class MockBackend:
                 t_base = next((v for v in t_bcs if v is not None), 333.15)
                 dt_peak = max(0.05, (j_cell * max(e_cell - 1.481, 0.05)) * span * 0.05)
                 vals = t_base + dt_peak * (1.0 - (2.0 * t_norm - 1.0) ** 2)
+            elif not has_ech and state.electrolyzer_meta and not state.electrolyzer_meta.get("thermal"):
+                t_bcs = [
+                    self._eval_expr_scalar(bc.get("properties", {}).get("T0"), params)
+                    for phys in state.physics.values()
+                    for bc in phys.get("boundaries", [])
+                    if bc.get("type") == "TemperatureBoundary"
+                ]
+                t_base = next((v for v in t_bcs if v is not None), 333.15)
+                vals = np.full(coords.shape[0], t_base, dtype=float)
             else:
                 vals = t_min + (t_max - t_min) * t_norm
                 if has_ech:
@@ -1215,6 +1551,17 @@ class MockBackend:
             vals = 0.08 + ohm_drop * t_norm
         elif key in {"phis", "we.phis"}:
             vals = e_cell * t_norm
+        elif key in {"we.eeq_to2gder1", "we.eeq_o2er1"}:
+            vals = np.full(coords.shape[0], 1.212 if "to2gder1" in key else 1.1634, dtype=float)
+        elif key in {"we.eeq_th2gder1", "we.eeq_h2er1"}:
+            vals = np.full(coords.shape[0], 0.0 if "th2gder1" in key else -0.0504, dtype=float)
+        elif key in {"ht.q", "ech1.q"}:
+            q_vol = (j_cell**2) / max(sigmal, 1e-6) if has_ech else 0.0
+            vals = np.full(coords.shape[0], q_vol, dtype=float)
+        elif key in {"ht.ntflux", "ht.ndflux"}:
+            ratio = self._cooling_area_ratio(state)
+            q_flux = j_cell * max(e_cell - e_rev, 0.0) * ratio if has_ech else 0.0
+            vals = np.full(coords.shape[0], q_flux, dtype=float)
         elif key in {"cd.ilx", "we.ilx", "we.isx", "cd.itot", "we.itot", "cd.iloc"}:
             sign = -1.0 if key.endswith("lx") or key.endswith("sx") else 1.0
             vals = np.full(coords.shape[0], sign * j_cell, dtype=float)
@@ -1234,6 +1581,36 @@ class MockBackend:
             vals = 1.0 + 5.0 * t_norm
         return coords, vals
 
+    def _synthesize_field(
+        self,
+        state: _MockModelState,
+        expr: str,
+        solution_index: int | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        sweep = self._latest_sweep(state)
+        if not sweep or not sweep.get("values"):
+            return self._synthesize_single_frame(state, expr)
+
+        pname = str(sweep["param"])
+        unit = sweep.get("unit")
+        vals_list = list(sweep["values"])
+        if solution_index is not None:
+            raw_v = float(vals_list[solution_index - 1])
+            override = {pname: f"{raw_v:g}" + (f" [{unit}]" if unit else "")}
+            return self._synthesize_single_frame(state, expr, params_override=override)
+
+        frames: list[np.ndarray] = []
+        coords_ref: np.ndarray | None = None
+        for raw_v in vals_list:
+            override = {pname: f"{float(raw_v):g}" + (f" [{unit}]" if unit else "")}
+            coords, arr = self._synthesize_single_frame(state, expr, params_override=override)
+            coords_ref = coords
+            frames.append(arr)
+        assert coords_ref is not None
+        if len(frames) == 1:
+            return coords_ref, frames[0]
+        return coords_ref, np.vstack(frames)
+
     def field_evaluate(
         self,
         model_id: str,
@@ -1250,15 +1627,16 @@ class MockBackend:
         if not state.solved:
             return err_response("Model has not been solved yet (call study_solve first).")
         try:
-            self._check_source(dataset_tag, solution_index)
-            coords, vals = self._synthesize_field(state, expr)
+            self._check_source(state, dataset_tag, solution_index)
+            coords, vals = self._synthesize_field(state, expr, solution_index=solution_index)
             result = compute_field_stats_and_probes(coords, vals, points=points, stats_only=stats_only)
         except ValueError as exc:
             return err_response(str(exc))
+        resolved_idx = solution_index or (vals.shape[0] if vals.ndim == 2 else 1)
         result.update(
             {
                 **self._dataset(state),
-                "solution_index": 1,
+                "solution_index": resolved_idx,
                 "model_id": model_id,
                 "expr": expr,
                 "unit": unit,
@@ -1310,18 +1688,14 @@ class MockBackend:
             num_type = av_types[edim]
 
         try:
-            self._check_source(dataset_tag, solution_index)
+            self._check_source(state, dataset_tag, solution_index)
             selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
         except ValueError as exc:
             return err_response(str(exc))
 
-        _, vals = self._synthesize_field(state, expr)
-        finite = vals[np.isfinite(vals)]
-        mean_val = float(np.mean(finite)) if finite.size > 0 else 0.0
-        if op in {"average", "point", "global"}:
-            out_val = mean_val
-        else:
-            measure = 1.0
+        _, vals = self._synthesize_field(state, expr, solution_index=solution_index)
+        measure = 1.0
+        if op == "integral":
             catalog = state.domain_catalog if edim == state.dim else state.boundary_catalog
             if catalog:
                 if selection.mode == "entities" and selection.entities:
@@ -1332,20 +1706,51 @@ class MockBackend:
                     measure = sum(max(float(item.get("measure", 0.0)), 0.0) for item in selected)
                     if measure <= 0.0:
                         measure = 1.0
-            out_val = mean_val * measure
 
+        scale = 1.0
+        if expr.strip().lower() in {"cd.itot", "we.itot"} and selection.mode == "entities" and selection.entities:
+            scale = self._electrode_area_ratio(state, selection.entities)
+
+        frames = [vals] if vals.ndim == 1 else [vals[idx] for idx in range(vals.shape[0])]
+        flat_vals: list[float] = []
+        sweep = self._latest_sweep(state)
+        is_air_c_cat = (
+            state.air_cathode_meta is not None
+            and expr.strip().lower() == "c"
+            and selection.mode == "entities"
+            and selection.entities
+            and set(int(x) for x in selection.entities)
+            == set(int(x) for x in (state.air_cathode_meta.get("roles", {}).get("cathode_entities") or []))
+        )
+        for frame_idx, frame in enumerate(frames):
+            if is_air_c_cat:
+                override = None
+                if sweep and sweep.get("values"):
+                    idx_s = (solution_index - 1) if solution_index is not None else frame_idx
+                    u_s = sweep.get("unit")
+                    override = {
+                        str(sweep["param"]): f"{float(sweep['values'][idx_s]):g}"
+                        + (f" [{u_s}]" if u_s else "")
+                    }
+                flat_vals.append(float(self._resolve_air_cathode_metrics(state, override)["c_cat"]))
+                continue
+            finite = frame[np.isfinite(frame)]
+            mean_val = (float(np.mean(finite)) if finite.size > 0 else 0.0) * scale
+            flat_vals.append(float(mean_val if op != "integral" else mean_val * measure))
+
+        resolved_idx = solution_index or len(flat_vals)
         return ok_response(
             {
                 **self._dataset(state),
-                "solution_index": 1,
+                "solution_index": resolved_idx,
                 "model_id": model_id,
                 "expr": expr,
                 "operation": op,
                 "entity_dim": edim,
                 "num_type": num_type,
                 "unit": unit,
-                "value": float(out_val),
-                "values": [float(out_val)],
+                "value": flat_vals[-1],
+                "values": flat_vals,
                 "backend": "mock",
                 "model_fingerprint": model_tree_fingerprint(state.to_tree()),
             }
@@ -1373,7 +1778,7 @@ class MockBackend:
             return err_response(f"Unsupported export format '{fmt}'. Use 'png' or 'csv'.")
 
         try:
-            self._check_source(dataset_tag, solution_index)
+            self._check_source(state, dataset_tag, solution_index)
             validated_out = validate_file_path(
                 output_path,
                 workspace_dir=self.config.workspace_dir,
@@ -1383,7 +1788,7 @@ class MockBackend:
         except (ValueError, PermissionError) as exc:
             return err_response(str(exc))
 
-        coords, vals = self._synthesize_field(state, expr)
+        coords, vals = self._synthesize_field(state, expr, solution_index=solution_index)
         if fmt_lower == "csv":
             info = export_field_csv(coords, vals, str(validated_out), expr)
         else:
@@ -1396,8 +1801,11 @@ class MockBackend:
                 slice_axis=slice_axis,
                 slice_value=slice_value,
             )
+        resolved_idx = solution_index or (vals.shape[0] if vals.ndim == 2 else 1)
         info.update(self._dataset(state))
-        info.update({"model_id": model_id, "expr": expr, "backend": "mock", "solution_index": 1})
+        info.update(
+            {"model_id": model_id, "expr": expr, "backend": "mock", "solution_index": resolved_idx}
+        )
         return ok_response(info)
 
     def shutdown(self) -> None:

@@ -76,11 +76,17 @@ Live benchmarks cover specific models on 6.4. Check modules with comsol_doctor(c
   Subtract the unit incident field at the input before squaring its magnitude.
 
 ## 9. Water Electrolyzers & Electrochemistry (`WaterElectrolyzer`, `SecondaryCurrentDistribution`)
-- **Geometry**: 1D MEA stacks use `Interval` (`coord: ["0", "L_gdl", "L_gdl+L_mem", "2*L_gdl+L_mem"]`), 2D/3D rib-channel cells use `Rectangle` / `Block` arrays. `geom_build` returns both `domains` and `boundaries`.
+- **2-Call Fast Path**: Call `electrolyzer_build(topology=..., params=...)` (`pem_1d`, `alkaline_2d`, `scd_thermal_2d`, `rib_channel_2d`, `rib_channel_3d`), then `electrolyzer_analyze(model_id=..., voltages=[...], output_dir=...)` to solve a native Stationary `auxiliary_sweep` with continuation, compute H2 flux/rate/HHV/LHV/overpotentials, verify charge & energy conservation, and export CSV/PNG/dashboard/Python replay.
+- **Custom Geometry & Subset Boundaries**: 1D MEA stacks use `Interval` (`coord: ["0", "L_gdl", "L_gdl+L_mem", "2*L_gdl+L_mem"]`), 2D/3D rib-channel cells use `Rectangle` / `Block` arrays. For partitioned electrodes/channels on the same axis end, call `boundary_inspect(position="y_min", allow_subset=True)` before `boundary_add`.
 - **Material conductivity (`sigmal`)**: `material_define` automatically routes `sigmal` / `nafion_117` / `koh_30wt` into BOTH `def` (for `oxide.def.sigmal`) and `ElectrolyteConductivity` (for native `from_mat`).
 - **WaterElectrolyzer thermodynamics (6.4)**: `physics_add` auto-sets `DefaultElectrodeReactionSettings.OperationMode="Electrolyzer"` and `H2GasMixture/O2GasMixture.H2O="1"` unless overridden (the raw Java API defaults to `FuelCell` and `H2O="0"`).
 - **Sub-feature configuration**: `boundary_add(..., parent_feature="es_ano/er1", mode="update")` or `"ecph1/pot1"` configures nested reaction kinetics (`i0_ref`, `alphaa`/`alphac` without underscores) and applied cell voltage without touching read-only parent selections.
-- **Multiphysics & solve**: Couple electrochemistry/electrolyzer heat sources to `HeatTransfer` via `multiphysics_add(..., coupling="ElectrochemicalHeating")`. Solve with 2-step `study_solve(steps=[{"tag":"cdi","type":"CurrentDistributionInitialization"},{"tag":"stat","type":"Stationary"}])` and integrate total electrode current (`we.itot`, `cd.itot`) with `field_integrate`.
+- **Multiphysics & Auxiliary Sweep**: Couple electrochemistry/electrolyzer heat sources to `HeatTransfer` via `multiphysics_add(..., coupling="ElectrochemicalHeating")`. Solve with 2-step `study_solve(steps=[{"tag":"cdi","type":"CurrentDistributionInitialization"},{"tag":"stat","type":"Stationary"}], auxiliary_sweep={"param":"E_cell","values":[1.5,1.7,1.9],"unit":"V"})` so COMSOL solves the entire polarization curve in one call without remeshing; integrate total electrode current (`we.itot`, `cd.itot`) and heat flux (`ht.ntflux`) with `field_integrate`.
+
+## 10. Air-Battery Cathode Mass Transport (`DilutedSpecies` + `SecondaryCurrentDistribution`)
+- **2-Call Fast Path**: Call `air_cathode_build(topology=..., params=...)` (`air_cathode_1d` or `air_cathode_2d`), then `air_cathode_analyze(model_id=..., voltages=[...], output_dir=...)` to solve coupled O2 diffusion + concentration-dependent ORR kinetics (`ConcentrationDependentKinetics`), quantify limiting current `j_lim = 4*F*D_eff*c_air/L_gdl`, under-rib O2 starvation, Faraday O2 mass conservation, and export CSV/PNG/dashboard/Python replay.
+- **COMSOL 6.4 Java API mappings**: `DilutedSpecies` (not `TransportOfDilutedSpecies`) defines `cdm1` (`D_c` 9-element tensor), `Concentration` (`species=['1']`, `c0=['c_air']`), and `FluxBoundary` (`species=['1']`, `J0=['cd.iloc_er1/(4*F_const)']`). On `SecondaryCurrentDistribution` cathode `er1`, set `ElectrodeKinetics='ConcentrationDependentKinetics'`, `CO='max(c, 1e-9 [mol/m^3])/c_air'`, `CR='1'`.
+- **Conservative O2 flux**: Use `tds.ntflux_c` (weak-form normal total flux) in `field_integrate` on 2D air-inlet boundaries rather than `-tds.tflux_cy`, avoiding rib-corner gradient error on Dirichlet boundaries.
 """
 
 
@@ -123,6 +129,18 @@ def get_troubleshooting_markdown() -> str:
 9. **Electrolyzer reversible potential wrong (`we.Eeq_to2gder1 < 0`) or `sigmal` ignored**
    - *Cause*: Raw Java API `WaterElectrolyzer` defaults to `OperationMode="FuelCell"` + `H2O="0"`, `ElectrodeReaction` uses `alphaa`/`alphac` (no underscores), and `SecondaryCurrentDistribution` reads `sigmal` from `ElectrolyteConductivity` rather than `def`.
    - *Fix*: `physics_add`, `material_define`, and `boundary_add` normalize all three automatically; use 2-step `CurrentDistributionInitialization` + `Stationary` in `study_solve`.
+
+10. **Air-battery cathode `TransportOfDilutedSpecies` / `Flux` / `species=[True]` fails in COMSOL 6.4**
+    - *Cause*: COMSOL 6.4 Java API uses `DilutedSpecies` (not `TransportOfDilutedSpecies`), `FluxBoundary` (not `Flux`), `String[]` `species=['1']` (no `boolean[]` overload), `ConcentrationDependentKinetics` with `CO`/`CR`, and `tds.ntflux_c` for conservative 2D boundary O2 flux.
+    - *Fix*: `physics_add` and `boundary_add` auto-normalize all of these; or use `air_cathode_build` + `air_cathode_analyze`.
+
+11. **Remote Linux / Slurm `comsol mphserver` hangs on interactive auth & fails to write `-portfile`**
+    - *Cause*: Without an existing `login.properties`, `comsol mphserver` prompts interactively for credentials on stdin (timing out under Slurm), while `-login never` exits immediately with "Login information not found".
+    - *Fix*: Launch with `comsol mphserver -silent -login auto -port 0 -portfile $PORTFILE -multi on -autosave off -np 4 -prefsdir $PREFSDIR` (see `comsol-mcp hpc slurm-script --mode mphserver`), or use `--backend batch --batch-transport ssh --scheduler slurm` which compiles/executes pure COMSOL 6.4 Java (`comsol compile` + `comsol batch -np 4 -nosave`) with `-prefsdir` security permissions isolated per job.
+
+12. **`comsolbatch` Java code throws `RuntimePermission` (`getenv`) or `FilePermission` (`write`)**
+    - *Cause*: COMSOL's default batch security preferences block `System.getenv(...)` and arbitrary `FileOutputStream` writes.
+    - *Fix*: `comsol-mcp` (`--backend batch`) bakes job paths directly into generated Java literals and passes an isolated per-job `-prefsdir` with `security.external.enable=off` and `security.external.filepermission=all`, leaving `~/.comsol` untouched.
 """
 
 

@@ -7,7 +7,7 @@
 ### Design Differentiators
 1. **COMSOL 6.4 First & `client-server` by Default**: Resolves the COMSOL 6.4 `stand-alone` JVM crash in `HeatTransfer` (`SLF4JLoggerFactory` / ASHRAE SQLite initialization failure) by defaulting to `client-server` (`comsolmphserver`), while supporting `stand-alone` when explicitly requested.
 2. **Deterministic Guardrail Layer**: Intercepts and auto-corrects/warns on common LLM hallucinations against the COMSOL Java API (e.g., invalid physics interface tags, missing `comp1`, `mat.set()` vs `mat.propertyGroup("def").set()`, `BoxSelection` vs `Box`, integer vs string `entitydim`, `radius` vs `r`, `exp()` boundary underflow, and `ThermalExpansion` client-API workaround).
-3. **Dual Backend (`live` + `mock`)**: Enables zero-license CI testing (`ubuntu-latest` / `windows-latest`) and offline dry-run modeling with runnable Python (`mph`) script generation.
+3. **Triple Backend (`live` + `mock` + `batch`)**: Enables local `client-server` MPh automation, zero-license CI testing (`mock`), and pure COMSOL 6.4 Java API execution (`batch`) locally or over SSH + Slurm (`sbatch`/`srun`/`squeue`/`sacct`) with zero local COMSOL required.
 4. **Dual Transport (`stdio` + `streamable-http`)**: Supports local agent CLI execution as well as remote workstation-hosted COMSOL servers.
 
 ---
@@ -43,15 +43,21 @@ comsol-mcp/
 ├── pyproject.toml
 ├── SPEC.md
 ├── src/comsol_mcp/
-│   ├── cli.py                   # `comsol-mcp serve` and `comsol-mcp doctor`
+│   ├── cli.py                   # `comsol-mcp serve`, `doctor`, `inspect`, and `hpc`
 │   ├── config.py                # Env-driven ComsolMcpConfig (COMSOL_MCP_*)
-│   ├── server.py                # FastMCP("comsol-mcp"): 20 tools, 6 resources, 2 prompts
+│   ├── hpc.py                   # Local, SSH, and Slurm (sbatch/srun/squeue/sacct) runners + scripts
+│   ├── java_codegen.py          # Pure COMSOL 6.4 Java API generator (batch & client-server)
+│   ├── mph_inspector.py         # Deep zero-license .mph ZIP/dmodel.xml archive inspector
+│   ├── server.py                # FastMCP("comsol-mcp"): 24 tools, 7 resources, 4 prompts
+│   ├── electrolyzer.py          # Parametric electrolyzer builders, auxiliary-sweep analysis & plots
+│   ├── air_battery.py           # Air-battery cathode O2 mass-transport builders, analytical checks & plots
 │   ├── models.py                # Pydantic v2 ToolResponse, SelectionRef, LocalSizeSpec, StudyStepSpec
 │   ├── codegen.py               # ScriptRecorder -> standalone runnable mph Python script
 │   ├── jobs.py                  # ThreadPoolExecutor(max_workers=1) async JobManager
 │   ├── backends/
 │   │   ├── protocol.py          # ComsolBackend Protocol
 │   │   ├── mock.py              # Deterministic in-memory solver + matplotlib/CSV exporter
+│   │   ├── batch.py             # Pure Java batch/SSH/Slurm backend (local, SSH, Slurm, client-server)
 │   │   └── live.py              # Thread-safe RLock COMSOL 6.4 client-server/stand-alone backend
 │   └── guardrails/
 │       ├── registry.py          # Verified tags, hallucination alias map, material presets
@@ -67,7 +73,7 @@ comsol-mcp/
 
 ---
 
-## 4. MCP Surface (20 Tools, 6 Resources, 2 Resource Templates, 2 Prompts)
+## 4. MCP Surface (24 Tools, 7 Resources, 2 Resource Templates, 4 Prompts)
 
 ### Tools
 1. `comsol_doctor` — Inspect installation, session mode, 6.4 compatibility warnings, and live modules.
@@ -78,23 +84,30 @@ comsol-mcp/
 6. `geom_operation` — Boolean/transform/import (`Union`, `Difference`, `Intersection`, `Move`, `Rotate`, `Array`, `Import`).
 7. `geom_build` — Run `geom.run("fin")` and inspect domain/boundary/edge/vertex counts + catalogs (`domains` and `boundaries`).
 8. `selection_create` — Create selections with suffix stripping, string `entitydim`, `r` normalization, and `JArray` handling.
-9. `material_define` — Create `Common` material via `def`, `RefractiveIndex`, or `ElectrolyteConductivity` with optional built-in presets (17 presets incl. `nafion_117`, `koh_30wt`, `nickel`, `graphite`, `platinum`).
+9. `material_define` — Create `Common` material via `def`, `RefractiveIndex`, or `ElectrolyteConductivity` with optional built-in presets (18 presets incl. `nafion_117`, `koh_30wt`, `carbon_gdl`, `nickel`, `graphite`, `platinum`).
 10. `physics_add` — Add physics interface (incl. `WaterElectrolyzer`, `SecondaryCurrentDistribution`, etc.) with optional selection, physics-level properties, and 6.4 guards.
 11. `boundary_add` — Create/update top-level features or nested sub-features (`parent_feature`), requiring explicit selection + `inspection_id` for numbered 2D/3D boundaries.
 12. `multiphysics_add` — Bind electric/electrochemical heating (`JouleHeating`, `ElectrochemicalHeating`), nonisothermal flow, acoustic–structure interfaces, `ThermalExpansion` under `lemm1` or a native Java coupling.
 13. `mesh_build` — Configure global size / local refinements and execute `FreeTet`/`FreeTri`/`Edge`.
 14. `model_preflight_check` — Pre-solve static check for blocking gaps & warnings.
-15. `study_solve` — Execute single-step or multi-step (`steps`, incl. `CurrentDistributionInitialization`) studies synchronously or via `job_id`. Call preflight separately.
+15. `study_solve` — Execute single-step or multi-step (`steps`, incl. `CurrentDistributionInitialization`) studies with optional Stationary `auxiliary_sweep` continuation, synchronously or via `job_id`. Call preflight separately.
 16. `job_status` — Query async solve status, elapsed time, result, or error.
-17. `field_evaluate` — Return nodal statistics and nearest-node probes from a real field. Optional `dataset_tag` and one-based `solution_index` select the data.
+17. `field_evaluate` — Return nodal statistics (`stats`, plus per-frame `frame_stats` for multi-frame sweeps) and nearest-node probes from a real field. Optional `dataset_tag` and one-based `solution_index` select the data.
 18. `field_integrate` — Derived numerical integrals, averages, point evaluations, or global expressions (`IntLine`/`IntSurface`/`IntVolume`/`AvLine`/`AvSurface`/`AvVolume`/`EvalPoint`/`EvalGlobal`).
 19. `result_export` — Export a 1D profile / 2D slice PNG (`matplotlib` Agg) or nodal CSV using the [same result selectors](docs/verification/field-results.md).
-20. `boundary_inspect` — Page finalized faces or edges, check complete axis ends and issue [model-scoped inspection IDs](docs/verification/field-results.md#boundary-inspection).
+20. `boundary_inspect` — Page finalized faces or edges, check complete axis ends (or `allow_subset=True` for partitioned faces) and issue [model-scoped inspection IDs](docs/verification/field-results.md#boundary-inspection).
+21. `electrolyzer_build` — Build and mesh a validated parametric water electrolyzer (`pem_1d`, `alkaline_2d`, `scd_thermal_2d`, `rib_channel_2d`, `rib_channel_3d`).
+22. `electrolyzer_analyze` — Solve via native Stationary `auxiliary_sweep` continuation, compute H2/HHV/overpotential KPIs, verify charge & energy conservation, and export CSV/PNG/dashboard/replay artifacts.
+23. `air_cathode_build` — Build and mesh an air-battery cathode mass-transport model (`air_cathode_1d`, `air_cathode_2d`, `air_cathode_3d`) coupling `DilutedSpecies` O2 GDL diffusion with `SecondaryCurrentDistribution` `ConcentrationDependentKinetics` ORR.
+24. `air_cathode_analyze` — Solve the discharge `auxiliary_sweep`, evaluate limiting current & under-rib O2 depletion, verify Faraday O2 mass balance (`tds.ntflux_c`) & charge balance, and export CSV/PNG/2D-3D cloud dashboards/replay artifacts.
 
 ### Resources & Prompts
 - `comsol://guides/live-gui-session` — Attach to an existing COMSOL server.
+- `comsol://guides/remote-hpc-slurm` — Remote Linux HPC / Slurm (`--backend batch`) & headless `mphserver` guide.
 - `comsol://knowledge/physics-guides`, `comsol://knowledge/troubleshooting` and `comsol://knowledge/best-practices` — Setup and diagnostic notes.
 - Prompt `troubleshoot_comsol_issue` — Diagnose setup and solver failures.
+- Prompt `electrolyzer_simulation_workflow` — 2-step `electrolyzer_build` -> `electrolyzer_analyze` workflow.
+- Prompt `air_cathode_simulation_workflow` — 2-step `air_cathode_build` -> `air_cathode_analyze` workflow.
 - `comsol://api/capabilities` — Release selectors, binding keys and project evidence levels.
 - `comsol://api/verified-tags/6.4` — Legacy tag catalog with per-interface version notes.
 - `comsol://model/{model_id}/tree` — Live JSON snapshot of a model tree.

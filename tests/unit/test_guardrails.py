@@ -208,6 +208,8 @@ def test_electrolyzer_registry_presets_and_normalization(tmp_path: Path) -> None
         ("scd", "SecondaryCurrentDistribution"),
         ("tcd", "TertiaryCurrentDistributionNernstPlanck"),
         ("porous_flow", "FreeAndPorousMediaFlow"),
+        ("TransportOfDilutedSpecies", "DilutedSpecies"),
+        ("BrinkmanEquations", "Brinkman"),
     ]:
         resolved, _, errs = validate_physics_tag(alias)
         assert resolved == expected and not errs

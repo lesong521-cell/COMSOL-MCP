@@ -16,17 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-
-def file_sha256(path: Path) -> str:
-    """Return lowercase SHA-256 hex digest of a regular file."""
-    digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        while True:
-            chunk = fh.read(65536)
-            if not chunk:
-                break
-            digest.update(chunk)
-    return digest.hexdigest()
+from comsol_mcp.checksum import file_sha256 as file_sha256
 
 
 def backup_existing_file(target: Path) -> Path | None:
@@ -72,6 +62,19 @@ def flatten_latest_timestep(values: np.ndarray) -> tuple[np.ndarray, int]:
     return flat[-1], flat.shape[0]
 
 
+def _array_stats(values_1d: np.ndarray) -> dict[str, float | int | None]:
+    finite = values_1d[np.isfinite(values_1d)]
+    if finite.size == 0:
+        return {"min": None, "max": None, "mean": None, "std": None, "finite_nodes": 0}
+    return {
+        "min": float(np.min(finite)),
+        "max": float(np.max(finite)),
+        "mean": float(np.mean(finite)),
+        "std": float(np.std(finite)),
+        "finite_nodes": int(finite.size),
+    }
+
+
 def compute_field_stats_and_probes(
     coords: np.ndarray,
     values: np.ndarray,
@@ -81,19 +84,7 @@ def compute_field_stats_and_probes(
     """Compute summary statistics and nearest-node probes on nodal field arrays."""
     arr = np.asarray(values, dtype=float)
     latest, n_steps = flatten_latest_timestep(arr)
-
-    finite = latest[np.isfinite(latest)]
-    stats: dict[str, float | int | None]
-    if finite.size == 0:
-        stats = {"min": None, "max": None, "mean": None, "std": None, "finite_nodes": 0}
-    else:
-        stats = {
-            "min": float(np.min(finite)),
-            "max": float(np.max(finite)),
-            "mean": float(np.mean(finite)),
-            "std": float(np.std(finite)),
-            "finite_nodes": int(finite.size),
-        }
+    stats = _array_stats(latest)
 
     payload: dict[str, Any] = {
         "shape": list(arr.shape),
@@ -101,6 +92,11 @@ def compute_field_stats_and_probes(
         "nodes": int(latest.shape[0]),
         "stats": stats,
     }
+    if arr.ndim == 2 and arr.shape[0] > 1:
+        payload["frame_stats"] = [
+            {"solution_index": idx + 1, **_array_stats(arr[idx])}
+            for idx in range(arr.shape[0])
+        ]
 
     if points and not stats_only:
         dim = coords.shape[1]

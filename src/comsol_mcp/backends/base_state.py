@@ -2,10 +2,58 @@
 
 from __future__ import annotations
 
+import math
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
 from comsol_mcp.codegen import ScriptRecorder
+from comsol_mcp.security import validate_tag
+
+
+def normalize_auxiliary_sweep(
+    step_type: str,
+    sweep: dict[str, Any],
+    defined_params: Iterable[str],
+) -> dict[str, Any]:
+    """Validate and normalize an auxiliary_sweep specification for Stationary study steps."""
+    if step_type != "Stationary":
+        raise ValueError("auxiliary_sweep is only supported on Stationary study steps.")
+    if not isinstance(sweep, dict):
+        raise ValueError("auxiliary_sweep must be an object.")
+    param = validate_tag(str(sweep.get("param", "")), "auxiliary_sweep.param")
+    known = {str(p) for p in defined_params}
+    if param not in known:
+        raise ValueError(
+            f"auxiliary_sweep parameter '{param}' is not defined in model parameters (call param_set first)."
+        )
+    raw_vals = sweep.get("values")
+    if not isinstance(raw_vals, list) or not raw_vals:
+        raise ValueError("auxiliary_sweep.values must be a non-empty list of finite numbers.")
+    clean_vals: list[float] = []
+    for item in raw_vals:
+        if isinstance(item, bool):
+            raise ValueError("auxiliary_sweep.values cannot contain booleans.")
+        try:
+            fval = float(item)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid auxiliary_sweep value {item!r}.") from exc
+        if not math.isfinite(fval):
+            raise ValueError(f"auxiliary_sweep values must be finite (got {item!r}).")
+        clean_vals.append(fval)
+
+    continuation = str(sweep.get("continuation", "last")).strip().lower()
+    if continuation not in {"last", "manual", "off"}:
+        raise ValueError("auxiliary_sweep.continuation must be 'last', 'manual', or 'off'.")
+    unit = str(sweep["unit"]).strip() if sweep.get("unit") is not None else None
+    if unit == "":
+        unit = None
+    return {
+        "param": param,
+        "values": clean_vals,
+        "unit": unit,
+        "continuation": continuation,
+    }
 
 
 @dataclass
@@ -33,6 +81,8 @@ class BaseModelState:
     mesh: dict[str, Any] = field(default_factory=lambda: {"built": False})
     studies: list[dict[str, Any]] = field(default_factory=list)
     solved: bool = False
+    electrolyzer_meta: dict[str, Any] | None = None
+    air_cathode_meta: dict[str, Any] | None = None
 
     def invalidate_mesh(self) -> None:
         self.mesh = {"built": False}
@@ -57,7 +107,7 @@ class BaseModelState:
 
     def to_tree(self) -> dict[str, Any]:
         """Return full JSON-serializable model tree snapshot."""
-        return {
+        tree: dict[str, Any] = {
             "model_id": self.model_id,
             "name": self.name,
             "dim": self.dim,
@@ -80,3 +130,8 @@ class BaseModelState:
             "studies": list(self.studies),
             "solved": self.solved,
         }
+        if self.electrolyzer_meta is not None:
+            tree["electrolyzer_meta"] = dict(self.electrolyzer_meta)
+        if self.air_cathode_meta is not None:
+            tree["air_cathode_meta"] = dict(self.air_cathode_meta)
+        return tree

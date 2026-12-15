@@ -10,9 +10,9 @@ description: >
 Always follow this sequence when using the `comsol` MCP server:
 
 1. **Diagnose Environment First**
-   - Call `comsol_doctor(check_live=False)` (or `check_live=True` when running real solves).
-   - Read `comsol://api/capabilities`. Check the requested release against the live runtime. Start a new process to change releases.
-   - Confirm session mode is `client-server` on COMSOL 6.4 (especially if using `HeatTransfer`, which crashes in `stand-alone` mode).
+   - Call `comsol_doctor(check_live=False)` (or `check_live=True` when running real solves or probing a remote SSH/Slurm cluster).
+   - Read `comsol://api/capabilities` (and `comsol://guides/remote-hpc-slurm` when running on a remote Linux Slurm cluster with `--backend batch --batch-transport ssh --scheduler slurm`). Check the requested release against the live runtime. Start a new process to change releases.
+   - Confirm session mode is `client-server` on COMSOL 6.4 (especially if using `HeatTransfer`, which crashes in `stand-alone` mode), or use `--backend batch` when COMSOL is only installed on a remote Linux HPC.
 
 2. **Initialize Model & Parameters**
    - Call `model_create(name=..., dim=3)`.
@@ -20,7 +20,9 @@ Always follow this sequence when using the `comsol` MCP server:
 
 3. **Build & Inspect Geometry**
    - Add primitives with `geom_add_primitive` and booleans/transforms/CAD imports with `geom_operation`.
-   - Call `geom_build`, then `boundary_inspect`. Pass its `inspection_id` for numbered boundary calls and explicitly specify `selection` on `boundary_add`. Use position and expected count or measure for split ends. Read the returned `boundaries` spatial catalog (`id`, `centroid`, `measure`, `labels` such as `x_min`, `x_max`, `z_min`, `z_max`) so you never guess boundary entity IDs blindly.
+   - Call `geom_build`, then `boundary_inspect`. Pass its `inspection_id` for numbered boundary calls and explicitly specify `selection` on `boundary_add`. Use position and expected count or measure for split ends (or `allow_subset=True` with `position` when assigning ribs vs channels on one face). Read the returned `boundaries` spatial catalog (`id`, `centroid`, `measure`, `labels` such as `x_min`, `x_max`, `z_min`, `z_max`) so you never guess boundary entity IDs blindly.
+   - **Fast Path for Water Electrolyzers**: Use `electrolyzer_build(topology=..., params=...)` (`pem_1d`, `alkaline_2d`, `scd_thermal_2d`, `rib_channel_2d`, `rib_channel_3d`) followed by `electrolyzer_analyze(model_id=..., voltages=[...], output_dir=...)` to run a native Stationary `auxiliary_sweep`, check charge/energy conservation, and export curves/dashboards/scripts in 2 calls.
+   - **Fast Path for Air-Battery Cathode Mass Transport**: Use `air_cathode_build(topology=..., params=...)` (`air_cathode_1d` or `air_cathode_2d`) followed by `air_cathode_analyze(model_id=..., voltages=[...], output_dir=...)` to couple `DilutedSpecies` O2 diffusion with `ConcentrationDependentKinetics` ORR, evaluate limiting current & under-rib O2 starvation, and verify Faraday O2 mass conservation (`tds.ntflux_c`).
 
 4. **Define Selections, Materials, Physics & BCs**
    - If using geometric filters, create selections with `selection_create` (note: `"Box"`, `"Ball"`, `"Explicit"` — never `*Selection`, and `Ball` uses `"r"`) and verify `matched_entities` is non-empty.
@@ -35,7 +37,7 @@ Always follow this sequence when using the `comsol` MCP server:
    - Always call `model_preflight_check` before solving to catch missing materials, empty physics BCs, or unbuilt geometry/mesh.
 
 6. **Solve & Extract Results**
-   - Call `study_solve` (use `steps=[{"tag":"cdi","type":"CurrentDistributionInitialization"},{"tag":"stat","type":"Stationary"}]` for electrolyzers; set `async_mode=True` for long transient or fine 3D solves, then poll `job_status`).
-   - Use `field_evaluate` for global statistics (`min`, `max`, `mean`, `std`) and nearest-node point probes (`points=[[x, y, z], ...]`), and `field_integrate` for line/surface/volume integrals, averages, or global values.
+   - Call `study_solve` (use `steps=[{"tag":"cdi","type":"CurrentDistributionInitialization"},{"tag":"stat","type":"Stationary"}]` and `auxiliary_sweep={"param":"E_cell","values":[...],"unit":"V"}` for electrolyzer polarization sweeps without remeshing; set `async_mode=True` for long transient or fine 3D solves, then poll `job_status`).
+   - Use `field_evaluate` for global statistics (`min`, `max`, `mean`, `std`, and per-point `frame_stats` for sweeps) and nearest-node point probes (`points=[[x, y, z], ...]`), and `field_integrate` for line/surface/volume integrals, averages, or global values.
    - Use `result_export` to generate 1D profiles, 2D slice PNG plots, or nodal CSV files.
    - Save the `.mph` model and/or export a standalone `mph` Python script via `model_manage(action="export_script")`.

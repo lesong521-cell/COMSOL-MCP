@@ -36,6 +36,14 @@ class ComsolBackend(Protocol):
 
     def get_model_script(self, model_id: str) -> str: ...
 
+    def get_electrolyzer_meta(self, model_id: str) -> dict[str, Any] | None: ...
+
+    def set_electrolyzer_meta(self, model_id: str, meta: dict[str, Any]) -> None: ...
+
+    def get_air_cathode_meta(self, model_id: str) -> dict[str, Any] | None: ...
+
+    def set_air_cathode_meta(self, model_id: str, meta: dict[str, Any]) -> None: ...
+
     def param_set(self, model_id: str, params: dict[str, str]) -> dict[str, Any]: ...
 
     def geom_add_primitive(
@@ -94,9 +102,14 @@ class ComsolBackend(Protocol):
     ) -> dict[str, Any]: ...
 
     def boundary_inspect(
-        self, model_id: str, offset: int = 0, limit: int = 64,
-        position: str | None = None, expected_count: int | None = None,
+        self,
+        model_id: str,
+        offset: int = 0,
+        limit: int = 64,
+        position: str | None = None,
+        expected_count: int | None = None,
         expected_measure: float | None = None,
+        allow_subset: bool = False,
     ) -> dict[str, Any]: ...
 
     def boundary_add(
@@ -140,6 +153,7 @@ class ComsolBackend(Protocol):
         study_type: str = "Stationary",
         step_params: dict[str, Any] | None = None,
         steps: list[dict[str, Any]] | None = None,
+        auxiliary_sweep: dict[str, Any] | None = None,
     ) -> dict[str, Any]: ...
 
     def field_evaluate(

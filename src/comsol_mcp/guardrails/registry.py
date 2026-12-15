@@ -71,12 +71,12 @@ VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
         "verified_in": "6.4",
         "primary_field": "phil",
     },
-    "TransportOfDilutedSpecies": {
-        "description": "Transport of Diluted Species (convection-diffusion-reaction)",
+    "DilutedSpecies": {
+        "description": "Transport of Diluted Species (O2/species convection-diffusion-reaction)",
         "verified_in": "6.4",
         "primary_field": "c",
     },
-    "TransportOfConcentratedSpecies": {
+    "ConcentratedSpecies": {
         "description": "Transport of Concentrated Species (Maxwell-Stefan multicomponent)",
         "verified_in": "6.4",
         "primary_field": "w1",
@@ -86,10 +86,20 @@ VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
         "verified_in": "6.4",
         "primary_field": "fp.U",
     },
-    "BrinkmanEquations": {
+    "Brinkman": {
         "description": "Brinkman Equations (porous electrode/GDL flow)",
         "verified_in": "6.4",
         "primary_field": "br.U",
+    },
+    "DarcysLaw": {
+        "description": "Darcy's Law (porous media pressure-driven flow)",
+        "verified_in": "6.4",
+        "primary_field": "p",
+    },
+    "HydrogenFuelCell": {
+        "description": "Hydrogen Fuel Cell (PEMFC / SOFC gas-diffusion + electrochemistry)",
+        "verified_in": "6.4",
+        "primary_field": "hfc.phil",
     },
     "CoefficientFormPDE": {
         "description": "Coefficient Form PDE (general custom PDE)",
@@ -160,15 +170,27 @@ PHYSICS_ALIASES: dict[str, str] = {
     "tcd": "TertiaryCurrentDistributionNernstPlanck",
     "tertiary_current_distribution": "TertiaryCurrentDistributionNernstPlanck",
     "nernst_planck": "TertiaryCurrentDistributionNernstPlanck",
-    "tds": "TransportOfDilutedSpecies",
-    "diluted_species": "TransportOfDilutedSpecies",
-    "tcs": "TransportOfConcentratedSpecies",
-    "concentrated_species": "TransportOfConcentratedSpecies",
+    "tds": "DilutedSpecies",
+    "diluted_species": "DilutedSpecies",
+    "dilutedspecies": "DilutedSpecies",
+    "transportofdilutedspecies": "DilutedSpecies",
+    "tcs": "ConcentratedSpecies",
+    "concentrated_species": "ConcentratedSpecies",
+    "concentratedspecies": "ConcentratedSpecies",
+    "transportofconcentratedspecies": "ConcentratedSpecies",
     "fp": "FreeAndPorousMediaFlow",
     "porous_flow": "FreeAndPorousMediaFlow",
     "free_porous_flow": "FreeAndPorousMediaFlow",
-    "br": "BrinkmanEquations",
-    "brinkman": "BrinkmanEquations",
+    "br": "Brinkman",
+    "brinkman": "Brinkman",
+    "brinkmanequations": "Brinkman",
+    "darcylaw": "DarcysLaw",
+    "darcys_law": "DarcysLaw",
+    "dl": "DarcysLaw",
+    "fuelcell": "HydrogenFuelCell",
+    "fuel_cell": "HydrogenFuelCell",
+    "hfc": "HydrogenFuelCell",
+    "hydrogen_fuel_cell": "HydrogenFuelCell",
     "pde": "CoefficientFormPDE",
     "coefficient_form_pde": "CoefficientFormPDE",
     "general_form_pde": "GeneralFormPDE",
@@ -290,14 +312,16 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
         "WallBC": "Wall boundary condition",
         "Gravity": "Volumetric gravity force",
     },
-    "TransportOfDilutedSpecies": {
-        "TransportProperties": "Species diffusion/convection domain properties",
-        "Concentration": "Fixed species concentration boundary",
-        "Flux": "Prescribed molar flux boundary",
-        "Inflow": "Convective/concentration inflow boundary",
+    "DilutedSpecies": {
+        "Fluid": "Default species transport domain properties (tag: cdm1; D_c_mat, D_c)",
+        "SpeciesProperties": "Default species definition node (tag: sp1)",
+        "Concentration": "Fixed species concentration boundary (species=['1'], c0=['c_air'])",
+        "FluxBoundary": "Prescribed inward molar flux boundary (species=['1'], J0=['...'])",
+        "Inflow": "Convective/concentration inflow boundary (c0)",
         "Outflow": "Convective outflow boundary",
-        "NoFlux": "Default zero-flux boundary",
-        "Reactions": "Volumetric reaction source domain",
+        "NoFlux": "Default zero-flux boundary (tag: nflx1)",
+        "PorousMedium": "Porous medium species transport domain",
+        "Reactions": "Volumetric reaction source domain (R_c)",
     },
     "CoefficientFormPDE": {
         "DirichletBoundary": "Prescribed field value u=r (property: r)",
@@ -377,6 +401,14 @@ BOUNDARY_ALIASES: dict[str, dict[str, str]] = {
         "ground": "ElectricGround",
         "gnd": "ElectricGround",
         "potential": "ElectricPotential",
+    },
+    "DilutedSpecies": {
+        "flux": "FluxBoundary",
+        "speciesflux": "FluxBoundary",
+        "molarflux": "FluxBoundary",
+        "transportproperties": "Fluid",
+        "o2_inlet": "Concentration",
+        "o2_consumption": "FluxBoundary",
     },
 }
 
@@ -549,6 +581,13 @@ MATERIAL_PRESETS: dict[str, dict[str, str]] = {
         "electricconductivity": "9.43e6 [S/m]",
         "relativepermittivity": "1",
     },
+    "carbon_gdl": {
+        "density": "450 [kg/m^3]",
+        "thermalconductivity": "1.7 [W/(m*K)]",
+        "heatcapacity": "710 [J/(kg*K)]",
+        "electricconductivity": "300 [S/m]",
+        "relativepermittivity": "1",
+    },
 }
 
 ELECTROLYTE_CONDUCTIVITY_PROPS: frozenset[str] = frozenset(
@@ -634,10 +673,75 @@ def normalize_feature_properties(
             warnings.append(
                 f"Auto-corrected {feature_type} property '{k_str}' to 'phisext0'."
             )
+        elif is_reaction and k_str == "C_O" and "CO" not in properties:
+            remapped["CO"] = val
+            warnings.append(
+                f"Auto-corrected {feature_type} property 'C_O' to COMSOL 6.4 'CO'."
+            )
+        elif is_reaction and k_str == "C_R" and "CR" not in properties:
+            remapped["CR"] = val
+            warnings.append(
+                f"Auto-corrected {feature_type} property 'C_R' to COMSOL 6.4 'CR'."
+            )
+        elif is_electrode_surface and k_str == "er1.C_O" and "er1.CO" not in properties:
+            remapped["er1.CO"] = val
+            warnings.append(
+                f"Auto-corrected {feature_type} property 'er1.C_O' to COMSOL 6.4 'er1.CO'."
+            )
+        elif is_electrode_surface and k_str == "er1.C_R" and "er1.CR" not in properties:
+            remapped["er1.CR"] = val
+            warnings.append(
+                f"Auto-corrected {feature_type} property 'er1.C_R' to COMSOL 6.4 'er1.CR'."
+            )
+        elif (
+            (is_reaction and k_str == "ElectrodeKinetics")
+            or (is_electrode_surface and k_str == "er1.ElectrodeKinetics")
+        ) and str(val) == "ConcentrationDependent":
+            remapped[k_str] = "ConcentrationDependentKinetics"
+            warnings.append(
+                f"Auto-corrected {feature_type} {k_str}='ConcentrationDependent' to "
+                "COMSOL 6.4 'ConcentrationDependentKinetics'."
+            )
+        elif physics_interface == "DilutedSpecies" and k_str == "D_c" and not isinstance(val, list):
+            s_val = str(val)
+            remapped["D_c"] = [s_val, "0", "0", "0", s_val, "0", "0", "0", s_val]
+            warnings.append(
+                "Expanded scalar DilutedSpecies 'D_c' to isotropic 3x3 tensor string array."
+            )
+        elif physics_interface == "DilutedSpecies" and k_str == "species":
+            if isinstance(val, list):
+                if any(isinstance(item, (bool, int)) for item in val):
+                    remapped["species"] = ["1" if bool(item) else "0" for item in val]
+                    warnings.append(
+                        "Converted DilutedSpecies 'species' array to String[] "
+                        "(['1']) to match COMSOL 6.4 Java API overloads."
+                    )
+                else:
+                    remapped["species"] = [str(item) for item in val]
+            else:
+                remapped["species"] = ["1" if bool(val) and str(val) != "0" else "0"]
+                warnings.append(
+                    "Wrapped DilutedSpecies 'species' flag as String[] (['1'])."
+                )
+        elif (
+            physics_interface == "DilutedSpecies"
+            and k_str in {"c0", "J0", "initc"}
+            and not isinstance(val, list)
+        ):
+            remapped[k_str] = [str(val)]
+            warnings.append(
+                f"Wrapped scalar DilutedSpecies '{k_str}' as a 1-element String array."
+            )
         else:
             remapped[k_str] = val
 
     ordered: dict[str, Any] = {}
+    if "D_c" in remapped and "D_c_mat" not in remapped:
+        ordered["D_c_mat"] = "userdef"
+        warnings.append(
+            f"Auto-set 'D_c_mat=\"userdef\"' on {physics_interface}.{feature_type} "
+            "because explicit 'D_c' was provided."
+        )
     if "sigmal" in remapped and "sigmal_mat" not in remapped:
         ordered["sigmal_mat"] = "userdef"
         warnings.append(
@@ -814,6 +918,8 @@ def export_verified_tags_doc() -> str:
             "WaterElectrolyzer dependent variables are physics-scoped (we.phil, we.phis, we.Ilx, we.itot).",
             "WaterElectrolyzer Java API defaults to OperationMode='FuelCell' and H2O='0' in gas mixtures; set OperationMode='Electrolyzer' and H2O='1' for physical reversible potentials.",
             "WaterElectrolyzer and SecondaryCurrentDistribution studies normally start with CurrentDistributionInitialization before Stationary.",
+            "Transport of Diluted Species Java interface tag is 'DilutedSpecies' (not 'TransportOfDilutedSpecies'), boundary flux tag is 'FluxBoundary' (not 'Flux'), 'species' expects String[] (['1']) rather than boolean[], and 'D_c' expects a 9-element tensor String[].",
+            "Concentration-dependent ORR kinetics in SecondaryCurrentDistribution uses ElectrodeKinetics='ConcentrationDependentKinetics' with 'CO'/'CR' (no underscores), and conservative 2D boundary O2 flux is 'tds.ntflux_c'.",
             "max(), min(), and if() evaluate to 0 on boundaries via the client API.",
         ],
     }
