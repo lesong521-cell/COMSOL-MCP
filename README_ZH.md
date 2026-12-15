@@ -16,7 +16,6 @@
   <a href="https://pypi.org/project/comsol-mcp/"><img src="https://img.shields.io/pypi/v/comsol-mcp?style=flat-square&amp;color=2463c5" alt="PyPI"></a>
   <a href="https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml"><img src="https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-087e76?style=flat-square" alt="MIT"></a>
-  <a href="https://m8ven.ai/mcp/lesong521-cell/comsol-mcp"><img src="https://m8ven.ai/badge/mcp/lesong521-cell/comsol-mcp?variant=verified" alt="M8ven 独立评分"></a>
 </p>
 
 <p align="center">
@@ -25,6 +24,7 @@
   <a href="#工作流程">工作流</a> ·
   <a href="#示例">示例</a> ·
   <a href="#真机验证结果">真机验证</a> ·
+  <a href="#生态与第三方收录">第三方评估</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -503,6 +503,7 @@ python examples/05_live_verification_matrix.py --output-dir outputs/live-verific
 
 [M8ven 评估报告](https://m8ven.ai/mcp/lesong521-cell/comsol-mcp)列出了受评的 Git 提交和检查日期。连接前，请核对所用版本，并阅读[安全说明](SECURITY.md)。
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/lesong521-cell-comsol-mcp-px38g8?v=c00f414fdae9e816042861af189addd6)](https://m8ven.ai/mcp/lesong521-cell-comsol-mcp-px38g8?s=readme)
 [![Listed on MCP Servers](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/lesong521-cell/comsol-mcp)
 
 <a href="https://mcprush.com/lesong521-cell/comsol-mcp"><img width="380" height="200" src="https://mcprush.com/badge/comsol-mcp/card.svg" alt="COMSOL MCP server" loading="lazy" /></a>
