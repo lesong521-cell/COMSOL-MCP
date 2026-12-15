@@ -929,8 +929,9 @@ def _add_comsol_cbar(fig: Any, mappable: Any, ax: Any, label: str, vmin: float, 
     cbar = fig.colorbar(mappable, ax=ax, pad=0.045, fraction=0.048)
     cbar.set_label(label, fontsize=9.0, color="#1e293b")
     cbar.ax.tick_params(labelsize=8.0, colors="#334155")
-    cbar.outline.set_edgecolor("#475569")
-    cbar.outline.set_linewidth(0.75)
+    for spine in cbar.ax.spines.values():
+        spine.set_edgecolor("#475569")
+        spine.set_linewidth(0.75)
     cbar.ax.text(0.0, 1.03, f"\u25b2 {vmax:.4g}", transform=cbar.ax.transAxes, ha="left", va="bottom", fontsize=8.0, fontweight="bold", color="#0f172a")
     cbar.ax.text(0.0, -0.045, f"\u25bc {vmin:.4g}", transform=cbar.ax.transAxes, ha="left", va="top", fontsize=8.0, fontweight="bold", color="#0f172a")
 
@@ -1080,7 +1081,8 @@ def _render_dashboard(
                 cbar = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), cax=cax, orientation="horizontal", ticks=ticks)
                 cbar.ax.set_xticklabels([f"{t:.3g}" for t in ticks])
                 cbar.ax.tick_params(labelsize=9.5, color=muted, labelcolor=ink)
-                cbar.outline.set_edgecolor(frame)
+                for spine in cbar.ax.spines.values():
+                    spine.set_edgecolor(frame)
 
             j_pts = np.loadtxt(j_csv, delimiter=",", skiprows=1)
             use_ma = float(np.nanmax(j_pts[:, 3]) * 1e-4) < 0.5
