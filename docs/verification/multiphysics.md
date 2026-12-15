@@ -4,7 +4,7 @@
 
 Run on Windows with Python 3.12.14, MPh 1.4.0 and two solver cores on 2026-12-12. The three electrical cases are separate from the [original 16 cases](comsol-64-windows.md). All are steady state. Only 6.4 was installed. COMSOL 6.1, 6.2 and 6.3 have selector, mismatch and offline workflow coverage. They still need licensed runs.
 
-![Temperature across a 100 mm bar driven at 0, 1 and 2 volts](../images/joule-heating.svg)
+![Temperature across a 100 mm bar driven at 0, 1 and 2 volts](../images/joule-profile.svg)
 
 ## Electrical heating
 

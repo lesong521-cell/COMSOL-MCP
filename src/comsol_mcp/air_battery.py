@@ -1017,7 +1017,7 @@ def _render_air_dashboard(
         y_max = float(geom["l_depth_m"]) * 1e3
         z_top_mm = l_el_mm + l_gdl_mm
 
-        paper, ink, muted, frame = "#0d1725", "#f0f5fb", "#b4c3d6", "#34465e"
+        paper, ink, muted, frame = "#f0f6ff", "#131b23", "#34495c", "#8da1b4"
         fig = plt.figure(figsize=(13.6, 6.0), dpi=180, facecolor=paper)
         try:
             fig.text(
@@ -1026,7 +1026,7 @@ def _render_air_dashboard(
                 "3D Rib-Channel Air-Battery Cathode",
                 color=ink,
                 fontsize=21.5,
-                weight="bold",
+                weight="normal",
             )
             fig.text(
                 0.048,
@@ -1067,8 +1067,8 @@ def _render_air_dashboard(
                 vmin, vmax = float(np.nanmin(vals)), float(np.nanmax(vals))
                 if abs(vmax - vmin) < 1e-12:
                     vmax = vmin + 1.0
-                fig.text(left, 0.705, title, fontsize=13.5, weight="bold", color=ink)
-                ax = fig.add_axes((left, 0.270, 0.415, 0.385), facecolor=paper)
+                fig.text(left, 0.705, title, fontsize=13.0, weight="normal", color=ink)
+                ax = fig.add_axes((left, 0.164, 0.355, 0.495), facecolor=paper)
                 ax.set_axis_off()
                 ax.set_aspect("equal")
 
@@ -1118,28 +1118,28 @@ def _render_air_dashboard(
                     ]
                     for ex, ey, ez in edges_3d:
                         ep = np.column_stack([ex, ey, ez]) @ view
-                        ax.plot(ep[:, 0], ep[:, 1], color="#cbd5e1", lw=0.75, alpha=0.8)
+                        ax.plot(ep[:, 0], ep[:, 1], color="#1b2736", lw=0.75, alpha=0.8)
                     for x_split in (w_rib_mm, w_rib_mm + w_ch_mm):
                         sp_top = np.column_stack([[x_split, x_split], [0.0, y_max], [z_vis_hi, z_vis_hi]]) @ view
-                        ax.plot(sp_top[:, 0], sp_top[:, 1], color="#f8fafc", lw=0.8, ls="--", alpha=0.75)
+                        ax.plot(sp_top[:, 0], sp_top[:, 1], color="#24384d", lw=0.8, ls="--", alpha=0.75)
                         sp_front = np.column_stack([[x_split, x_split], [0.0, 0.0], [0.0, z_vis_hi]]) @ view
-                        ax.plot(sp_front[:, 0], sp_front[:, 1], color="#f8fafc", lw=0.8, ls="--", alpha=0.75)
+                        ax.plot(sp_front[:, 0], sp_front[:, 1], color="#24384d", lw=0.8, ls="--", alpha=0.75)
 
                     xy_min, xy_max = proj.min(axis=(0, 1)), proj.max(axis=(0, 1))
                     ax.set(
                         xlim=(xy_min[0] - 0.18, xy_max[0] + 0.18),
                         ylim=(xy_min[1] - 0.18, xy_max[1] + 0.18),
                     )
-                cax = fig.add_axes((left, 0.200, 0.415, 0.032))
+                cax = fig.add_axes((left + 0.36, 0.18, 0.010, 0.46))
                 ticks = np.linspace(vmin, vmax, 5)
                 cbar = fig.colorbar(
                     ScalarMappable(norm=norm, cmap=cmap),
                     cax=cax,
-                    orientation="horizontal",
+                    orientation="vertical",
                     ticks=ticks,
                 )
-                cbar.ax.set_xticklabels([f"{t:.3g}" for t in ticks])
-                cbar.ax.tick_params(labelsize=9.5, color=muted, labelcolor=ink)
+                cbar.ax.set_yticklabels([f"{t:.3g}" for t in ticks])
+                cbar.ax.tick_params(labelsize=10.0, color=muted, labelcolor=ink)
                 for spine in cbar.ax.spines.values():
                     spine.set_edgecolor(frame)
 
@@ -1149,7 +1149,7 @@ def _render_air_dashboard(
             _draw_3d_slab(
                 0.048,
                 c_csv,
-                "Porous GDL O2 Concentration (mol/m^3)",
+                "Oxygen concentration in GDL (mol/m³)",
                 "turbo",
                 1.0,
                 l_el_mm,
@@ -1159,7 +1159,7 @@ def _render_air_dashboard(
             _draw_3d_slab(
                 0.525,
                 j_csv,
-                f"Electrolyte Current Density |J| ({'mA/cm^2' if use_ma else 'A/cm^2'})",
+                f"Electrolyte current density ({'mA/cm²' if use_ma else 'A/cm²'})",
                 "turbo",
                 0.1 if use_ma else 1e-4,
                 0.0,

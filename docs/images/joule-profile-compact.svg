@@ -11,16 +11,6 @@
     .orange { color: #c7440a }
     .grid { stroke: #bfd0e3 }
     .wire { stroke: #7091b2 }
-    @media (prefers-color-scheme: dark) {
-      .paper { fill: #0b172a }
-      text { fill: #edf5ff }
-      .note { fill: #bcd0e6 }
-      .blue { color: #6faaff }
-      .teal { color: #49e2cf }
-      .orange { color: #ff9954 }
-      .grid { stroke: #2a405d }
-      .wire { stroke: #7a9dc2 }
-    }
   </style>
   <rect width="668" height="438" rx="19" class="paper"/>
   <g font-size="24" transform="translate(-592 0)">

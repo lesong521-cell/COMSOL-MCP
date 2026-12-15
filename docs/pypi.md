@@ -12,7 +12,11 @@ codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 
 On a workstation with a licensed COMSOL installation, install `comsol-mcp[comsol]` and run `comsol-mcp doctor --check-live`.
 
-## What changed in 0.8.0
+## What changed in 0.8.2
+
+[Example 18](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.2/docs/verification/industrial.md) runs three licensed COMSOL 6.4 tutorials over MCP and exports native plots for a motor, a turbine stator and a disc brake. The guide includes separate disc and pad temperatures and an unresolved comparison with the tutorial. The [5 V actuator](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.2/docs/verification/actuator.md) shows four coupled fields. Use the source checkout for the examples.
+
+## Remote workflows in 0.8.0
 
 Run COMSOL on a remote Linux cluster from a local MCP client. Start with `comsol-mcp hpc init --ssh-target user@login --remote-workdir /scratch/user/comsol --scheduler slurm --output hpc.toml --check`. The [SSH and Slurm guide](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.0/docs/verification/remote-hpc-slurm.md) covers checkpoint reuse, file transfers, and persistent sessions. Windows COMSOL 6.4 tests cover headless login, solve and reload. Slurm scheduling used mocks. New examples cover electrothermal actuation and air cathode mass transport.
 

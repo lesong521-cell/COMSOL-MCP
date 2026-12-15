@@ -8,14 +8,6 @@
     .pass { fill: #04786f }
     .miss { fill: #bf4507 }
     .dim { fill: #465f78 }
-    @media (prefers-color-scheme: dark) {
-      text { fill: #f5faff }
-      .paper { fill: #0b1e34 }
-      .rule { stroke: #435e7b }
-      .pass { fill: #59e2cd }
-      .miss { fill: #ffa467 }
-      .dim { fill: #bfd3e8 }
-    }
   </style>
   <rect class="paper" width="1240" height="390" rx="18"/>
   <text x="44" y="63" font-size="29" font-weight="670" text-anchor="start">Steady-state cases passed</text>

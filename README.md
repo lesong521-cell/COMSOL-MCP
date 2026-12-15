@@ -150,7 +150,7 @@ For key-based SSH, run `comsol-mcp hpc init --ssh-target user@login --remote-wor
 
 ## Industrial gallery
 
-Solved over MCP in COMSOL 6.4 using installed tutorials. Select a plot for a closer look.
+COMSOL 6.4 solved these tutorials over MCP. Select a native plot to inspect the field and legend.
 
 <p align="center">
   <a href="docs/images/industrial-motor.png"><img src="docs/images/industrial-motor.png" width="32%" alt="Magnetic flux density in a permanent magnet motor"></a>
@@ -165,6 +165,16 @@ Solved over MCP in COMSOL 6.4 using installed tutorials. Select a plot for a clo
 | Disc brake · disc surface temperature | 3.40 s, pad hidden | 407.74 K |
 
 [Reproduction and brake line discrepancy](docs/verification/industrial.md) · [Example 18](examples/18_industrial_gallery.py) · [Field statistics](docs/verification/industrial.csv)
+
+### Two-hot-arm actuator
+
+The two thin arms expand more than the cold arm as they heat up, bending the actuator.
+
+[![Two-hot-arm actuator at 5 V. Top row shows potential and temperature. Bottom row shows total displacement and von Mises stress.](docs/images/actuator-5v.png)](docs/images/actuator-5v.png)
+
+**At 5 V** the peak temperature was 543.92 K, peak displacement was 1.464 µm and peak von Mises stress was 100.96 MPa.
+
+[Reproduce example 15](docs/verification/actuator.md) · [Three voltage steps](docs/verification/actuator.csv) · [COMSOL model 8493](https://www.comsol.com/model/thermal-actuator-parameterized-8493)
 
 <a name="why-comsol-mcp"></a>
 <a name="architecture--workflow"></a>
@@ -226,12 +236,6 @@ Keep `.bak-*` backups when overwriting a model. Use SHA-256 digests and `model_f
   <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#electrolyzer">3D water electrolysis</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
 </p>
 
-### Two-hot-arm actuator
-
-The two thin arms heat up and expand more than the cold arm, bending the structure. Increasing the drive from 2.5 V to 5 V raised peak temperature from **355.89 K** to **543.92 K** and peak displacement from **0.365 µm** to **1.464 µm**.
-
-[Reproduce example 15](docs/verification/actuator.md) · [Three voltage steps](docs/verification/actuator.csv) · [COMSOL model 8493](https://www.comsol.com/model/thermal-actuator-parameterized-8493)
-
 ### 3D water electrolyzer
 
 Where does current concentrate between staggered electrodes? At 2.0 V, the live COMSOL 6.4 solve reached **335.61 K** with **0.00924%** imbalance between electrode currents.
@@ -252,7 +256,7 @@ At 1.0 V the 3D model produced **0.177 A/cm²**. [Reproduce example 17 and its u
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/images/joule-profile-compact.svg">
-  <img src="docs/images/joule-field.webp" width="100%" alt="At 0, 1 and 2 V the COMSOL nodes track the analytical curves, with peak temperatures of 300, 312.5 and 350 K.">
+  <img src="docs/images/joule-profile.svg" width="100%" alt="At 0, 1 and 2 V the COMSOL nodes track the analytical curves, with peak temperatures of 300, 312.5 and 350 K.">
 </picture>
 
 Lines show the analytical solution and circles sample nodes exported by **COMSOL 6.4.0.293 on Windows**. Each run produced 15,191 temperature samples. The largest temperature residual at 2 V was **0.0000917 K**. The wide view also shows the 2 V surface temperatures. The triangles connect exported nodes for display.
@@ -342,7 +346,10 @@ The chart compares four meshes at the same load. A fifth beam case checked wheth
 
 <a name="comsol-64-benchmark"></a>
 
-![COMSOL 6.4 temperature and displacement magnitude on the undeformed aluminum bar](docs/images/comsol-thermal-expansion.png)
+<p align="center">
+  <a href="docs/images/thermal-bar-temperature.png"><img src="docs/images/thermal-bar-temperature.png" width="49%" alt="Aluminum bar temperature (K)"></a>
+  <a href="docs/images/thermal-bar-displacement.png"><img src="docs/images/thermal-bar-displacement.png" width="49%" alt="Aluminum bar displacement (µm)"></a>
+</p>
 
 The 100 × 20 × 20 mm aluminum bar has a fixed end at 300 K and a free end at 400 K. Calculated temperatures span 300.000–399.993 K. Mean axial tip displacement was **115.069 µm** against a 115.000 µm 1D reference. Peak displacement magnitude was 118.139 µm. Two stdio runs and one HTTP run produced byte-identical axial displacement CSVs.
 
@@ -367,7 +374,7 @@ In example 07 a partition splits each end of a silicon die. The first run missed
   <img src="docs/images/chip-residual.webp" width="100%" alt="Absolute temperature error on the top of the die before and after selecting both complete faces. Each run contains 24,673 nodes.">
 </picture>
 
-Both maps use the same square-root color scale. White rings mark the circular patch. Colors show absolute error on the top face against the full-face analytical solution. Counts cover all nodes. The boundary conditions changed between runs. Both domains use silicon, with no copper or contact resistance. The maximum absolute error fell from **0.01476 K** to **0.000005 K**.
+Both maps use the same square-root color scale. Dark rings mark the circular patch. Colors show absolute error on the top face against the full-face analytical solution. Counts cover all nodes. The boundary conditions changed between runs. Both domains use silicon, with no copper or contact resistance. The maximum absolute error fell from **0.01476 K** to **0.000005 K**.
 
 [Run the example](examples/07_chip_tsv_thermal.py) · [Boundary IDs and reference](docs/verification/field-results.md#split-chip-faces) · [Partial CSV](docs/verification/chip-partial.csv.gz) · [Complete CSV](docs/verification/chip-full.csv.gz)
 

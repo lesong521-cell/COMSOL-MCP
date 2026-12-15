@@ -1027,10 +1027,10 @@ def _render_dashboard(
         y_max = float(geom["l_depth_m"]) * 1e3
         z_max = float(geom["h_gap_m"]) * 1e3
 
-        paper, ink, muted, frame = "#0d1725", "#f0f5fb", "#b4c3d6", "#34465e"
+        paper, ink, muted, frame = "#f0f6ff", "#131b23", "#34495c", "#8da1b4"
         fig = plt.figure(figsize=(13.2, 5.8), dpi=160, facecolor=paper)
         try:
-            fig.text(0.048, 0.905, "3D Rib-Channel Water Electrolyzer", color=ink, fontsize=22, weight="bold")
+            fig.text(0.048, 0.905, "3D Rib-Channel Water Electrolyzer", color=ink, fontsize=22, weight="normal")
             fig.text(0.048, 0.838, f"E_cell = {last_v:g} V  |  {topology}  |  {n_nodes:,} mesh nodes", fontsize=11.2, color=muted)
             fig.add_artist(plt.Line2D([0.048, 0.952], [0.785, 0.785], color=frame, lw=0.9))
 
@@ -1048,8 +1048,8 @@ def _render_dashboard(
                 vmin, vmax = float(np.nanmin(vals)), float(np.nanmax(vals))
                 if abs(vmax - vmin) < 1e-12:
                     vmax = vmin + 1.0
-                fig.text(left, 0.700, title, fontsize=14.0, weight="bold", color=ink)
-                ax = fig.add_axes((left, 0.275, 0.415, 0.375), facecolor=paper)
+                fig.text(left, 0.700, title, fontsize=14.0, weight="normal", color=ink)
+                ax = fig.add_axes((left, 0.164, 0.355, 0.495), facecolor=paper)
                 ax.set_axis_off()
                 ax.set_aspect("equal")
                 tris, scalars = [], []
@@ -1076,17 +1076,17 @@ def _render_dashboard(
                     ax.add_collection(PolyCollection(proj, facecolors=cmap(norm(scalars)), edgecolors="none", antialiased=False))
                     xy_min, xy_max = proj.min(axis=(0, 1)), proj.max(axis=(0, 1))
                     ax.set(xlim=(xy_min[0] - 0.35, xy_max[0] + 0.35), ylim=(xy_min[1] - 0.35, xy_max[1] + 0.35))
-                cax = fig.add_axes((left, 0.205, 0.415, 0.032))
+                cax = fig.add_axes((left + 0.36, 0.18, 0.010, 0.46))
                 ticks = np.linspace(vmin, vmax, 5)
-                cbar = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), cax=cax, orientation="horizontal", ticks=ticks)
-                cbar.ax.set_xticklabels([f"{t:.3g}" for t in ticks])
-                cbar.ax.tick_params(labelsize=9.5, color=muted, labelcolor=ink)
+                cbar = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), cax=cax, orientation="vertical", ticks=ticks)
+                cbar.ax.set_yticklabels([f"{t:.3g}" for t in ticks])
+                cbar.ax.tick_params(labelsize=10.0, color=muted, labelcolor=ink)
                 for spine in cbar.ax.spines.values():
                     spine.set_edgecolor(frame)
 
             j_pts = np.loadtxt(j_csv, delimiter=",", skiprows=1)
             use_ma = float(np.nanmax(j_pts[:, 3]) * 1e-4) < 0.5
-            _draw_3d(0.048, j_csv, f"Current density |J| ({'mA/cm^2' if use_ma else 'A/cm^2'})", "turbo", 0.1 if use_ma else 1e-4)
+            _draw_3d(0.048, j_csv, f"Current density |J| ({'mA/cm²' if use_ma else 'A/cm²'})", "turbo", 0.1 if use_ma else 1e-4)
             _draw_3d(0.525, t_csv, "Coupled temperature (K)" if meta["thermal"] else "Electrolyte potential (V)", "inferno" if meta["thermal"] else "turbo", 1.0)
             fig.add_artist(plt.Line2D([0.048, 0.952], [0.118, 0.118], color=frame, lw=0.9))
             fig.text(0.048, 0.065, f"{x_max:.1f} x {y_max:.1f} x {z_max:.1f} mm  |  T_cool = {meta['temperature_K']:g} K", color=muted, fontsize=10.5)

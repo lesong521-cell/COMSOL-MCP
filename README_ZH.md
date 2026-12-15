@@ -166,6 +166,16 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 
 [复现步骤与制动盘测线偏差](docs/verification/industrial.md#中文说明) · [示例 18](examples/18_industrial_gallery.py) · [求解数据](docs/verification/industrial.csv)
 
+### 双热臂微执行器
+
+两条细臂受热后比冷臂膨胀得更多，带动结构弯曲。
+
+[![5 V 双热臂微执行器，左上电势、右上温度、左下总位移、右下 von Mises 应力](docs/images/actuator-5v.png)](docs/images/actuator-5v.png)
+
+**5 V 工况**　电势峰值 5 V，温度峰值 543.92 K，最大总位移 1.464 µm，von Mises 应力峰值 100.96 MPa。
+
+[复现示例 15](docs/verification/actuator.md#中文说明) · [三档电压数据](docs/verification/actuator.csv) · [COMSOL 官方模型 8493](https://www.comsol.com/model/thermal-actuator-parameterized-8493)
+
 <a name="为什么选择-comsol-mcp"></a>
 <a name="系统架构与工作流"></a>
 
@@ -226,12 +236,6 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
   <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a> · <a href="#electrolyzer">三维水电解槽</a> · <a href="#wave-optics">波动光学&nbsp;9/9</a>
 </p>
 
-### 双热臂微执行器
-
-两条细臂受热后比冷臂膨胀得更多，带动结构弯曲。电压从 2.5 V 增至 5 V 时，峰值温度从 **355.89 K** 升至 **543.92 K**，最大总位移从 **0.365 µm** 增至 **1.464 µm**。
-
-[复现示例 15](docs/verification/actuator.md#中文说明) · [三档电压数据](docs/verification/actuator.csv) · [COMSOL 官方模型 8493](https://www.comsol.com/model/thermal-actuator-parameterized-8493)
-
 ### 三维水电解槽
 
 2.0 V 下，交错电极之间的电流集中在哪里？COMSOL 6.4 真机求解得到最高温度 **335.61 K**，两极积分电流偏差 **0.00924%**。
@@ -252,7 +256,7 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/images/joule-profile-compact.svg">
-  <img src="docs/images/joule-field.webp" width="100%" alt="0、1、2 V 下导出节点与解析解吻合，峰值温度分别为 300、312.5、350 K。">
+  <img src="docs/images/joule-profile.svg" width="100%" alt="0、1、2 V 下导出节点与解析解吻合，峰值温度分别为 300、312.5、350 K。">
 </picture>
 
 实线表示解析解，圆点取自 Windows 上 **COMSOL 6.4.0.293** 的导出节点。每组有 15,191 个温度点，2 V 时最大温度残差为 **0.0000917 K**。宽屏左图显示 2 V 下的导体表面温度，三角连线由导出节点重建。
@@ -342,7 +346,10 @@ COMSOL 6.4.0.293 电解槽真机算例：2D 交错肋-流道电解槽（2.0 V、
 
 <a name="comsol-64-真机算例"></a>
 
-![COMSOL 6.4 铝棒真机结果，左图为温度，右图为未变形几何上的位移幅值](docs/images/comsol-thermal-expansion.png)
+<p align="center">
+  <a href="docs/images/thermal-bar-temperature.png"><img src="docs/images/thermal-bar-temperature.png" width="49%" alt="铝棒温度 (K)"></a>
+  <a href="docs/images/thermal-bar-displacement.png"><img src="docs/images/thermal-bar-displacement.png" width="49%" alt="铝棒总位移 (µm)"></a>
+</p>
 
 100 × 20 × 20 mm 铝棒一端固定在 300 K，另一端自由并加热至 400 K。温度范围为 300.000–399.993 K。自由端平均轴向位移为 **115.069 µm**，一维参考值为 115.000 µm。最大位移幅值为 118.139 µm。两次 stdio 和一次 HTTP 运行导出的轴向位移 CSV 校验值一致。
 
@@ -367,7 +374,7 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
   <img src="docs/images/chip-residual-zh.webp" width="100%" alt="漏选与补全端面时的硅片顶面绝对温差。两次各对照 24,673 个节点。">
 </picture>
 
-两张图共用平方根色标，白圈标出圆面。颜色显示顶面相对完整端面解析解的绝对误差，计数覆盖全部节点。两次求解的边界条件不同。两个区域均用硅，不含铜和接触热阻。最大绝对误差从 **0.01476 K** 降至 **0.000005 K**。
+两张图共用平方根色标，深色圆圈标出分区。颜色显示顶面相对完整端面解析解的绝对误差，计数覆盖全部节点。两次求解的边界条件不同。两个区域均用硅，不含铜和接触热阻。最大绝对误差从 **0.01476 K** 降至 **0.000005 K**。
 
 [运行硅片算例](examples/07_chip_tsv_thermal.py) · [核对选面与解析解](docs/verification/field-results.md#split-chip-faces) · [漏选数据](docs/verification/chip-partial.csv.gz) · [补全数据](docs/verification/chip-full.csv.gz)
 

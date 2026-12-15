@@ -7,7 +7,7 @@ Builds and solves three coupled COMSOL models via comsol_mcp backend APIs:
 
 Exports two publication-grade figures into `--output-dir`:
   - comsol-electrolyzer-multiphysics.png  (2x2 COMSOL-style white-canvas multiphysics dashboard)
-  - comsol-electrolyzer-3d.png            (Dark-studio 3D isometric surface benchmark figure)
+  - comsol-electrolyzer-3d.png            (Light-background 3D isometric surface benchmark figure)
 
 Usage:
     python examples/14_electrolyzer_showcase_3d.py --backend mock
@@ -757,10 +757,10 @@ def _render_3d_studio_figure(
     backend_mode: str,
     out_png: Path,
 ) -> None:
-    paper = "#0d1725"
-    ink = "#f0f5fb"
-    muted = "#b4c3d6"
-    frame = "#34465e"
+    paper = "#f0f6ff"
+    ink = "#131b23"
+    muted = "#34495c"
+    frame = "#8da1b4"
 
     plt.rcParams.update({"font.family": "DejaVu Sans"})
     fig = plt.figure(figsize=(13.2, 5.8), dpi=160, facecolor=paper)
@@ -769,7 +769,7 @@ def _render_3d_studio_figure(
         if backend_mode == "live"
         else "comsol-mcp Mock Mode  /  3D rib-channel electrolyzer preview"
     )
-    fig.text(0.048, 0.905, "Water Electrolysis  /  3D Electrolyte", color=ink, fontsize=24, weight="bold")
+    fig.text(0.048, 0.905, "Water Electrolysis  /  3D Electrolyte", color=ink, fontsize=24, weight="normal")
     fig.text(0.048, 0.838, subtitle, fontsize=11.8, color=muted)
     fig.add_artist(plt.Line2D([0.048, 0.952], [0.785, 0.785], color=frame, lw=0.9))
 
@@ -791,8 +791,8 @@ def _render_3d_studio_figure(
         if abs(vmax - vmin) < 1e-12:
             vmax = vmin + 1.0
 
-        fig.text(left, 0.700, title, fontsize=15.0, weight="bold", color=ink)
-        ax = fig.add_axes([left, 0.275, 0.415, 0.375], facecolor=paper)
+        fig.text(left, 0.700, title, fontsize=15.0, weight="normal", color=ink)
+        ax = fig.add_axes([left, 0.164, 0.355, 0.495], facecolor=paper)
         ax.set_axis_off()
         ax.set_aspect("equal")
 
@@ -844,20 +844,20 @@ def _render_3d_studio_figure(
             is_seam = idx >= 9
             ax.plot(
                 *(np.asarray(line) @ view).T,
-                color="#f8fafc" if not is_seam else "#cbd5e1",
+                color="#24384d" if not is_seam else "#1b2736",
                 alpha=0.48 if not is_seam else 0.38,
                 lw=0.9 if not is_seam else 0.75,
                 ls="-" if not is_seam else "--",
                 zorder=3,
             )
 
-        cax = fig.add_axes([left, 0.205, 0.415, 0.032])
+        cax = fig.add_axes([left + 0.36, 0.18, 0.010, 0.46])
         ticks = np.linspace(vmin, vmax, 5)
         cbar = fig.colorbar(
-            ScalarMappable(norm=norm, cmap=cmap), cax=cax, orientation="horizontal", ticks=ticks
+            ScalarMappable(norm=norm, cmap=cmap), cax=cax, orientation="vertical", ticks=ticks
         )
         fmt_str = "{:.2f}" if vmax > 200.0 and (vmax - vmin) < 20.0 else "{:.3g}"
-        cbar.ax.set_xticklabels([fmt_str.format(t) for t in ticks])
+        cbar.ax.set_yticklabels([fmt_str.format(t) for t in ticks])
         cbar.ax.tick_params(labelsize=10.5, color=muted, labelcolor=ink, length=4, pad=5)
         cbar.outline.set_edgecolor(frame)
         cbar.outline.set_linewidth(0.75)
@@ -865,7 +865,7 @@ def _render_3d_studio_figure(
     j_pts = np.loadtxt(j_csv, delimiter=",", skiprows=1)
     j_max_acm2 = float(np.nanmax(j_pts[:, 3]) * 1e-4)
     use_ma = j_max_acm2 < 0.5
-    j_scale = 0.1 if use_ma else 1e-4  # A/m^2 -> mA/cm^2 (0.1) or A/cm^2 (1e-4)
+    j_scale = 0.1 if use_ma else 1e-4  # A/m^2 -> mA/cm² (0.1) or A/cm² (1e-4)
     j_title = "Current density |J| (mA/cm\u00b2)" if use_ma else "Current density |J| (A/cm\u00b2)"
 
     _draw_3d_panel(0.048, j_csv, j_title, "turbo", j_scale)

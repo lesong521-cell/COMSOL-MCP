@@ -16,6 +16,10 @@ The script copies the model, inspects the native interfaces and solves stationar
 
 ## Live results
 
+[![5 V COMSOL Desktop views of potential (V), temperature (K), displacement (µm) and von Mises stress (MPa)](../images/actuator-5v.png)](../images/actuator-5v.png)
+
+At 5 V, compare the hot arms in the upper right with displacement in the lower left. The lower right shows localized stress. Each view has its own color scale.
+
 Windows, COMSOL 6.4 build 293, MPh 1.4.0, two cores, client-server, 2026-12-14. Source SHA-256 for this installation is `07a6637a8a57302f12c88bdf61ffd3e5bf76d4d9774bdcf1542a2a830d3c3e04`.
 
 | Drive (V) | V max (V) | T max (K) | solid.disp (µm) | solid.mises (MPa) | ec.Qh (W/m³) |

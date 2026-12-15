@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-15
+
+- Add Example 18 for a permanent magnet motor, a turbine stator and a disc brake, with COMSOL 6.4 native exports, offline plots and field statistics.
+- Show four fields for the 5 V thermal actuator. Refresh the bilingual gallery, offline demo and verification plots with light backgrounds.
+- Use vertical legends in 3D air cathode and electrolyzer plots. The disc brake line comparison remains open.
+
 ## [0.8.0] - 2026-12-15
 
 ### Remote COMSOL on Linux Slurm and electrothermal actuation

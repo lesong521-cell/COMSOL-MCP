@@ -78,28 +78,35 @@ def raster(points, faces, field, azimuth, elevation, size):
 
 
 def card(dest, tag, title, caption, low, high, picture):
-    width = 1024
-    image = Image.new("RGB", (width, 1270), "#0c192b")
+    image = Image.new("RGB", (1600, 1200), "#f0f6ff")
     draw = ImageDraw.Draw(image)
-
-    def label(y, txt, size, weight="normal", color="#f5faff", x=512, anchor="mt"):
-        font = ImageFont.truetype(
-            font_manager.findfont(font_manager.FontProperties(family="DejaVu Sans", weight=weight)),
-            size,
+    face = font_manager.findfont(font_manager.FontProperties(family="DejaVu Sans"))
+    draw.text(
+        (800, 44),
+        f"{title}    /    {caption}",
+        font=ImageFont.truetype(face, 46),
+        anchor="mt",
+        fill="#14191f",
+    )
+    obj = picture.resize((1030, 1030), Image.Resampling.LANCZOS)
+    image.paste(obj, (120, 125), obj)
+    for i in range(870):
+        color = tuple((np.array(palette(1 - i / 869)[:3]) * 255).astype(int))
+        draw.line((1270, 212 + i, 1302, 212 + i), fill=color)
+    draw.rectangle((1270, 212, 1302, 1081), outline="#273345", width=2)
+    start, unit = low.split()
+    stop = high.split()[0]
+    for fraction in np.linspace(0, 1, 5):
+        y = 1081 - 869 * fraction
+        value = float(start) + (float(stop) - float(start)) * fraction
+        draw.line((1293, y, 1311, y), fill="#18212a", width=2)
+        draw.text(
+            (1324, y),
+            f"{value:g} {unit}",
+            font=ImageFont.truetype(face, 37),
+            fill="#14191f",
+            anchor="lm",
         )
-        draw.text((x, y), txt, font=font, anchor=anchor, fill=color)
-
-    label(66, title, 68, "bold")
-    label(169, caption, 41, color="#97d5ee")
-    obj = picture.resize((840, 840), Image.Resampling.LANCZOS)
-    image.paste(obj, (92, 244), obj)
-    for i in range(832):
-        draw.line(
-            (96 + i, 1110, 96 + i, 1130),
-            fill=tuple((np.array(palette(i / 831)[:3]) * 255).astype(int)),
-        )
-    label(1165, low, 44, x=96, anchor="lt")
-    label(1165, high, 44, x=928, anchor="rt")
     image.save(dest / f"industrial-{tag}.png")
 
 
