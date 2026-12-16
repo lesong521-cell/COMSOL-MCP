@@ -12,6 +12,8 @@
   无需许可证即可试用 24 个工具。连接已授权的工作站后，可导出场数据与模型源码。
 </p>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-lesong521-cell-comsol-mcp-338ff65d/badge.svg)](https://www.tensorblock.co/mcp/servers/github-lesong521-cell-comsol-mcp-338ff65d)
+
 <p align="center">
   <a href="https://pypi.org/project/comsol-mcp/"><img src="https://img.shields.io/pypi/v/comsol-mcp?style=flat-square&amp;color=2463c5" alt="PyPI"></a>
   <a href="https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml"><img src="https://github.com/lesong521-cell/COMSOL-MCP/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
