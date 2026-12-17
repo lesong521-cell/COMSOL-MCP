@@ -34,7 +34,7 @@ def _decode_tool_result(result: Any) -> dict[str, Any]:
 def test_mcp_surface_registration() -> None:
     mcp = create_server(ComsolMcpConfig(backend="mock"))
     tools = asyncio.run(mcp.list_tools())
-    tool_names = {t.name for t in tools}
+    tools_by_name = {t.name: t for t in tools}
     expected_tools = {
         "comsol_doctor",
         "model_create",
@@ -61,7 +61,16 @@ def test_mcp_surface_registration() -> None:
         "air_cathode_build",
         "air_cathode_analyze",
     }
-    assert tool_names == expected_tools
+    assert tools_by_name.keys() == expected_tools
+
+    status_hints = tools_by_name["job_status"].annotations
+    assert status_hints is not None
+    assert status_hints.readOnlyHint is True
+    assert status_hints.destructiveHint is False
+    assert status_hints.openWorldHint is False
+    for name in ("study_solve", "model_manage", "result_export"):
+        hints = tools_by_name[name].annotations
+        assert hints is None or hints.readOnlyHint is not True
 
     resources = asyncio.run(mcp.list_resources())
     templates = asyncio.run(mcp.list_resource_templates())
@@ -250,6 +259,9 @@ def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:
                 break
             time.sleep(0.02)
         assert final_job["data"]["status"] == "succeeded"
+        # Reading a finished job does not consume its result.
+        repeated = _decode_tool_result(await mcp.call_tool("job_status", {"job_id": job_id}))
+        assert repeated == final_job
 
         inspected = _decode_tool_result(
             await mcp.call_tool("model_manage", {"action": "inspect", "model_id": model_id})
