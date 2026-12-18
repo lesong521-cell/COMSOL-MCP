@@ -23,6 +23,7 @@ Always follow this sequence when using the `comsol` MCP server:
    - Call `geom_build`, then `boundary_inspect`. Pass its `inspection_id` for numbered boundary calls and explicitly specify `selection` on `boundary_add`. Use position and expected count or measure for split ends (or `allow_subset=True` with `position` when assigning ribs vs channels on one face). Read the returned `boundaries` spatial catalog (`id`, `centroid`, `measure`, `labels` such as `x_min`, `x_max`, `z_min`, `z_max`) so you never guess boundary entity IDs blindly.
    - **Fast Path for Water Electrolyzers**: Use `electrolyzer_build(topology=..., params=...)` (`pem_1d`, `alkaline_2d`, `scd_thermal_2d`, `rib_channel_2d`, `rib_channel_3d`) followed by `electrolyzer_analyze(model_id=..., voltages=[...], output_dir=...)` to run a native Stationary `auxiliary_sweep`, check charge/energy conservation, and export curves/dashboards/scripts in 2 calls.
    - **Fast Path for Air-Battery Cathode Mass Transport**: Use `air_cathode_build(topology=..., params=...)` (`air_cathode_1d` or `air_cathode_2d`) followed by `air_cathode_analyze(model_id=..., voltages=[...], output_dir=...)` to couple `DilutedSpecies` O2 diffusion with `ConcentrationDependentKinetics` ORR, evaluate limiting current & under-rib O2 starvation, and verify Faraday O2 mass conservation (`tds.ntflux_c`).
+   - **Fast Path for PV Module Mechanical Load (IEC 61215)**: Use `pv_module_build(topology=..., params=...)` (`pv_glass_plate_3d`, `pv_laminate_3d`, or `pv_framed_3d`) followed by `pv_module_analyze(model_id=..., pressures_Pa=[...], include_eigenfrequency=True, output_dir=...)` for structured swept-hexahedral 3D laminates, geometrically nonlinear wind/snow sweeps, `solid.RFz` static equilibrium, per-layer peak stress (`solid.sp1`, `solid.mises`), and modal eigenfrequencies.
 
 4. **Define Selections, Materials, Physics & BCs**
    - If using geometric filters, create selections with `selection_create` (note: `"Box"`, `"Ball"`, `"Explicit"` — never `*Selection`, and `Ball` uses `"r"`) and verify `matched_entities` is non-empty.
@@ -33,11 +34,11 @@ Always follow this sequence when using the `comsol` MCP server:
    - For thermal expansion coupling, use `multiphysics_add(coupling="ThermalExpansion", ...)` so the server attaches `ThermalExpansion` under Solid Mechanics `lemm1`.
 
 5. **Mesh & Preflight Check**
-   - Run `mesh_build` (`FreeTet` for 3D, `FreeTri` for 2D, `Edge` for 1D).
-   - Always call `model_preflight_check` before solving to catch missing materials, empty physics BCs, or unbuilt geometry/mesh.
+   - Run `mesh_build` (`FreeTet` for 3D, `FreeTri` for 2D, `Edge` for 1D; use `method="swept"` with `source_faces` and `sweep_layers` for high-aspect-ratio thin 3D laminates such as PV stacks, or `method="mapped"` for 2D quads).
+   - Always call `model_preflight_check` before solving to catch missing materials, empty physics BCs, unconstrained structural loads, or unbuilt geometry/mesh.
 
 6. **Solve & Extract Results**
-   - Call `study_solve` (use `steps=[{"tag":"cdi","type":"CurrentDistributionInitialization"},{"tag":"stat","type":"Stationary"}]` and `auxiliary_sweep={"param":"E_cell","values":[...],"unit":"V"}` for electrolyzer polarization sweeps without remeshing; set `async_mode=True` for long transient or fine 3D solves, then poll `job_status`).
-   - Use `field_evaluate` for global statistics (`min`, `max`, `mean`, `std`, and per-point `frame_stats` for sweeps) and nearest-node point probes (`points=[[x, y, z], ...]`), and `field_integrate` for line/surface/volume integrals, averages, or global values.
+   - Call `study_solve` (pass `geometric_nonlinearity=True` for large-deflection thin plates/PV modules; use `steps=[{"tag":"cdi","type":"CurrentDistributionInitialization"},{"tag":"stat","type":"Stationary"}]` and `auxiliary_sweep={"param":"E_cell","values":[...],"unit":"V"}` for sweeps without remeshing; set `async_mode=True` for long transient or fine 3D solves, then poll `job_status`).
+   - Use `field_evaluate` for global statistics (`min`, `max`, `mean`, `std`, and per-point `frame_stats` for sweeps) and nearest-node point probes (`points=[[x, y, z], ...]`), and `field_integrate` for line/surface/volume integrals, averages, domain/boundary `max`/`min` extrema (`MaxVolume`/`MinVolume`), or global values (`freq`, `cd.itot`).
    - Use `result_export` to generate 1D profiles, 2D slice PNG plots, or nodal CSV files.
    - Save the `.mph` model and/or export a standalone `mph` Python script via `model_manage(action="export_script")`.

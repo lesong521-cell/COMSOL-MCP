@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "comsol-mcp"
-version = "0.8.2"
+version = "0.8.3"
 description = "COMSOL Multiphysics 6.4-verified MCP server with Java API guardrails, live, mock and SSH/Slurm batch backends, and standalone Python codegen."
 readme = "docs/pypi.md"
 license = "MIT"

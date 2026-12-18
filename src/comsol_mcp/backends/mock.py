@@ -311,6 +311,18 @@ class MockBackend:
             raise KeyError(f"Unknown model_id '{model_id}'")
         state.air_cathode_meta = dict(meta)
 
+    def get_pv_module_meta(self, model_id: str) -> dict[str, Any] | None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        return dict(state.pv_module_meta) if state.pv_module_meta is not None else None
+
+    def set_pv_module_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        state.pv_module_meta = dict(meta)
+
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         if model_id not in self._models:
             return self._missing_model(model_id)
@@ -660,6 +672,8 @@ class MockBackend:
             "DarcysLaw": ["dlm1", "nf1", "init1", "dcont1"],
             "HeatTransfer": ["solid1", "init1", "ins1"],
             "SolidMechanics": ["lemm1", "free1", "init1"],
+            "Shell": ["emm1", "to1", "free1", "init1"],
+            "LayeredShell": ["lemm1", "free1", "init1"],
             "Electrostatics": ["ccn1", "zc1", "init1"],
             "LaminarFlow": ["fp1", "init1", "wallbc1"],
         }
@@ -855,7 +869,7 @@ class MockBackend:
                 return err_response(str(exc))
 
         if feature_type.strip():
-            resolved_type, warnings = validate_boundary_tag(phys["interface"], feature_type)
+            resolved_type, warnings = validate_boundary_tag(phys["interface"], feature_type, dim=dim)
         elif feature_tag in existing_at_level:
             resolved_type = str(existing_at_level[feature_tag]["type"])
             warnings = []
@@ -971,6 +985,9 @@ class MockBackend:
         hmax: str | None = None,
         hmin: str | None = None,
         local_refinements: list[dict[str, Any]] | None = None,
+        method: str = "free",
+        source_faces: list[int] | None = None,
+        sweep_layers: int | None = None,
     ) -> dict[str, Any]:
         try:
             mesh_tag = validate_tag(mesh_tag, "mesh_tag")
@@ -979,24 +996,60 @@ class MockBackend:
         except ValueError as exc:
             return err_response(str(exc))
 
+        norm_method = method.strip().lower()
+        if norm_method not in {"free", "swept", "mapped"}:
+            return err_response(
+                f"Unsupported mesh method '{method}'. Use 'free', 'swept', or 'mapped'."
+            )
+        if sweep_layers is not None and (type(sweep_layers) is not int or sweep_layers < 1):
+            return err_response("sweep_layers must be a positive integer.")
+
         state = self._get(model_id)
         if state is None:
             return self._missing_model(model_id)
         if not state.geom_built:
             return err_response("Geometry must be built before meshing (call geom_build).")
+        if norm_method == "swept" and state.dim != 3:
+            return err_response("method='swept' is only supported for 3D geometries.")
+        if norm_method == "mapped" and state.dim != 2:
+            return err_response("method='mapped' is only supported for 2D geometries.")
+
+        resolved_sources = [int(x) for x in source_faces] if source_faces else None
+        if norm_method == "swept" and not resolved_sources:
+            auto_zmax = [
+                int(b["id"])
+                for b in state.boundary_catalog
+                if "z_max" in b.get("labels", [])
+            ]
+            if auto_zmax:
+                resolved_sources = auto_zmax
 
         preset_map = {"coarse": 7, "normal": 5, "fine": 4, "finer": 3}
         hauto = preset_map.get(preset.lower()) if preset else None
-        element_type = "FreeTet" if state.dim == 3 else ("FreeTri" if state.dim == 2 else "Edge")
+        if norm_method == "swept":
+            element_type = "Sweep"
+        elif norm_method == "mapped":
+            element_type = "Map"
+        else:
+            element_type = "FreeTet" if state.dim == 3 else ("FreeTri" if state.dim == 2 else "Edge")
         state.solved = False
+        n_dom = max(len(state.domain_catalog), 1)
+        num_el = (
+            120 * n_dom * (sweep_layers or 1)
+            if norm_method == "swept"
+            else (1240 if state.dim == 3 else (360 if state.dim == 2 else 100))
+        )
         state.mesh = {
             "built": True,
             "mesh_tag": mesh_tag,
+            "method": norm_method,
             "preset": preset,
             "hmax": hmax,
             "hmin": hmin,
             "element_type": element_type,
-            "num_elements": 1240 if state.dim == 3 else (360 if state.dim == 2 else 100),
+            "source_faces": resolved_sources,
+            "sweep_layers": sweep_layers,
+            "num_elements": num_el,
             "min_quality": 0.64,
             "local_refinements": list(local_refinements or []),
         }
@@ -1007,6 +1060,9 @@ class MockBackend:
             hauto,
             element_type,
             local_refinements=local_refinements,
+            method=norm_method,
+            source_faces=resolved_sources,
+            sweep_layers=sweep_layers,
         )
         return ok_response(
             {"model_id": model_id, "mesh": state.mesh},
@@ -1021,11 +1077,20 @@ class MockBackend:
         step_params: dict[str, Any] | None = None,
         steps: list[dict[str, Any]] | None = None,
         auxiliary_sweep: dict[str, Any] | None = None,
+        geometric_nonlinearity: bool | None = None,
     ) -> dict[str, Any]:
         try:
             study_tag = validate_tag(study_tag, "study_tag")
         except ValueError as exc:
             return err_response(str(exc))
+
+        effective_step_params = dict(step_params or {})
+        if (
+            geometric_nonlinearity is not None
+            and study_type in {"Stationary", "Transient"}
+            and "geometricNonlinearity" not in effective_step_params
+        ):
+            effective_step_params["geometricNonlinearity"] = bool(geometric_nonlinearity)
 
         state = self._get(model_id)
         if state is None:
@@ -1057,14 +1122,14 @@ class MockBackend:
             study_entry: dict[str, Any] = {
                 "study_tag": study_tag,
                 "study_type": study_type,
-                "step_params": dict(step_params or {}),
+                "step_params": dict(effective_step_params),
             }
             if norm_sweep is not None:
                 study_entry["auxiliary_sweep"] = norm_sweep
             state.studies.append(study_entry)
             state.solved = True
             state.recorder.record_study_solve(
-                study_tag, study_type, step_params, auxiliary_sweep=norm_sweep
+                study_tag, study_type, effective_step_params, auxiliary_sweep=norm_sweep
             )
             resp: dict[str, Any] = {
                 "model_id": model_id,
@@ -1093,10 +1158,17 @@ class MockBackend:
                     f"Unsupported study_type '{stype}'.",
                     data={"supported_studies": sorted(STUDY_TYPES.keys())},
                 )
+            sparams = dict(item.get("params") or {})
+            if (
+                geometric_nonlinearity is not None
+                and stype in {"Stationary", "Transient"}
+                and "geometricNonlinearity" not in sparams
+            ):
+                sparams["geometricNonlinearity"] = bool(geometric_nonlinearity)
             entry: dict[str, Any] = {
                 "tag": stag,
                 "type": stype,
-                "params": dict(item.get("params") or {}),
+                "params": sparams,
             }
             if item.get("auxiliary_sweep") is not None:
                 entry["auxiliary_sweep"] = dict(item["auxiliary_sweep"])
@@ -1389,6 +1461,7 @@ class MockBackend:
         is_air = state.air_cathode_meta is not None or any(
             p.get("interface") == "DilutedSpecies" for p in state.physics.values()
         )
+        is_pv = state.pv_module_meta is not None
         if state.dim == 1:
             x0, x1 = float(state.bounds[0]), float(state.bounds[1])
             xs = np.linspace(x0, x1, 41)
@@ -1415,6 +1488,10 @@ class MockBackend:
                 zs_el = np.linspace(z0, min(l_el_s, z1), 6)
                 zs_gdl = np.linspace(min(l_el_s, z1), z1, 6)
                 zs = np.unique(np.concatenate([zs_el, zs_gdl]))
+            elif is_pv:
+                xs = np.linspace(x0, x1, 15)
+                ys = np.linspace(y0, y1, 11)
+                zs = np.linspace(z0, z1, 5)
             else:
                 xs = np.linspace(x0, x1, 9)
                 ys = np.linspace(y0, y1, 9)
@@ -1430,6 +1507,36 @@ class MockBackend:
         params = dict(state.params)
         if params_override:
             params.update(params_override)
+
+        if is_pv and key in {
+            "w",
+            "solid.disp",
+            "solid.sp1",
+            "solid.mises",
+            "solid.rfz",
+            "reacf(w)",
+            "freq",
+        }:
+            pv = self._resolve_pv_module_metrics(state, params_override=params_override)
+            x0, x1, y0, y1 = state.bounds[0], state.bounds[1], state.bounds[2], state.bounds[3]
+            lx_q = max(x1 - x0, 1e-9)
+            ly_q = max(y1 - y0, 1e-9)
+            ux = np.clip((coords[:, 0] - x0) / lx_q, 0.0, 1.0)
+            uy = np.clip((coords[:, 1] - y0) / ly_q, 0.0, 1.0)
+            shape_w = np.cos(0.5 * np.pi * ux) * np.cos(0.5 * np.pi * uy)
+            if key == "w":
+                vals = pv["w_center_m"] * shape_w
+            elif key == "solid.disp":
+                vals = np.abs(pv["w_center_m"]) * shape_w
+            elif key == "solid.sp1":
+                vals = pv["glass_sp1_Pa"] * (0.25 + 0.75 * shape_w)
+            elif key == "solid.mises":
+                vals = pv["mises_peak_Pa"] * (0.30 + 0.70 * shape_w)
+            elif key in {"solid.rfz", "reacf(w)"}:
+                vals = np.full(coords.shape[0], pv["rfz_density_Pa"], dtype=float)
+            else:
+                vals = np.full(coords.shape[0], pv["freqs_Hz"][0], dtype=float)
+            return coords, vals
 
         if is_air and key in {
             "c",
@@ -1611,6 +1718,55 @@ class MockBackend:
             return coords_ref, frames[0]
         return coords_ref, np.vstack(frames)
 
+    def _resolve_pv_module_metrics(
+        self,
+        state: _MockModelState,
+        params_override: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        from comsol_mcp.pv_module import estimate_pv_response
+
+        meta = state.pv_module_meta or {}
+        spec = dict(meta.get("spec") or {})
+        params = dict(state.params)
+        if params_override:
+            params.update(params_override)
+        p_load = self._eval_expr_scalar(params.get("P_load"), params)
+        if p_load is None:
+            p_load = float(spec.get("pressure_Pa", 5400.0))
+        geom_nl = bool(spec.get("geometric_nonlinearity", True))
+        if state.studies:
+            last_sp = state.studies[-1].get("step_params") or {}
+            if "geometricNonlinearity" in last_sp:
+                geom_nl = bool(last_sp["geometricNonlinearity"])
+        est = estimate_pv_response(
+            meta,
+            pressure_Pa=float(p_load),
+            geometric_nonlinearity=geom_nl,
+        )
+        roles = meta.get("roles") or {}
+        support_ids = set(int(x) for x in (roles.get("support_boundaries") or []))
+        support_area = sum(
+            max(float(b.get("measure", 0.0)), 0.0)
+            for b in state.boundary_catalog
+            if int(b["id"]) in support_ids
+        )
+        if support_area <= 0.0:
+            support_area = 1.0
+        est["rfz_density_Pa"] = est["applied_quarter_force_N"] / support_area
+        return est
+
+    @staticmethod
+    def _mock_unit_scale(expr: str, unit: str | None) -> float:
+        if not unit:
+            return 1.0
+        u = unit.strip()
+        k = expr.strip().lower()
+        if k in {"w", "solid.disp", "u", "v_disp"}:
+            return {"mm": 1e3, "um": 1e6, "µm": 1e6, "cm": 1e2, "m": 1.0}.get(u, 1.0)
+        if "sp1" in k or "mises" in k:
+            return {"MPa": 1e-6, "kPa": 1e-3, "GPa": 1e-9, "Pa": 1.0}.get(u, 1.0)
+        return 1.0
+
     def field_evaluate(
         self,
         model_id: str,
@@ -1629,6 +1785,9 @@ class MockBackend:
         try:
             self._check_source(state, dataset_tag, solution_index)
             coords, vals = self._synthesize_field(state, expr, solution_index=solution_index)
+            scale = self._mock_unit_scale(expr, unit) if state.pv_module_meta is not None else 1.0
+            if scale != 1.0:
+                vals = vals * scale
             result = compute_field_stats_and_probes(coords, vals, points=points, stats_only=stats_only)
         except ValueError as exc:
             return err_response(str(exc))
@@ -1660,9 +1819,9 @@ class MockBackend:
         solution_index: int | None = None,
     ) -> dict[str, Any]:
         op = operation.strip().lower()
-        if op not in {"integral", "average", "point", "global"}:
+        if op not in {"integral", "average", "max", "min", "point", "global"}:
             return err_response(
-                f"Unsupported operation '{operation}'. Use 'integral', 'average', 'point', or 'global'."
+                f"Unsupported operation '{operation}'. Use 'integral', 'average', 'max', 'min', 'point', or 'global'."
             )
         state = self._get(model_id)
         if state is None:
@@ -1672,6 +1831,8 @@ class MockBackend:
 
         int_types = {1: "IntLine", 2: "IntSurface", 3: "IntVolume"}
         av_types = {1: "AvLine", 2: "AvSurface", 3: "AvVolume"}
+        max_types = {1: "MaxLine", 2: "MaxSurface", 3: "MaxVolume"}
+        min_types = {1: "MinLine", 2: "MinSurface", 3: "MinVolume"}
         edim = entity_dim if entity_dim is not None else max(state.dim - 1, 0)
         if op == "global":
             num_type = "EvalGlobal"
@@ -1682,16 +1843,58 @@ class MockBackend:
             if edim not in int_types:
                 return err_response(f"Integral requires entity_dim 1, 2, or 3 (got {edim}).")
             num_type = int_types[edim]
-        else:
+        elif op == "average":
             if edim not in av_types:
                 return err_response(f"Average requires entity_dim 1, 2, or 3 (got {edim}).")
             num_type = av_types[edim]
+        elif op == "max":
+            if edim not in max_types:
+                return err_response(f"Max requires entity_dim 1, 2, or 3 (got {edim}).")
+            num_type = max_types[edim]
+        else:
+            if edim not in min_types:
+                return err_response(f"Min requires entity_dim 1, 2, or 3 (got {edim}).")
+            num_type = min_types[edim]
 
         try:
             self._check_source(state, dataset_tag, solution_index)
             selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
         except ValueError as exc:
             return err_response(str(exc))
+
+        if (
+            op == "global"
+            and expr.strip().lower() == "freq"
+            and state.studies
+            and state.studies[-1].get("study_type") == "Eigenfrequency"
+        ):
+            neigs = int((state.studies[-1].get("step_params") or {}).get("neigs", 4))
+            if state.pv_module_meta is not None:
+                pv_est = self._resolve_pv_module_metrics(state)
+                base_freqs = list(pv_est["freqs_Hz"])
+            else:
+                base_freqs = [20.0 * (i + 1) ** 1.4 for i in range(max(neigs, 4))]
+            while len(base_freqs) < neigs:
+                base_freqs.append(base_freqs[-1] * 1.35)
+            eig_vals = [float(f) for f in base_freqs[:neigs]]
+            if solution_index is not None:
+                eig_vals = [eig_vals[min(solution_index - 1, len(eig_vals) - 1)]]
+            return ok_response(
+                {
+                    **self._dataset(state),
+                    "solution_index": solution_index or len(eig_vals),
+                    "model_id": model_id,
+                    "expr": expr,
+                    "operation": op,
+                    "entity_dim": edim,
+                    "num_type": num_type,
+                    "unit": unit,
+                    "value": eig_vals[-1],
+                    "values": eig_vals,
+                    "backend": "mock",
+                    "model_fingerprint": model_tree_fingerprint(state.to_tree()),
+                }
+            )
 
         _, vals = self._synthesize_field(state, expr, solution_index=solution_index)
         measure = 1.0
@@ -1722,6 +1925,7 @@ class MockBackend:
             and set(int(x) for x in selection.entities)
             == set(int(x) for x in (state.air_cathode_meta.get("roles", {}).get("cathode_entities") or []))
         )
+        pv_unit_scale = self._mock_unit_scale(expr, unit) if state.pv_module_meta is not None else 1.0
         for frame_idx, frame in enumerate(frames):
             if is_air_c_cat:
                 override = None
@@ -1734,9 +1938,51 @@ class MockBackend:
                     }
                 flat_vals.append(float(self._resolve_air_cathode_metrics(state, override)["c_cat"]))
                 continue
+            if state.pv_module_meta is not None and op in {"max", "min"}:
+                override_pv = None
+                if sweep and sweep.get("values"):
+                    idx_s = (solution_index - 1) if solution_index is not None else frame_idx
+                    u_s = sweep.get("unit")
+                    override_pv = {
+                        str(sweep["param"]): f"{float(sweep['values'][idx_s]):g}"
+                        + (f" [{u_s}]" if u_s else "")
+                    }
+                pv_m = self._resolve_pv_module_metrics(state, override_pv)
+                roles_pv = state.pv_module_meta.get("roles") or {}
+                sel_set = set(int(x) for x in (selection.entities or []))
+                k_expr = expr.strip().lower()
+                if k_expr == "w":
+                    raw_v = pv_m["w_center_m"] if (op == "min" and pv_m["w_center_m"] <= 0.0) or (op == "max" and pv_m["w_center_m"] >= 0.0) else 0.0
+                    flat_vals.append(float(raw_v * pv_unit_scale))
+                    continue
+                if k_expr == "solid.disp":
+                    raw_v = abs(pv_m["w_center_m"]) if op == "max" else 0.0
+                    flat_vals.append(float(raw_v * pv_unit_scale))
+                    continue
+                if k_expr in {"solid.sp1", "solid.mises"}:
+                    if sel_set and sel_set == set(int(x) for x in (roles_pv.get("silicon_domains") or [])):
+                        peak = pv_m["si_sp1_Pa"] if k_expr == "solid.sp1" else pv_m["si_mises_Pa"]
+                    elif sel_set and sel_set == set(int(x) for x in (roles_pv.get("frame_domains") or [])):
+                        peak = pv_m["frame_mises_Pa"]
+                    elif sel_set and sel_set == set(int(x) for x in (roles_pv.get("rear_domains") or [])):
+                        peak = pv_m["rear_sp1_Pa"] if k_expr == "solid.sp1" else pv_m["rear_mises_Pa"]
+                    elif sel_set and sel_set == set(int(x) for x in (roles_pv.get("glass_domains") or [])):
+                        peak = pv_m["glass_sp1_Pa"] if k_expr == "solid.sp1" else pv_m["glass_mises_Pa"]
+                    else:
+                        peak = pv_m["glass_sp1_Pa"] if k_expr == "solid.sp1" else pv_m["mises_peak_Pa"]
+                    flat_vals.append(float((peak if op == "max" else 0.0) * pv_unit_scale))
+                    continue
             finite = frame[np.isfinite(frame)]
-            mean_val = (float(np.mean(finite)) if finite.size > 0 else 0.0) * scale
-            flat_vals.append(float(mean_val if op != "integral" else mean_val * measure))
+            if op == "max":
+                out_val = (float(np.max(finite)) if finite.size > 0 else 0.0) * scale * pv_unit_scale
+            elif op == "min":
+                out_val = (float(np.min(finite)) if finite.size > 0 else 0.0) * scale * pv_unit_scale
+            elif op == "integral":
+                mean_val = (float(np.mean(finite)) if finite.size > 0 else 0.0) * scale
+                out_val = mean_val * measure
+            else:
+                out_val = (float(np.mean(finite)) if finite.size > 0 else 0.0) * scale * pv_unit_scale
+            flat_vals.append(float(out_val))
 
         resolved_idx = solution_index or len(flat_vals)
         return ok_response(

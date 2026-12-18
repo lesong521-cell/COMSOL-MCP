@@ -273,6 +273,9 @@ class ScriptRecorder:
         preset_hauto: int | None = None,
         element_type: str = "FreeTet",
         local_refinements: list[dict[str, Any]] | None = None,
+        method: str = "free",
+        source_faces: list[int] | None = None,
+        sweep_layers: int | None = None,
     ) -> None:
         self.lines.append(
             f"mesh = (comp.mesh({mesh_tag!r}) if {mesh_tag!r} in map(str, comp.mesh().tags()) "
@@ -296,14 +299,45 @@ class ScriptRecorder:
                 self.lines.append(
                     f"{lvar}.selection().set(jpype.JArray(jpype.JInt, 1)({ints!r}))"
                 )
-        self.lines.extend(
-            [
-                "mesh_tags = list(map(str, mesh.feature().tags()))",
-                f"if 'el1' not in mesh_tags and not any(str(mesh.feature(t).getType()) == "
-                f"{element_type!r} for t in mesh_tags):",
-                f"    mesh.create('el1', {element_type!r})",
-            ]
-        )
+        if method == "swept" and self.dim == 3:
+            self.lines.append("mesh_tags = list(map(str, mesh.feature().tags()))")
+            if source_faces:
+                ints = [int(x) for x in source_faces]
+                self.lines.extend(
+                    [
+                        "fq1 = mesh.feature('fq1') if 'fq1' in mesh_tags else mesh.create('fq1', 'FreeQuad')",
+                        f"fq1.selection().geom({self.geom_tag!r}, 2)",
+                        f"fq1.selection().set(jpype.JArray(jpype.JInt, 1)({ints!r}))",
+                    ]
+                )
+            self.lines.append(
+                "swe1 = mesh.feature('swe1') if 'swe1' in mesh_tags else mesh.create('swe1', 'Sweep')"
+            )
+            if sweep_layers is not None:
+                self.lines.extend(
+                    [
+                        "dis1 = (swe1.feature('dis1') if 'dis1' in map(str, swe1.feature().tags()) "
+                        "else swe1.create('dis1', 'Distribution'))",
+                        f"dis1.set('numelem', jpype.JInt({int(sweep_layers)}))",
+                    ]
+                )
+        elif method == "mapped" and self.dim == 2:
+            self.lines.extend(
+                [
+                    "mesh_tags = list(map(str, mesh.feature().tags()))",
+                    "if 'map1' not in mesh_tags:",
+                    "    mesh.create('map1', 'Map')",
+                ]
+            )
+        else:
+            self.lines.extend(
+                [
+                    "mesh_tags = list(map(str, mesh.feature().tags()))",
+                    f"if 'el1' not in mesh_tags and not any(str(mesh.feature(t).getType()) == "
+                    f"{element_type!r} for t in mesh_tags):",
+                    f"    mesh.create('el1', {element_type!r})",
+                ]
+            )
         self.lines.append("mesh.run()")
 
     @staticmethod

@@ -44,6 +44,10 @@ class ComsolBackend(Protocol):
 
     def set_air_cathode_meta(self, model_id: str, meta: dict[str, Any]) -> None: ...
 
+    def get_pv_module_meta(self, model_id: str) -> dict[str, Any] | None: ...
+
+    def set_pv_module_meta(self, model_id: str, meta: dict[str, Any]) -> None: ...
+
     def param_set(self, model_id: str, params: dict[str, str]) -> dict[str, Any]: ...
 
     def geom_add_primitive(
@@ -144,6 +148,9 @@ class ComsolBackend(Protocol):
         hmax: str | None = None,
         hmin: str | None = None,
         local_refinements: list[dict[str, Any]] | None = None,
+        method: str = "free",
+        source_faces: list[int] | None = None,
+        sweep_layers: int | None = None,
     ) -> dict[str, Any]: ...
 
     def study_solve(
@@ -154,6 +161,7 @@ class ComsolBackend(Protocol):
         step_params: dict[str, Any] | None = None,
         steps: list[dict[str, Any]] | None = None,
         auxiliary_sweep: dict[str, Any] | None = None,
+        geometric_nonlinearity: bool | None = None,
     ) -> dict[str, Any]: ...
 
     def field_evaluate(

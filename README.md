@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>Build, solve and inspect COMSOL Multiphysics® models with your AI assistant.</strong><br>
-  Try 24 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
+  Try 26 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
 </p>
 
 <p align="center">
@@ -229,6 +229,7 @@ Keep `.bak-*` backups when overwriting a model. Use SHA-256 digests and `model_f
 | [16 · Batch and headless connections](examples/16_remote_hpc_batch_verify.py) | [Windows live and simulated scheduling](docs/verification/remote-hpc-slurm.md) |
 | [17 · Air cathode](examples/17_air_battery_cathode.py) | [Live and negative control](docs/verification/air-cathode.md) |
 | [18 · PM motor, turbine stator and disc brake](examples/18_industrial_gallery.py) | [Live 6.4 with installed tutorials](docs/verification/industrial.md) |
+| [19 · PV module mechanical load (IEC 61215 wind/snow + modal)](examples/19_pv_module_load.py) | [Mock / Live 6.4](docs/verification/pv-module-load.md) |
 | [Java · Standalone Joule heating cross-check](examples/java/README.md) | Live 6.4 |
 
 ## Live verification results
@@ -236,6 +237,14 @@ Keep `.bak-*` backups when overwriting a model. Use SHA-256 digests and `model_f
 <p align="center">
   <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#electrolyzer">3D water electrolysis</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
 </p>
+
+### PV module mechanical load (IEC 61215)
+
+How does a framed 2 × 1 m solar panel deform under `-2400 Pa` wind uplift and `+5400 Pa` snow load? With swept hexahedral layers and geometric nonlinearity enabled, COMSOL 6.4 matched Navier glass theory within **0.029%**, cut 5-layer `+5400 Pa` deflection by **4.66×** over linear small-strain theory (`8.66 mm` vs `40.36 mm`), and resolved rear-wind silicon tension asymmetry (`108.97 MPa` at `-2400 Pa` vs `54.70 MPa` at `+2400 Pa`) with static force equilibrium $\le 5.20 \times 10^{-7}$.
+
+[![COMSOL 6.4 framed 3D PV module mechanical load dashboard showing mirrored deflection at 5400 Pa, peak first principal stress envelope around four mounting clamps, bidirectional wind-snow sweep response, and safety factors with eigenfrequencies](docs/images/pv-framed-dashboard.png)](docs/images/pv-framed-dashboard.png)
+
+[Reproduce example 19 & dual-glass comparison](docs/verification/pv-module-load.md) · [Framed 4-clamp CSV](docs/verification/pv-framed-clamp.csv) · [Dual-glass CSV](docs/verification/pv-dual-glass.csv)
 
 ### 3D water electrolyzer
 
@@ -408,21 +417,21 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 ## Tools and resources
 
 <details>
-<summary>24 MCP tools by modeling step</summary>
+<summary>26 MCP tools by modeling step</summary>
 
 | Category | Tools |
 | :--- | :--- |
 | **Diagnostics &amp; Model** | `comsol_doctor` · `model_create` · `model_manage` (`open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java` / `upload_mph` / `download_mph`) |
-| Electrochemistry | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` |
+| **Domain Fast Paths** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` |
 | **Parameters &amp; Geometry** | `param_set` · `geom_add_primitive` (incl. 1D `Interval`) · `geom_operation` · `geom_build` (domains + boundaries catalog) |
-| **Physics &amp; Materials** | `selection_create` · `material_define` (17 built-in presets incl. `nafion_117`, `koh_30wt`, `nickel`, `graphite`, `platinum`) · `physics_add` · `boundary_inspect` · `boundary_add` (supports `parent_feature` sub-feature edits) · `multiphysics_add` |
-| **Mesh &amp; Solve** | `mesh_build` (`FreeTet`/`FreeTri`/`Edge`) · `model_preflight_check` · `study_solve` (sync/async &amp; multi-step `steps`), `job_status` |
-| **Post-Processing** | `field_evaluate` (nodal stats &amp; nearest-node probes), `field_integrate` (line/surface/volume integrals, averages, point &amp; global evals), `result_export` (1D profile / 2D slice PNG or CSV) — all accept `dataset_tag` &amp; 1-based `solution_index` |
+| **Physics &amp; Materials** | `selection_create` · `material_define` (24 built-in presets incl. `solar_glass`, `eva`, `poe`, `tedlar_backsheet`, `aluminum_6063`, `silicone_adhesive`, `nafion_117`, `koh_30wt`) · `physics_add` (incl. `Shell`, `LayeredShell`) · `boundary_inspect` · `boundary_add` (supports `parent_feature` sub-feature edits &amp; dim-aware structural aliases) · `multiphysics_add` |
+| **Mesh &amp; Solve** | `mesh_build` (`FreeTet`/`FreeTri`/`Edge`, 3D `swept` hexahedra, 2D `mapped`) · `model_preflight_check` · `study_solve` (sync/async, multi-step `steps`, `auxiliary_sweep`, `geometric_nonlinearity`), `job_status` |
+| **Post-Processing** | `field_evaluate` (nodal stats &amp; nearest-node probes), `field_integrate` (line/surface/volume integrals, averages, domain/boundary `max`/`min` extrema, point &amp; global evals), `result_export` (1D profile / 2D slice PNG or CSV) — all accept `dataset_tag` &amp; 1-based `solution_index` |
 
 </details>
 
 <details>
-<summary>7 resources, 2 model URI templates and 4 prompts</summary>
+<summary>7 resources, 2 model URI templates and 5 prompts</summary>
 
 | URI or template | Purpose |
 | --- | --- |
@@ -430,13 +439,13 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | `comsol://api/verified-tags/6.4` | Legacy API tag registry with version notes |
 | `comsol://guides/remote-hpc-slurm` | SSH / Slurm |
 | `comsol://guides/live-gui-session` | Guide for sharing a live COMSOL Desktop GUI session (`--comsol-port`) |
-| `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Thermal Expansion, Electrostatics, Laminar Flow, Acoustics, Wave Optics, SOFC, Water Electrolyzers, PDEs |
+| `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Shell/PV Laminates, Thermal Expansion, Electrostatics, Laminar Flow, Acoustics, Wave Optics, SOFC, Water Electrolyzers, PDEs |
 | `comsol://knowledge/troubleshooting` | Top COMSOL 6.4 / MPh / JPype failure modes and exact fixes |
 | `comsol://knowledge/best-practices` | Verification-first simulation checklist |
 | `comsol://model/{model_id}/tree` | Live structured model tree JSON |
 | `comsol://model/{model_id}/script` | Live standalone Python (`mph`) script |
 
-**Prompts**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow`
+**Prompts**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow`
 
 </details>
 

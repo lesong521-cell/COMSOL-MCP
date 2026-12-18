@@ -868,6 +868,20 @@ class BatchBackend:
                 raise KeyError(f"Unknown model_id '{model_id}'")
             state.air_cathode_meta = dict(meta)
 
+    def get_pv_module_meta(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            return dict(state.pv_module_meta) if state.pv_module_meta is not None else None
+
+    def set_pv_module_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            state.pv_module_meta = dict(meta)
+
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         try:
             script = self.get_model_script(model_id)
@@ -1412,7 +1426,9 @@ class BatchBackend:
             warnings: list[str] = []
             resolved_type = feature_type.strip()
             if resolved_type:
-                resolved_type, w_tag = validate_boundary_tag(phys_entry["interface"], resolved_type)
+                resolved_type, w_tag = validate_boundary_tag(
+                    phys_entry["interface"], resolved_type, dim=dim
+                )
                 warnings.extend(w_tag)
             else:
                 resolved_type = feature_tag
@@ -1575,11 +1591,22 @@ class BatchBackend:
         hmax: str | None = None,
         hmin: str | None = None,
         local_refinements: list[dict[str, Any]] | None = None,
+        method: str = "free",
+        source_faces: list[int] | None = None,
+        sweep_layers: int | None = None,
     ) -> dict[str, Any]:
         try:
             mesh_tag = validate_tag(mesh_tag, "mesh_tag")
         except ValueError as exc:
             return err_response(str(exc))
+
+        norm_method = method.strip().lower()
+        if norm_method not in {"free", "swept", "mapped"}:
+            return err_response(
+                f"Unsupported mesh method '{method}'. Use 'free', 'swept', or 'mapped'."
+            )
+        if sweep_layers is not None and (type(sweep_layers) is not int or sweep_layers < 1):
+            return err_response("sweep_layers must be a positive integer.")
 
         preset_map = {"coarse": 7, "normal": 5, "fine": 4, "finer": 3}
         preset_hauto = preset_map.get(preset.lower()) if preset else None
@@ -1590,15 +1617,37 @@ class BatchBackend:
                 return self._missing_model(model_id)
             if not state.geom_built:
                 return err_response("Geometry has not been built yet (call geom_build first).")
+            if norm_method == "swept" and state.dim != 3:
+                return err_response("method='swept' is only supported for 3D geometries.")
+            if norm_method == "mapped" and state.dim != 2:
+                return err_response("method='mapped' is only supported for 2D geometries.")
 
-            el_type = {1: "Edge", 2: "FreeTri", 3: "FreeTet"}.get(state.dim, "FreeTet")
+            resolved_sources = [int(x) for x in source_faces] if source_faces else None
+            if norm_method == "swept" and not resolved_sources:
+                auto_zmax = [
+                    int(b["id"])
+                    for b in state.boundary_catalog
+                    if "z_max" in b.get("labels", [])
+                ]
+                if auto_zmax:
+                    resolved_sources = auto_zmax
+
+            if norm_method == "swept":
+                el_type = "Sweep"
+            elif norm_method == "mapped":
+                el_type = "Map"
+            else:
+                el_type = {1: "Edge", 2: "FreeTri", 3: "FreeTet"}.get(state.dim, "FreeTet")
             mesh_info: dict[str, Any] = {
                 "built": True,
                 "mesh_tag": mesh_tag,
+                "method": norm_method,
                 "preset": preset,
                 "hmax": hmax,
                 "hmin": hmin,
                 "element_type": el_type,
+                "source_faces": resolved_sources,
+                "sweep_layers": sweep_layers,
             }
             state.mesh = mesh_info
             self._record_op(
@@ -1606,10 +1655,13 @@ class BatchBackend:
                 {
                     "op": "mesh_build",
                     "mesh_tag": mesh_tag,
+                    "method": norm_method,
                     "preset_hauto": preset_hauto,
                     "hmax": hmax,
                     "hmin": hmin,
                     "element_type": el_type,
+                    "source_faces": resolved_sources,
+                    "sweep_layers": sweep_layers,
                     "local_refinements": list(local_refinements or []),
                 },
             )
@@ -1623,6 +1675,9 @@ class BatchBackend:
                 preset_hauto=preset_hauto,
                 element_type=el_type,
                 local_refinements=local_refinements,
+                method=norm_method,
+                source_faces=resolved_sources,
+                sweep_layers=sweep_layers,
             )
         return ok_response(
             {"model_id": model_id, "mesh": mesh_info},
@@ -1637,11 +1692,20 @@ class BatchBackend:
         step_params: dict[str, Any] | None = None,
         steps: list[dict[str, Any]] | None = None,
         auxiliary_sweep: dict[str, Any] | None = None,
+        geometric_nonlinearity: bool | None = None,
     ) -> dict[str, Any]:
         try:
             study_tag = validate_tag(study_tag, "study_tag")
         except ValueError as exc:
             return err_response(str(exc))
+
+        effective_step_params = dict(step_params or {})
+        if (
+            geometric_nonlinearity is not None
+            and study_type in {"Stationary", "Transient"}
+            and "geometricNonlinearity" not in effective_step_params
+        ):
+            effective_step_params["geometricNonlinearity"] = bool(geometric_nonlinearity)
 
         with self._lock:
             state = self._models.get(model_id)
@@ -1669,10 +1733,17 @@ class BatchBackend:
                         if stype not in STUDY_TYPES:
                             return err_response(f"Unsupported step study_type '{stype}'.")
                         stag = validate_tag(str(raw_step.get("tag") or f"step{idx}"), "step_tag")
+                        sparams = dict(raw_step.get("params") or {})
+                        if (
+                            geometric_nonlinearity is not None
+                            and stype in {"Stationary", "Transient"}
+                            and "geometricNonlinearity" not in sparams
+                        ):
+                            sparams["geometricNonlinearity"] = bool(geometric_nonlinearity)
                         clean_step: dict[str, Any] = {
                             "tag": stag,
                             "type": stype,
-                            "params": dict(raw_step.get("params") or {}),
+                            "params": sparams,
                         }
                         if raw_step.get("auxiliary_sweep") is not None:
                             clean_step["auxiliary_sweep"] = normalize_auxiliary_sweep(
@@ -1697,7 +1768,7 @@ class BatchBackend:
                 "op": "study_solve",
                 "study_tag": study_tag,
                 "study_type": study_type,
-                "step_params": dict(step_params or {}),
+                "step_params": dict(effective_step_params),
                 "steps": raw_steps,
                 "auxiliary_sweep": norm_top_sweep,
             }
@@ -1745,7 +1816,7 @@ class BatchBackend:
             entry: dict[str, Any] = {
                 "study_tag": study_tag,
                 "study_type": raw_steps[-1]["type"] if raw_steps else study_type,
-                "step_params": dict(raw_steps[-1]["params"] if raw_steps else (step_params or {})),
+                "step_params": dict(raw_steps[-1]["params"] if raw_steps else effective_step_params),
             }
             if raw_steps:
                 entry["steps"] = raw_steps
@@ -1774,7 +1845,7 @@ class BatchBackend:
             state.recorder.record_study_solve(
                 study_tag,
                 study_type,
-                step_params,
+                effective_step_params,
                 steps=raw_steps,
                 auxiliary_sweep=norm_top_sweep,
             )
@@ -1839,6 +1910,8 @@ class BatchBackend:
     def _resolve_num_type(op: str, edim: int) -> str:
         int_types = {1: "IntLine", 2: "IntSurface", 3: "IntVolume"}
         av_types = {1: "AvLine", 2: "AvSurface", 3: "AvVolume"}
+        max_types = {1: "MaxLine", 2: "MaxSurface", 3: "MaxVolume"}
+        min_types = {1: "MinLine", 2: "MinSurface", 3: "MinVolume"}
         if op == "global":
             return "EvalGlobal"
         if op == "point":
@@ -1847,9 +1920,19 @@ class BatchBackend:
             if edim not in int_types:
                 raise ValueError(f"Integral requires entity_dim 1, 2, or 3 (got {edim}).")
             return int_types[edim]
-        if edim not in av_types:
-            raise ValueError(f"Average requires entity_dim 1, 2, or 3 (got {edim}).")
-        return av_types[edim]
+        if op == "average":
+            if edim not in av_types:
+                raise ValueError(f"Average requires entity_dim 1, 2, or 3 (got {edim}).")
+            return av_types[edim]
+        if op == "max":
+            if edim not in max_types:
+                raise ValueError(f"Max requires entity_dim 1, 2, or 3 (got {edim}).")
+            return max_types[edim]
+        if op == "min":
+            if edim not in min_types:
+                raise ValueError(f"Min requires entity_dim 1, 2, or 3 (got {edim}).")
+            return min_types[edim]
+        raise ValueError(f"Unsupported operation '{op}'.")
 
     def prefetch_postprocess(
         self,
@@ -2167,9 +2250,9 @@ class BatchBackend:
         solution_index: int | None = None,
     ) -> dict[str, Any]:
         op = operation.strip().lower()
-        if op not in {"integral", "average", "point", "global"}:
+        if op not in {"integral", "average", "max", "min", "point", "global"}:
             return err_response(
-                f"Unsupported operation '{operation}'. Use 'integral', 'average', 'point', or 'global'."
+                f"Unsupported operation '{operation}'. Use 'integral', 'average', 'max', 'min', 'point', or 'global'."
             )
         try:
             selection = SelectionRef.from_parts(selection_mode, selection_name, entities)

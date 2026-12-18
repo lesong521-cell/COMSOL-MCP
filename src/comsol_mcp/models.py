@@ -199,6 +199,58 @@ class AirCathodeSpec(BaseModel):
     mesh_preset: Literal["coarse", "normal", "fine", "finer"] | None = None
 
 
+PvModuleTopology = Literal["pv_glass_plate_3d", "pv_laminate_3d", "pv_framed_3d"]
+PvModuleStackType = Literal["glass_backsheet", "dual_glass"]
+PvSupportMode = Literal["fixed_edges", "simply_supported", "four_clamp"]
+PvEncapsulantType = Literal["eva", "poe"]
+
+
+class PvModuleSpec(BaseModel):
+    """Typed parameter specification for IEC 61215 PV module mechanical load simulation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    length_m: float = Field(default=2.0, gt=0.1, le=4.0, allow_inf_nan=False)
+    width_m: float = Field(default=1.0, gt=0.1, le=3.0, allow_inf_nan=False)
+    module_type: PvModuleStackType = "glass_backsheet"
+    encapsulant: PvEncapsulantType = "eva"
+    support_mode: PvSupportMode = "fixed_edges"
+    front_glass_thickness_m: float | None = Field(default=None, gt=0.0005, le=0.02, allow_inf_nan=False)
+    encapsulant_thickness_m: float = Field(default=0.00045, gt=0.0001, le=0.005, allow_inf_nan=False)
+    silicon_thickness_m: float = Field(default=0.00018, gt=0.00005, le=0.002, allow_inf_nan=False)
+    rear_layer_thickness_m: float | None = Field(default=None, gt=0.0001, le=0.02, allow_inf_nan=False)
+    frame_height_m: float = Field(default=0.030, gt=0.005, le=0.10, allow_inf_nan=False)
+    frame_flange_width_m: float = Field(default=0.035, gt=0.005, le=0.10, allow_inf_nan=False)
+    clamp_offset_ratio: float = Field(default=0.22, ge=0.08, le=0.40, allow_inf_nan=False)
+    clamp_length_m: float = Field(default=0.10, gt=0.02, le=0.35, allow_inf_nan=False)
+    pressure_Pa: float = Field(default=5400.0, allow_inf_nan=False)
+    operating_temperature_C: float = Field(default=25.0, ge=-60.0, le=120.0, allow_inf_nan=False)
+    reference_temperature_C: float = Field(default=25.0, ge=-60.0, le=180.0, allow_inf_nan=False)
+    include_gravity: bool = False
+    include_thermal: bool = False
+    geometric_nonlinearity: bool = True
+    glass_allowable_stress_MPa: float = Field(default=90.0, gt=0.0, allow_inf_nan=False)
+    silicon_allowable_stress_MPa: float = Field(default=130.0, gt=0.0, allow_inf_nan=False)
+    frame_yield_stress_MPa: float = Field(default=215.0, gt=0.0, allow_inf_nan=False)
+    in_plane_hmax_m: float | None = Field(default=None, gt=0.005, le=0.5, allow_inf_nan=False)
+    sweep_layers: int = Field(default=1, ge=1, le=6)
+
+    @model_validator(mode="after")
+    def check_clamp_geometry(self) -> PvModuleSpec:
+        half_len = 0.5 * self.length_m
+        inner_half_len = half_len - self.frame_flange_width_m
+        inner_half_w = 0.5 * self.width_m - self.frame_flange_width_m
+        if inner_half_len <= 0.05 or inner_half_w <= 0.05:
+            raise ValueError("frame_flange_width_m is too large for module length_m/width_m.")
+        # Distance from module center (x=0) to clamp center in quarter-symmetry coordinates:
+        clamp_center_x = half_len * (1.0 - 2.0 * self.clamp_offset_ratio)
+        if clamp_center_x - 0.5 * self.clamp_length_m <= 0.01:
+            raise ValueError("clamp_offset_ratio and clamp_length_m overlap the x=0 symmetry plane.")
+        if clamp_center_x + 0.5 * self.clamp_length_m >= inner_half_len - 0.01:
+            raise ValueError("clamp_offset_ratio and clamp_length_m overlap the end frame flange.")
+        return self
+
+
 @dataclass(slots=True)
 class ModelSummary:
     """Lightweight summary metadata for an open COMSOL model."""

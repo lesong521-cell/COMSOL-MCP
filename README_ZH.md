@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>用 AI 助手构建并求解 COMSOL 模型。</strong><br>
-  无需许可证即可试用 24 个工具。连接已授权的工作站后，可导出场数据与模型源码。
+  无需许可证即可试用 26 个工具。连接已授权的工作站后，可导出场数据与模型源码。
 </p>
 
 <p align="center">
@@ -229,6 +229,7 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 | [16 · 批处理与无头连接](examples/16_remote_hpc_batch_verify.py) | [Windows 真机与调度模拟](docs/verification/remote-hpc-slurm.md) |
 | [17 · 空气电池阴极](examples/17_air_battery_cathode.py) | [真机与负对照](docs/verification/air-cathode.md) |
 | [18 · 永磁电机、涡轮静叶与盘式制动器](examples/18_industrial_gallery.py) | [真机 6.4，需自带教程模型](docs/verification/industrial.md#中文说明) |
+| [19 · 光伏组件载荷仿真（IEC 61215 风雪大挠度与模态）](examples/19_pv_module_load.py) | [Mock / 真机 6.4](docs/verification/pv-module-load.md#中文说明) |
 | [Java · 独立复算焦耳热](examples/java/README.md#中文说明) | 真机 6.4 |
 
 ## 真机验证结果
@@ -236,6 +237,14 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 <p align="center">
   <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a> · <a href="#electrolyzer">三维水电解槽</a> · <a href="#wave-optics">波动光学&nbsp;9/9</a>
 </p>
+
+### 光伏组件机械载荷（IEC 61215）
+
+带 6063 铝边框的 2 × 1 m 光伏组件在 `-2400 Pa` 背面风揭与 `+5400 Pa` 正面雪载下如何变形？借助三维薄层六面体扫掠网格与几何非线性连续扫参，COMSOL 6.4 实测简支玻璃板与 Navier 解析解误差仅 **0.029%**，5 层组件 `+5400 Pa` 挠度较线性小变形对照组收敛 **4.66 倍**（`8.66 mm` vs `40.36 mm`），并清晰复现 4 点夹具组件背面风载硅片受拉隐裂不对称效应（`-2400 Pa` 硅片 $\sigma_1 = 108.97\text{ MPa}$ vs `+2400 Pa` `54.70 MPa`），全档支反力平衡误差 $\le 5.20 \times 10^{-7}$。
+
+[![COMSOL 6.4 三维带铝边框光伏组件 IEC 61215 机械载荷看板：5400 Pa 全尺寸挠度云图、四点夹具厚度峰值第一主应力包络、双向风雪扫参曲线与分层安全系数及模态特征频率](docs/images/pv-framed-dashboard.png)](docs/images/pv-framed-dashboard.png)
+
+[复现示例 19 与双玻 POE 对照](docs/verification/pv-module-load.md#中文说明) · [带边框四点夹具 CSV](docs/verification/pv-framed-clamp.csv) · [双玻组件 CSV](docs/verification/pv-dual-glass.csv)
 
 ### 三维水电解槽
 
@@ -408,21 +417,21 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 ## 工具与资源
 
 <details>
-<summary>24 个 MCP 工具，按建模步骤排列</summary>
+<summary>26 个 MCP 工具，按建模步骤排列</summary>
 
 | 分类 | 工具列表 |
 | :--- | :--- |
 | **环境与模型** | `comsol_doctor` · `model_create` · `model_manage`（支持 `open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java` / `upload_mph` / `download_mph`） |
-| 电化学 | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` |
+| **行业快车道** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` |
 | **参数与几何** | `param_set` · `geom_add_primitive`（支持一维 `Interval`） · `geom_operation` · `geom_build`（返回域目录与边界目录） |
-| **选择集、材料与物理场** | `selection_create` · `material_define`（内置 17 种材料模板，含 `nafion_117`/`koh_30wt`/`nickel`/`graphite`/`platinum`） · `physics_add` · `boundary_inspect` · `boundary_add`（支持 `parent_feature` 子特征配置） · `multiphysics_add` |
-| **网格、预检与求解** | `mesh_build`（支持 `FreeTet`/`FreeTri`/`Edge`） · `model_preflight_check` · `study_solve`（支持同步/异步 `job_id` 与多步骤 `steps`） · `job_status` |
-| **后处理与导出** | `field_evaluate`（节点统计与最近节点探针）、`field_integrate`（线/面/体积分、平均值、点值与全局量）、`result_export`（一维曲线 / PNG 切片 / CSV）— 均支持 `dataset_tag` 与从 1 开始的 `solution_index` |
+| **选择集、材料与物理场** | `selection_create` · `material_define`（内置 24 种材料模板，含 `solar_glass`/`eva`/`poe`/`tedlar_backsheet`/`aluminum_6063`/`silicone_adhesive`/`nafion_117`/`koh_30wt`） · `physics_add`（含 `Shell`/`LayeredShell`） · `boundary_inspect` · `boundary_add`（支持 `parent_feature` 子特征与按维度结构别名纠偏） · `multiphysics_add` |
+| **网格、预检与求解** | `mesh_build`（支持 `FreeTet`/`FreeTri`/`Edge`、三维薄层 `swept` 扫掠、二维 `mapped` 映射） · `model_preflight_check` · `study_solve`（同步/异步 `job_id`、多步骤 `steps`、`auxiliary_sweep`、`geometric_nonlinearity`） · `job_status` |
+| **后处理与导出** | `field_evaluate`（节点统计与最近节点探针）、`field_integrate`（线/面/体积分、平均值、域/边界 `max`/`min` 极值、点值与全局量）、`result_export`（一维曲线 / PNG 切片 / CSV）— 均支持 `dataset_tag` 与从 1 开始的 `solution_index` |
 
 </details>
 
 <details>
-<summary>7 个资源、2 个模型 URI 模板和 4 个提示词</summary>
+<summary>7 个资源、2 个模型 URI 模板和 5 个提示词</summary>
 
 | 资源地址或模板 | 用途 |
 | --- | --- |
@@ -430,13 +439,13 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | `comsol://api/verified-tags/6.4` | 旧版 API 标签注册表，附版本备注 |
 | `comsol://guides/remote-hpc-slurm` | SSH / Slurm |
 | `comsol://guides/live-gui-session` | 共享实时 COMSOL Desktop GUI 会话操作指南（`--comsol-port`） |
-| `comsol://knowledge/physics-guides` | 内置物理场快速配置指南（传热、力学、热膨胀、静电、层流、声学、波动光学、SOFC、电解槽、PDE） |
+| `comsol://knowledge/physics-guides` | 内置物理场快速配置指南（传热、力学、壳与光伏层压件、热膨胀、静电、层流、声学、波动光学、SOFC、电解槽、PDE） |
 | `comsol://knowledge/troubleshooting` | COMSOL 6.4 / MPh / JPype 高频报错与精准排查库 |
 | `comsol://knowledge/best-practices` | 校验优先的仿真工程规范清单 |
 | `comsol://model/{model_id}/tree` | 实时结构化模型树 JSON |
 | `comsol://model/{model_id}/script` | 实时可独立运行的 `mph` Python 脚本 |
 
-**提示词**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow`
+**提示词**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow`
 
 </details>
 

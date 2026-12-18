@@ -5,7 +5,7 @@ from __future__ import annotations
 
 def get_physics_guides_markdown() -> str:
     """Describe recipes and their evidence limits."""
-    return """# COMSOL Physics Quick Guides
+    return r"""# COMSOL Physics Quick Guides
 
 Use comsol://api/capabilities for evidence. Target 6.1–6.4 with --comsol-version.
 Live benchmarks cover specific models on 6.4. Check modules with comsol_doctor(check_live=True).
@@ -19,11 +19,15 @@ Live benchmarks cover specific models on 6.4. Check modules with comsol_doctor(c
   - `HeatFluxBoundary` (`q0`) / `ConvectiveHeatFlux` (`h`, `Text`)
   - `HeatSource` (`dim=3`, `Q0`)
 
-## 2. Solid Mechanics (`SolidMechanics`)
+## 2. Solid Mechanics (`SolidMechanics`) & Thin Shells (`Shell`, `LayeredShell`)
 - **Required material properties**: `youngsmodulus`, `poissonsratio`, `density`.
-- **Verified boundaries**:
-  - `Fixed` (note: tag is `Fixed`, not `FixedConstraint`)
-  - `BoundaryLoad` (`forceType`, `forceReferenceArea` — accepts vector/array values via JPype `JArray`, `pressure`)
+- **Verified COMSOL 6.4 `SolidMechanics` features**:
+  - `Fixed` (tag is `Fixed`, not `FixedConstraint`), `SymmetrySolid` (not `Symmetry`), `Roller`
+  - `Displacement2` (dim=2), `Displacement1` (dim=1), `Displacement0` (dim=0) — not `PrescribedDisplacement` (`Direction=['0','0','1']`, `U0=['0','0','0']`)
+  - `SpringFoundation2` (dim=2), `SpringFoundation3` (dim=3), `ThinElasticLayer`, `RigidConnector`
+  - `BoundaryLoad` (`forceType='ForceArea'` + `forceReferenceArea` OR `forceType='FollowerPressure'` + `pressure`; note `'Pressure'` is auto-corrected to `'FollowerPressure'`)
+  - `Gravity` (`dim=3`, `g=['0','0','-g_const']`), `BodyLoad`, `EdgeLoad`, `PointLoad`
+- **Thin laminates & large deflection**: Use `mesh_build(method='swept', source_faces=..., sweep_layers=1)` for high-aspect-ratio 3D stacks and `study_solve(..., geometric_nonlinearity=True)` whenever $w_{\max} > 0.5\,h$. Integrate `solid.RFz` on constrained faces to verify static force equilibrium, and use `field_integrate(operation='max', entity_dim=3, ...)` for per-domain peak principal stress `solid.sp1` or `solid.mises`.
 - **Thermal Expansion coupling**: Call `multiphysics_add(..., coupling="ThermalExpansion", options={"solid_tag": "solid", "Tref": "293.15 [K]", "temp_expr": "T"})`. Automatically uses COMSOL 6.4 `lemm1` `editModelInputs` under the hood.
 
 ## 3. Electrostatics (`Electrostatics`)
@@ -87,6 +91,11 @@ Live benchmarks cover specific models on 6.4. Check modules with comsol_doctor(c
 - **2-Call Fast Path**: Call `air_cathode_build(topology=..., params=...)` (`air_cathode_1d` or `air_cathode_2d`), then `air_cathode_analyze(model_id=..., voltages=[...], output_dir=...)` to solve coupled O2 diffusion + concentration-dependent ORR kinetics (`ConcentrationDependentKinetics`), quantify limiting current `j_lim = 4*F*D_eff*c_air/L_gdl`, under-rib O2 starvation, Faraday O2 mass conservation, and export CSV/PNG/dashboard/Python replay.
 - **COMSOL 6.4 Java API mappings**: `DilutedSpecies` (not `TransportOfDilutedSpecies`) defines `cdm1` (`D_c` 9-element tensor), `Concentration` (`species=['1']`, `c0=['c_air']`), and `FluxBoundary` (`species=['1']`, `J0=['cd.iloc_er1/(4*F_const)']`). On `SecondaryCurrentDistribution` cathode `er1`, set `ElectrodeKinetics='ConcentrationDependentKinetics'`, `CO='max(c, 1e-9 [mol/m^3])/c_air'`, `CR='1'`.
 - **Conservative O2 flux**: Use `tds.ntflux_c` (weak-form normal total flux) in `field_integrate` on 2D air-inlet boundaries rather than `-tds.tflux_cy`, avoiding rib-corner gradient error on Dirichlet boundaries.
+
+## 11. PV Module Mechanical Load Simulation (`SolidMechanics` + Swept Hexahedra + Nonlinearity)
+- **2-Call Fast Path**: Call `pv_module_build(topology=..., params=...)` (`pv_glass_plate_3d`, `pv_laminate_3d`, or `pv_framed_3d`), then `pv_module_analyze(model_id=..., pressures_Pa=[600, 1200, 2400, 3600, 5400], include_eigenfrequency=True, output_dir=...)` to solve IEC 61215 static wind/snow loads with geometric nonlinearity and continuation, check `solid.RFz` static force equilibrium, extract layer-wise peak principal stresses (`solid.sp1` in front glass & silicon cells, `solid.mises` in Al 6063 frame), evaluate modal eigenfrequencies (`freq`), and export CSV/PNG/dashboard/Python replay.
+- **PV Material Presets**: Built-in `solar_glass` (tempered soda-lime glass, $E = 72\text{ GPa}$, $\nu = 0.22$, $\rho = 2500\text{ kg/m}^3$), `eva`, `poe`, `tedlar_backsheet`, `aluminum_6063`, `silicone_adhesive`, and `silicon`. EVA/POE modulus adapts automatically to `operating_temperature_C` (e.g. cold snow load `-40 °C` vs hot wind load `+85 °C`).
+- **Why geometric nonlinearity matters**: Under IEC 61215 `+5400 Pa` snow load, PV center deflection exceeds glass thickness ($w_{\max} \gg h$). Linear small-strain theory can overestimate deflection by 3–5×; always keep `geometric_nonlinearity=True` with an `auxiliary_sweep` load ramp (`continuation='last'`).
 """
 
 
@@ -141,6 +150,10 @@ def get_troubleshooting_markdown() -> str:
 12. **`comsolbatch` Java code throws `RuntimePermission` (`getenv`) or `FilePermission` (`write`)**
     - *Cause*: COMSOL's default batch security preferences block `System.getenv(...)` and arbitrary `FileOutputStream` writes.
     - *Fix*: `comsol-mcp` (`--backend batch`) bakes job paths directly into generated Java literals and passes an isolated per-job `-prefsdir` with `security.external.enable=off` and `security.external.filepermission=all`, leaving `~/.comsol` untouched.
+
+13. **Thin 3D PV laminates fail `FreeTet` meshing or structural feature tags (`Symmetry`, `PrescribedDisplacement`, `SpringFoundation`, `forceType='Pressure'`) fail in COMSOL 6.4**
+    - *Cause*: COMSOL 6.4 `SolidMechanics` uses `SymmetrySolid`, dimension-suffixed `Displacement2`/`Displacement1`/`Displacement0` and `SpringFoundation2`/`SpringFoundation3`, `BoundaryLoad.forceType='FollowerPressure'` (or `'ForceArea'`), and reaction force `solid.RFz` (not `solid.Tz`). Ultra-thin layers (0.18 mm Si, 0.45 mm EVA across 2 m span) create ill-conditioned silver tetrahedra under `FreeTet`.
+    - *Fix*: `boundary_add` auto-corrects these tags/properties; use `mesh_build(method='swept', source_faces=..., sweep_layers=1)` for structured hexahedral layers and `study_solve(..., geometric_nonlinearity=True)` (or `pv_module_build` + `pv_module_analyze`).
 """
 
 

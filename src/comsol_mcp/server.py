@@ -40,12 +40,15 @@ from comsol_mcp.models import (
     ElectrolyzerSpec,
     ElectrolyzerTopology,
     LocalSizeSpec,
+    PvModuleSpec,
+    PvModuleTopology,
     SelectionRef,
     StudyStepSpec,
     err_response,
     ok_response,
 )
 from comsol_mcp.mph_inspector import inspect_mph_file
+from comsol_mcp.pv_module import analyze_pv_module, build_pv_module
 from comsol_mcp.security import StaticBearerTokenVerifier, validate_http_security
 from comsol_mcp.versions import COMSOL_VERSIONS
 
@@ -466,7 +469,9 @@ def create_server(
     @mcp.tool(
         description=(
             "Configure global mesh size / preset and optional local refinements, then build "
-            "FreeTet (3D) or FreeTri (2D) mesh."
+            "FreeTet/FreeTri/Edge (`method='free'`), structured 3D swept hexahedral/prism mesh "
+            "(`method='swept'` with optional `source_faces` and `sweep_layers`, ideal for thin "
+            "laminates such as PV modules), or 2D mapped quad mesh (`method='mapped'`)."
         )
     )
     def mesh_build(
@@ -476,6 +481,9 @@ def create_server(
         hmax: str | None = None,
         hmin: str | None = None,
         local_refinements: list[LocalSizeSpec] | None = None,
+        method: Literal["free", "swept", "mapped"] = "free",
+        source_faces: list[Annotated[int, Field(gt=0)]] | None = None,
+        sweep_layers: Annotated[int, Field(ge=1, le=20)] | None = None,
     ) -> dict[str, Any]:
         specs = [spec.model_dump() for spec in (local_refinements or [])]
         return active_backend.mesh_build(
@@ -485,6 +493,9 @@ def create_server(
             hmax=hmax,
             hmin=hmin,
             local_refinements=specs,
+            method=method,
+            source_faces=source_faces,
+            sweep_layers=sweep_layers,
         )
 
     @mcp.tool(
@@ -523,7 +534,8 @@ def create_server(
         description=(
             "Create and solve a COMSOL study (single step or multi-step via `steps`, e.g. "
             "CurrentDistributionInitialization + Stationary) with optional native Stationary "
-            "`auxiliary_sweep` continuation, synchronously or asynchronously via JobManager."
+            "`auxiliary_sweep` continuation and optional `geometric_nonlinearity` (large-deflection "
+            "membrane stiffening for thin plates/PV laminates), synchronously or asynchronously via JobManager."
         )
     )
     def study_solve(
@@ -540,6 +552,7 @@ def create_server(
         steps: list[StudyStepSpec] | None = None,
         auxiliary_sweep: AuxiliarySweepSpec | None = None,
         async_mode: bool = False,
+        geometric_nonlinearity: bool | None = None,
     ) -> dict[str, Any]:
         step_dicts = [s.model_dump() for s in steps] if steps else None
         sweep_dict = auxiliary_sweep.model_dump() if auxiliary_sweep else None
@@ -551,6 +564,7 @@ def create_server(
                 step_params=step_params,
                 steps=step_dicts,
                 auxiliary_sweep=sweep_dict,
+                geometric_nonlinearity=geometric_nonlinearity,
             )
 
         try:
@@ -564,6 +578,7 @@ def create_server(
                     step_params=step_params,
                     steps=step_dicts,
                     auxiliary_sweep=sweep_dict,
+                    geometric_nonlinearity=geometric_nonlinearity,
                 ),
             )
         except JobUnavailableError as exc:
@@ -615,14 +630,16 @@ def create_server(
 
     @mcp.tool(
         description=(
-            "Compute derived numerical integrals, averages, point evaluations, or global "
-            "expressions (e.g. total electrode current cd.itot/we.itot, heat flux, pressure drop)."
+            "Compute derived numerical integrals, averages, domain/boundary maxima or minima "
+            "(`max`/`min` via MaxVolume/MinVolume/MaxSurface/MinSurface, e.g. per-layer silicon "
+            "cell or glass peak principal stress `solid.sp1` and reaction force `solid.RFz`), "
+            "point evaluations, or global expressions (`freq`, `cd.itot`, `we.itot`)."
         )
     )
     def field_integrate(
         model_id: str,
         expr: str,
-        operation: Literal["integral", "average", "point", "global"] = "integral",
+        operation: Literal["integral", "average", "max", "min", "point", "global"] = "integral",
         entity_dim: Literal[0, 1, 2, 3] | None = None,
         unit: str | None = None,
         selection: SelectionRef | None = None,
@@ -760,6 +777,57 @@ def create_server(
             workspace_dir=cfg.workspace_dir,
         )
 
+    @mcp.tool(
+        description=(
+            "Build and swept-mesh a parametric 3D photovoltaic (PV) module mechanical load model "
+            "(`pv_glass_plate_3d`, `pv_laminate_3d`, or `pv_framed_3d` with Aluminum 6063-T6 frame "
+            "and 4-point IEC 61215 mounting clamps) supporting glass-backsheet and dual-glass stacks, "
+            "temperature-dependent EVA/POE modulus, optional gravity/thermal-expansion coupling, "
+            "and COMSOL 6.4 SolidMechanics guardrails."
+        )
+    )
+    def pv_module_build(
+        topology: PvModuleTopology = "pv_laminate_3d",
+        name: str | None = None,
+        params: PvModuleSpec | None = None,
+    ) -> dict[str, Any]:
+        return build_pv_module(
+            active_backend,
+            topology=topology,
+            name=name,
+            spec=params,
+        )
+
+    @mcp.tool(
+        description=(
+            "Solve an IEC 61215 PV module mechanical load sweep (native Stationary auxiliary sweep "
+            "with continuation and geometric nonlinearity) plus optional Eigenfrequency modal analysis, "
+            "verify static reaction-force equilibrium (`solid.RFz`), compute layer-wise peak stresses "
+            "(front glass σ1, silicon cell σ1, aluminum frame von Mises) and safety factors, and "
+            "export CSV, light-theme engineering dashboard PNG, and standalone Python replay script."
+        )
+    )
+    def pv_module_analyze(
+        model_id: str,
+        pressures_Pa: list[float] | None = None,
+        include_eigenfrequency: bool = False,
+        num_modes: Annotated[int, Field(ge=1, le=12)] = 4,
+        study_tag: str = "std1",
+        output_dir: str | None = None,
+        export_dashboard: bool = True,
+    ) -> dict[str, Any]:
+        return analyze_pv_module(
+            active_backend,
+            model_id=model_id,
+            pressures_Pa=pressures_Pa,
+            include_eigenfrequency=include_eigenfrequency,
+            num_modes=num_modes,
+            study_tag=study_tag,
+            output_dir=output_dir,
+            export_dashboard=export_dashboard,
+            workspace_dir=cfg.workspace_dir,
+        )
+
     @mcp.resource("comsol://api/capabilities", mime_type="application/json")
     def capabilities_resource() -> str:
         """Static project evidence. Use doctor to check local installations and licenses."""
@@ -793,6 +861,11 @@ def create_server(
                             "DilutedSpecies + SecondaryCurrentDistribution (1D analytical O2 diffusion + 2D/3D rib-channel under-rib O2 starvation)",
                             "ConcentrationDependentKinetics (CO/CR) + FluxBoundary + conservative tds.ntflux_c Faraday O2 mass balance (<=0.10%)",
                             "air_cathode_build / air_cathode_analyze + fixed COMSOL 6.4 DilutedSpecies/ConcentratedSpecies/Brinkman guardrails",
+                        ],
+                        "pv_module_mechanical_load_benchmarks": [
+                            "SolidMechanics + FreeQuad/Sweep hexahedral mesh + geometricNonlinearity continuation (pv_glass_plate_3d, pv_laminate_3d, pv_framed_3d)",
+                            "Navier Kirchhoff plate benchmark + linear vs geometrically nonlinear membrane-stiffening control + 5-layer Glass/EVA/Si/EVA/Backsheet & Dual-Glass & Framed 4-clamp IEC 61215 sweeps (+5400/-2400 Pa)",
+                            "Static force equilibrium via IntSurface(solid.RFz), layer-scoped MaxVolume(solid.sp1/solid.mises), and Eigenfrequency modal checks",
                         ],
                         "flow_control_comparison": ["NonIsothermalFlow"],
                         "imported_transient_models": ["FluidStructureInteractionBC (MEMS, ALE)"],
@@ -960,6 +1033,27 @@ def create_server(
             "3. Call `air_cathode_analyze(model_id=..., voltages=[1.30, 1.15, 1.00, 0.85, 0.70, 0.55], "
             "output_dir=...)` to solve the native discharge auxiliary sweep, verify Faraday O2 mass conservation "
             "(via `tds.ntflux_c`) and charge balance, and export CSV/PNG/dashboard/script."
+        )
+
+    @mcp.prompt(
+        description="Fast 2-step workflow for IEC 61215 PV module mechanical load simulation, large-deflection sweeps, layer safety factors, and modal analysis."
+    )
+    def pv_module_load_workflow(
+        topology: str = "pv_framed_3d",
+        goal: str = "IEC 61215 +5400 Pa snow load and -2400 Pa wind uplift stress & deflection analysis",
+    ) -> str:
+        return (
+            f"Run the PV module mechanical load workflow for goal: {goal}\n"
+            "1. Call `comsol_doctor` to verify backend/release and Structural Mechanics module.\n"
+            f"2. Call `pv_module_build(topology='{topology}', params={{...}})` (`pv_glass_plate_3d`, "
+            "`pv_laminate_3d`, or `pv_framed_3d` with `glass_backsheet` or `dual_glass`, `eva`/`poe`, "
+            "`four_clamp`/`fixed_edges`/`simply_supported`, and `geometric_nonlinearity=True`) to build "
+            "the quarter-symmetry 3D stack, swept hexahedral mesh, SymmetrySolid/BoundaryLoad/Fixed BCs, "
+            "and run `model_preflight_check` automatically.\n"
+            "3. Call `pv_module_analyze(model_id=..., pressures_Pa=[600, 1200, 2400, 3600, 5400], "
+            "include_eigenfrequency=True, output_dir=...)` to solve the geometrically nonlinear load ramp "
+            "and eigenmodes, verify `solid.RFz` static force equilibrium, inspect per-layer peak principal "
+            "stresses (glass, silicon cell, Al 6063 frame) and safety factors, and export CSV/PNG/script."
         )
 
     mcp._comsol_config = replace(cfg)

@@ -12,6 +12,10 @@ codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 
 On a workstation with a licensed COMSOL installation, install `comsol-mcp[comsol]` and run `comsol-mcp doctor --check-live`.
 
+## What changed in 0.8.3
+
+Added IEC 61215 photovoltaic (PV) module mechanical load simulation (`pv_module_build`, `pv_module_analyze`, `pv_module_load_workflow`) covering single glass plates, 5-layer glass-backsheet and dual-glass POE laminates, and 3D Aluminum 6063-T6 framed 4-clamp modules. Core upgrades include structured 3D swept hexahedral meshing (`mesh_build(method="swept")`), domain/boundary scoped extrema (`field_integrate(operation="max"|"min")`), `study_solve(geometric_nonlinearity=...)`, verified COMSOL 6.4 `Shell`/`LayeredShell`/`SolidMechanics` feature tags, and 6 PV material presets. See [Example 19 and live COMSOL 6.4 results](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.3/docs/verification/pv-module-load.md).
+
 ## What changed in 0.8.2
 
 [Example 18](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.2/docs/verification/industrial.md) runs three licensed COMSOL 6.4 tutorials over MCP and exports native plots for a motor, a turbine stator and a disc brake. The guide includes separate disc and pad temperatures and an unresolved comparison with the tutorial. The [5 V actuator](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.2/docs/verification/actuator.md) shows four coupled fields. Use the source checkout for the examples.

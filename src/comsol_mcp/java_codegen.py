@@ -314,18 +314,53 @@ def _render_ops_lines(
                     ints = ", ".join(str(int(x)) for x in spec["entities"])
                     lines.append(f"{indent}{lvar}.selection().set(new int[]{{{ints}}});")
             el_type = str(op.get("element_type", "FreeTet"))
-            lines.extend(
-                [
-                    f"{indent}boolean {msvar}_hasEl = false;",
-                    f"{indent}for (String mt : {msvar}.feature().tags()) {{",
-                    f"{indent}    if (\"el1\".equals(mt) || {java_string(el_type)}.equals({msvar}.feature(mt).getType())) {{",
-                    f"{indent}        {msvar}_hasEl = true; break;",
-                    f"{indent}    }}",
-                    f"{indent}}}",
-                    f"{indent}if (!{msvar}_hasEl) {{ {msvar}.create(\"el1\", {java_string(el_type)}); }}",
-                    f"{indent}{msvar}.run();",
-                ]
-            )
+            method = str(op.get("method", "free"))
+            source_faces = op.get("source_faces")
+            sweep_layers = op.get("sweep_layers")
+            if method == "swept" and dim == 3:
+                if source_faces:
+                    ints = ", ".join(str(int(x)) for x in source_faces)
+                    lines.extend(
+                        [
+                            f"{indent}MeshFeature {msvar}_fq = Arrays.asList({msvar}.feature().tags()).contains(\"fq1\") "
+                            f"? {msvar}.feature(\"fq1\") : {msvar}.create(\"fq1\", \"FreeQuad\");",
+                            f"{indent}{msvar}_fq.selection().geom({java_string(geom_tag)}, 2);",
+                            f"{indent}{msvar}_fq.selection().set(new int[]{{{ints}}});",
+                        ]
+                    )
+                lines.append(
+                    f"{indent}MeshFeature {msvar}_swe = Arrays.asList({msvar}.feature().tags()).contains(\"swe1\") "
+                    f"? {msvar}.feature(\"swe1\") : {msvar}.create(\"swe1\", \"Sweep\");"
+                )
+                if sweep_layers is not None:
+                    lines.extend(
+                        [
+                            f"{indent}MeshFeature {msvar}_dis = Arrays.asList({msvar}_swe.feature().tags()).contains(\"dis1\") "
+                            f"? {msvar}_swe.feature(\"dis1\") : {msvar}_swe.create(\"dis1\", \"Distribution\");",
+                            f"{indent}{msvar}_dis.set(\"numelem\", {int(sweep_layers)});",
+                        ]
+                    )
+                lines.append(f"{indent}{msvar}.run();")
+            elif method == "mapped" and dim == 2:
+                lines.extend(
+                    [
+                        f"{indent}if (!Arrays.asList({msvar}.feature().tags()).contains(\"map1\")) {{ {msvar}.create(\"map1\", \"Map\"); }}",
+                        f"{indent}{msvar}.run();",
+                    ]
+                )
+            else:
+                lines.extend(
+                    [
+                        f"{indent}boolean {msvar}_hasEl = false;",
+                        f"{indent}for (String mt : {msvar}.feature().tags()) {{",
+                        f"{indent}    if (\"el1\".equals(mt) || {java_string(el_type)}.equals({msvar}.feature(mt).getType())) {{",
+                        f"{indent}        {msvar}_hasEl = true; break;",
+                        f"{indent}    }}",
+                        f"{indent}}}",
+                        f"{indent}if (!{msvar}_hasEl) {{ {msvar}.create(\"el1\", {java_string(el_type)}); }}",
+                        f"{indent}{msvar}.run();",
+                    ]
+                )
         elif kind == "study_solve":
             stag = str(op.get("study_tag", "std1"))
             stype = str(op.get("study_type", "Stationary"))

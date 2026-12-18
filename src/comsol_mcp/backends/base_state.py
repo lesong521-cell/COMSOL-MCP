@@ -83,6 +83,7 @@ class BaseModelState:
     solved: bool = False
     electrolyzer_meta: dict[str, Any] | None = None
     air_cathode_meta: dict[str, Any] | None = None
+    pv_module_meta: dict[str, Any] | None = None
 
     def invalidate_mesh(self) -> None:
         self.mesh = {"built": False}
@@ -134,4 +135,6 @@ class BaseModelState:
             tree["electrolyzer_meta"] = dict(self.electrolyzer_meta)
         if self.air_cathode_meta is not None:
             tree["air_cathode_meta"] = dict(self.air_cathode_meta)
+        if self.pv_module_meta is not None:
+            tree["pv_module_meta"] = dict(self.pv_module_meta)
         return tree

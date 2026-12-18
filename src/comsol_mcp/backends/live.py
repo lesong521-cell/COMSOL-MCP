@@ -685,6 +685,20 @@ class LiveBackend:
                 raise KeyError(f"Unknown model_id '{model_id}'")
             state.air_cathode_meta = dict(meta)
 
+    def get_pv_module_meta(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            return dict(state.pv_module_meta) if state.pv_module_meta is not None else None
+
+    def set_pv_module_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            state.pv_module_meta = dict(meta)
+
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         try:
             script = self.get_model_script(model_id)
@@ -1268,7 +1282,7 @@ class LiveBackend:
                     created = False
                     if feature_type.strip():
                         resolved_type, w_tag = validate_boundary_tag(
-                            phys_entry["interface"], feature_type
+                            phys_entry["interface"], feature_type, dim=dim
                         )
                         warnings.extend(w_tag)
                     else:
@@ -1278,7 +1292,7 @@ class LiveBackend:
                             resolved_type = feature_tag
                 else:
                     resolved_type, w_tag = validate_boundary_tag(
-                        phys_entry["interface"], feature_type
+                        phys_entry["interface"], feature_type, dim=dim
                     )
                     warnings.extend(w_tag)
                     feat = container.create(feature_tag, resolved_type, dim)
@@ -1495,6 +1509,9 @@ class LiveBackend:
         hmax: str | None = None,
         hmin: str | None = None,
         local_refinements: list[dict[str, Any]] | None = None,
+        method: str = "free",
+        source_faces: list[int] | None = None,
+        sweep_layers: int | None = None,
     ) -> dict[str, Any]:
         try:
             mesh_tag = validate_tag(mesh_tag, "mesh_tag")
@@ -1502,6 +1519,14 @@ class LiveBackend:
                 validate_tag(str(spec["tag"]), "local_refinement.tag")
         except ValueError as exc:
             return err_response(str(exc))
+
+        norm_method = method.strip().lower()
+        if norm_method not in {"free", "swept", "mapped"}:
+            return err_response(
+                f"Unsupported mesh method '{method}'. Use 'free', 'swept', or 'mapped'."
+            )
+        if sweep_layers is not None and (type(sweep_layers) is not int or sweep_layers < 1):
+            return err_response("sweep_layers must be a positive integer.")
 
         preset_map = {"coarse": 7, "normal": 5, "fine": 4, "finer": 3}
         hauto = preset_map.get(preset.lower()) if preset else None
@@ -1514,11 +1539,32 @@ class LiveBackend:
                 if not state.geom_built:
                     return err_response("Geometry must be built before meshing (call geom_build).")
 
-                element_type = (
-                    "FreeTet"
-                    if state.dim == 3
-                    else ("FreeTri" if state.dim == 2 else "Edge")
-                )
+                if norm_method == "swept" and state.dim != 3:
+                    return err_response("method='swept' is only supported for 3D geometries.")
+                if norm_method == "mapped" and state.dim != 2:
+                    return err_response("method='mapped' is only supported for 2D geometries.")
+
+                resolved_sources = [int(x) for x in source_faces] if source_faces else None
+                if norm_method == "swept" and not resolved_sources:
+                    auto_zmax = [
+                        int(b["id"])
+                        for b in state.boundary_catalog
+                        if "z_max" in b.get("labels", [])
+                    ]
+                    if auto_zmax:
+                        resolved_sources = auto_zmax
+
+                if norm_method == "swept":
+                    element_type = "Sweep"
+                elif norm_method == "mapped":
+                    element_type = "Map"
+                else:
+                    element_type = (
+                        "FreeTet"
+                        if state.dim == 3
+                        else ("FreeTri" if state.dim == 2 else "Edge")
+                    )
+
                 comp = state.pymodel.java.component(state.component_tag)
                 existing_meshes = {str(t) for t in comp.mesh().tags()}
                 state.invalidate_mesh()
@@ -1555,11 +1601,41 @@ class LiveBackend:
                         raise
 
                 existing_feats = {str(t) for t in mesh.feature().tags()}
-                has_free_mesh = any(
-                    str(mesh.feature(t).getType()) == element_type for t in existing_feats
-                )
-                if "el1" not in existing_feats and not has_free_mesh:
-                    mesh.create("el1", element_type)
+                if norm_method == "swept":
+                    if "el1" in existing_feats:
+                        self._safe_remove(mesh.feature(), "el1")
+                    if resolved_sources:
+                        fq = (
+                            mesh.feature("fq1")
+                            if "fq1" in existing_feats
+                            else mesh.create("fq1", "FreeQuad")
+                        )
+                        fq.selection().geom(state.geom_tag, 2)
+                        fq.selection().set(jpype.JArray(jpype.JInt, 1)(resolved_sources))
+                    swe = (
+                        mesh.feature("swe1")
+                        if "swe1" in existing_feats
+                        else mesh.create("swe1", "Sweep")
+                    )
+                    if sweep_layers is not None:
+                        swe_subs = {str(t) for t in swe.feature().tags()}
+                        dis = (
+                            swe.feature("dis1")
+                            if "dis1" in swe_subs
+                            else swe.create("dis1", "Distribution")
+                        )
+                        self._set_java_prop(dis, "numelem", int(sweep_layers), jpype)
+                elif norm_method == "mapped":
+                    if "el1" in existing_feats:
+                        self._safe_remove(mesh.feature(), "el1")
+                    if "map1" not in existing_feats:
+                        mesh.create("map1", "Map")
+                else:
+                    has_free_mesh = any(
+                        str(mesh.feature(t).getType()) == element_type for t in existing_feats
+                    )
+                    if "el1" not in existing_feats and not has_free_mesh:
+                        mesh.create("el1", element_type)
                 mesh.run()
                 num_elem = int(mesh.getNumElem()) if hasattr(mesh, "getNumElem") else None
                 min_qual = float(mesh.getMinQuality()) if hasattr(mesh, "getMinQuality") else None
@@ -1570,10 +1646,13 @@ class LiveBackend:
                 state.mesh = {
                     "built": True,
                     "mesh_tag": mesh_tag,
+                    "method": norm_method,
                     "preset": preset,
                     "hmax": hmax,
                     "hmin": hmin,
                     "element_type": element_type,
+                    "source_faces": resolved_sources,
+                    "sweep_layers": sweep_layers,
                     "num_elements": num_elem,
                     "min_quality": min_qual,
                     "mean_quality": mean_qual,
@@ -1586,6 +1665,9 @@ class LiveBackend:
                     hauto,
                     element_type,
                     local_refinements=local_refinements,
+                    method=norm_method,
+                    source_faces=resolved_sources,
+                    sweep_layers=sweep_layers,
                 )
                 mesh_snapshot = dict(state.mesh)
         except Exception as exc:
@@ -1614,11 +1696,20 @@ class LiveBackend:
         step_params: dict[str, Any] | None = None,
         steps: list[dict[str, Any]] | None = None,
         auxiliary_sweep: dict[str, Any] | None = None,
+        geometric_nonlinearity: bool | None = None,
     ) -> dict[str, Any]:
         try:
             study_tag = validate_tag(study_tag, "study_tag")
         except ValueError as exc:
             return err_response(str(exc))
+
+        effective_step_params = dict(step_params or {})
+        if (
+            geometric_nonlinearity is not None
+            and study_type in {"Stationary", "Transient"}
+            and "geometricNonlinearity" not in effective_step_params
+        ):
+            effective_step_params["geometricNonlinearity"] = bool(geometric_nonlinearity)
 
         if steps is None:
             if study_type not in STUDY_TYPES:
@@ -1640,10 +1731,17 @@ class LiveBackend:
                         f"Unsupported study_type '{stype}'.",
                         data={"supported_studies": sorted(STUDY_TYPES.keys())},
                     )
+                sparams = dict(item.get("params") or {})
+                if (
+                    geometric_nonlinearity is not None
+                    and stype in {"Stationary", "Transient"}
+                    and "geometricNonlinearity" not in sparams
+                ):
+                    sparams["geometricNonlinearity"] = bool(geometric_nonlinearity)
                 step_entry: dict[str, Any] = {
                     "tag": stag,
                     "type": stype,
-                    "params": dict(item.get("params") or {}),
+                    "params": sparams,
                 }
                 if item.get("auxiliary_sweep") is not None:
                     step_entry["auxiliary_sweep"] = dict(item["auxiliary_sweep"])
@@ -1738,25 +1836,25 @@ class LiveBackend:
                     state.solved = False
                     if not step_tags:
                         step = std.create("step1", java_type)
-                    for key, val in (step_params or {}).items():
+                    for key, val in effective_step_params.items():
                         self._set_java_prop(step, key, val, jpype)
                     if norm_top_sweep is not None:
                         self._apply_live_auxiliary_sweep(step, norm_top_sweep, jpype)
-                    elif prev_had_sweep and "useparam" not in (step_params or {}):
+                    elif prev_had_sweep and "useparam" not in effective_step_params:
                         step.set("useparam", "off")
                     state.pymodel.solve(study_node)
 
                     entry: dict[str, Any] = {
                         "study_tag": study_tag,
                         "study_type": study_type,
-                        "step_params": dict(step_params or {}),
+                        "step_params": dict(effective_step_params),
                     }
                     if norm_top_sweep is not None:
                         entry["auxiliary_sweep"] = norm_top_sweep
                     state.studies.append(entry)
                     state.solved = True
                     state.recorder.record_study_solve(
-                        study_tag, study_type, step_params, auxiliary_sweep=norm_top_sweep
+                        study_tag, study_type, effective_step_params, auxiliary_sweep=norm_top_sweep
                     )
                     resp: dict[str, Any] = {
                         "model_id": model_id,
@@ -1924,9 +2022,9 @@ class LiveBackend:
         solution_index: int | None = None,
     ) -> dict[str, Any]:
         op = operation.strip().lower()
-        if op not in {"integral", "average", "point", "global"}:
+        if op not in {"integral", "average", "max", "min", "point", "global"}:
             return err_response(
-                f"Unsupported operation '{operation}'. Use 'integral', 'average', 'point', or 'global'."
+                f"Unsupported operation '{operation}'. Use 'integral', 'average', 'max', 'min', 'point', or 'global'."
             )
         try:
             selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
@@ -1935,6 +2033,8 @@ class LiveBackend:
 
         int_types = {1: "IntLine", 2: "IntSurface", 3: "IntVolume"}
         av_types = {1: "AvLine", 2: "AvSurface", 3: "AvVolume"}
+        max_types = {1: "MaxLine", 2: "MaxSurface", 3: "MaxVolume"}
+        min_types = {1: "MinLine", 2: "MinSurface", 3: "MinVolume"}
 
         try:
             _, jpype = self._import_comsol()
@@ -1957,12 +2057,24 @@ class LiveBackend:
                             f"Integral requires entity_dim 1, 2, or 3 (got {edim})."
                         )
                     num_type = int_types[edim]
-                else:
+                elif op == "average":
                     if edim not in av_types:
                         return err_response(
                             f"Average requires entity_dim 1, 2, or 3 (got {edim})."
                         )
                     num_type = av_types[edim]
+                elif op == "max":
+                    if edim not in max_types:
+                        return err_response(
+                            f"Max requires entity_dim 1, 2, or 3 (got {edim})."
+                        )
+                    num_type = max_types[edim]
+                else:
+                    if edim not in min_types:
+                        return err_response(
+                            f"Min requires entity_dim 1, 2, or 3 (got {edim})."
+                        )
+                    num_type = min_types[edim]
 
                 last = state.studies[-1] if state.studies else {}
                 latest = last.get("study_tag") if last.get("study_type") != "loaded" else None

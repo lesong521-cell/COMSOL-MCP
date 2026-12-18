@@ -21,6 +21,16 @@ VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
         "verified_in": "6.2, 6.4",
         "primary_field": "solid.disp",
     },
+    "Shell": {
+        "description": "Shell (3D structural thin plates, solar glass, and frames)",
+        "verified_in": "6.4",
+        "primary_field": "shell.disp",
+    },
+    "LayeredShell": {
+        "description": "Layered Shell (Composite Materials Module multi-layer laminate)",
+        "verified_in": "6.4",
+        "primary_field": "lshell.disp",
+    },
     "Electrostatics": {
         "description": "Electrostatics (electric potential V)",
         "verified_in": "6.4",
@@ -137,6 +147,10 @@ PHYSICS_ALIASES: dict[str, str] = {
     "structuralmechanics": "SolidMechanics",
     "solid": "SolidMechanics",
     "solid_mechanics": "SolidMechanics",
+    "shell": "Shell",
+    "layered_shell": "LayeredShell",
+    "layeredshell": "LayeredShell",
+    "composite_shell": "LayeredShell",
     "electrostatic": "Electrostatics",
     "es": "Electrostatics",
     "fluidflow": "LaminarFlow",
@@ -212,9 +226,33 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
     },
     "SolidMechanics": {
         "Fixed": "Zero displacement Dirichlet constraint (note: tag is Fixed in COMSOL 6.4)",
-        "BoundaryLoad": "Surface force/traction (properties: forceType, forceReferenceArea, pressure)",
+        "BoundaryLoad": "Surface load/traction (forceType='ForceArea'|'FollowerPressure', forceReferenceArea, pressure)",
+        "SymmetrySolid": "Symmetry plane boundary (zero normal displacement; note: tag is SymmetrySolid, not Symmetry)",
+        "Roller": "Zero normal displacement roller support boundary",
+        "Displacement2": "Prescribed displacement on 3D boundary (dim=2; Direction=['0','0','1'], U0=['0','0','0'])",
+        "Displacement1": "Prescribed displacement on edge (dim=1; Direction, U0)",
+        "Displacement0": "Prescribed displacement on point (dim=0; Direction, U0)",
+        "SpringFoundation2": "Elastic foundation on 3D boundary (dim=2; SpringType='kPerArea', kPerArea)",
+        "SpringFoundation3": "Elastic foundation on domain (dim=3; SpringType='kPerVolume', kPerVolume)",
+        "SpringFoundation1": "Elastic foundation on edge (dim=1; SpringType='kPerLine', kPerLine)",
+        "ThinElasticLayer": "Thin elastic adhesive/silicone interface layer (dim=2; kPerArea, Es, ds)",
+        "RigidConnector": "Rigid mounting clamp/pad connector boundary (dim=2)",
+        "Gravity": "Volumetric gravity body load (dim=3; g=['0','0','-g_const'])",
+        "BodyLoad": "Volumetric body force (dim=3; forceType='ForceVolume', forceReferenceVolume)",
+        "EdgeLoad": "Line load on edge (dim=1; forceType='ForceLength', forceReferenceLength)",
+        "PointLoad": "Concentrated point force (dim=0; forceType='ForcePerPoint', forcePoint)",
         "LowReflectingBoundary": "Absorbing wave boundary",
         "Free": "Default free boundary (auto-created, selection read-only)",
+    },
+    "Shell": {
+        "Fixed": "Zero displacement and rotation constraint (dim=1 edge or dim=2 face)",
+        "SimplySupported": "Simply supported shell edge (dim=1)",
+        "FaceLoad": "Surface load/pressure on shell face (dim=2; forceType='ForceArea'|'FollowerPressure')",
+        "Gravity": "Shell gravity self-weight (dim=2; g)",
+        "Displacement1": "Prescribed displacement on shell edge (dim=1; Direction, U0)",
+        "Displacement2": "Prescribed displacement on shell face (dim=2; Direction, U0)",
+        "SpringFoundation2": "Elastic foundation on shell face (dim=2; kPerArea)",
+        "Free": "Default free edge (auto-created, selection read-only)",
     },
     "Electrostatics": {
         "ElectricPotential": "Fixed voltage boundary (property: V0)",
@@ -356,7 +394,28 @@ BOUNDARY_ALIASES: dict[str, dict[str, str]] = {
         "fixed_constraint": "Fixed",
         "clamp": "Fixed",
         "load": "BoundaryLoad",
+        "pressure": "BoundaryLoad",
+        "symmetry": "SymmetrySolid",
+        "symmetryplane": "SymmetrySolid",
+        "prescribeddisplacement": "Displacement2",
+        "prescribed_displacement": "Displacement2",
+        "springfoundation": "SpringFoundation2",
+        "spring_foundation": "SpringFoundation2",
+        "elasticfoundation": "SpringFoundation2",
+        "elastic_foundation": "SpringFoundation2",
         "absorbingboundary": "LowReflectingBoundary",
+    },
+    "Shell": {
+        "fixedconstraint": "Fixed",
+        "fixed_constraint": "Fixed",
+        "boundaryload": "FaceLoad",
+        "load": "FaceLoad",
+        "pressure": "FaceLoad",
+        "simply_supported": "SimplySupported",
+        "prescribeddisplacement": "Displacement1",
+        "prescribed_displacement": "Displacement1",
+        "springfoundation": "SpringFoundation2",
+        "spring_foundation": "SpringFoundation2",
     },
     "Electrostatics": {
         "voltage": "ElectricPotential",
@@ -588,6 +647,60 @@ MATERIAL_PRESETS: dict[str, dict[str, str]] = {
         "electricconductivity": "300 [S/m]",
         "relativepermittivity": "1",
     },
+    "solar_glass": {
+        "density": "2500 [kg/m^3]",
+        "youngsmodulus": "72e9 [Pa]",
+        "poissonsratio": "0.22",
+        "thermalconductivity": "1.0 [W/(m*K)]",
+        "heatcapacity": "750 [J/(kg*K)]",
+        "thermalexpansioncoefficient": "8.5e-6 [1/K]",
+        "relativepermittivity": "7.0",
+    },
+    "eva": {
+        "density": "960 [kg/m^3]",
+        "youngsmodulus": "11e6 [Pa]",
+        "poissonsratio": "0.45",
+        "thermalconductivity": "0.35 [W/(m*K)]",
+        "heatcapacity": "2090 [J/(kg*K)]",
+        "thermalexpansioncoefficient": "270e-6 [1/K]",
+        "relativepermittivity": "3.1",
+    },
+    "poe": {
+        "density": "880 [kg/m^3]",
+        "youngsmodulus": "15e6 [Pa]",
+        "poissonsratio": "0.45",
+        "thermalconductivity": "0.30 [W/(m*K)]",
+        "heatcapacity": "2100 [J/(kg*K)]",
+        "thermalexpansioncoefficient": "200e-6 [1/K]",
+        "relativepermittivity": "2.3",
+    },
+    "tedlar_backsheet": {
+        "density": "1400 [kg/m^3]",
+        "youngsmodulus": "3.5e9 [Pa]",
+        "poissonsratio": "0.38",
+        "thermalconductivity": "0.20 [W/(m*K)]",
+        "heatcapacity": "1250 [J/(kg*K)]",
+        "thermalexpansioncoefficient": "50e-6 [1/K]",
+        "relativepermittivity": "3.5",
+    },
+    "aluminum_6063": {
+        "density": "2700 [kg/m^3]",
+        "youngsmodulus": "68.9e9 [Pa]",
+        "poissonsratio": "0.33",
+        "thermalconductivity": "200 [W/(m*K)]",
+        "heatcapacity": "900 [J/(kg*K)]",
+        "thermalexpansioncoefficient": "23.4e-6 [1/K]",
+        "relativepermittivity": "1",
+    },
+    "silicone_adhesive": {
+        "density": "1040 [kg/m^3]",
+        "youngsmodulus": "2.0e6 [Pa]",
+        "poissonsratio": "0.48",
+        "thermalconductivity": "0.20 [W/(m*K)]",
+        "heatcapacity": "1400 [J/(kg*K)]",
+        "thermalexpansioncoefficient": "300e-6 [1/K]",
+        "relativepermittivity": "3.0",
+    },
 }
 
 ELECTROLYTE_CONDUCTIVITY_PROPS: frozenset[str] = frozenset(
@@ -732,10 +845,72 @@ def normalize_feature_properties(
             warnings.append(
                 f"Wrapped scalar DilutedSpecies '{k_str}' as a 1-element String array."
             )
+        elif (
+            physics_interface in {"SolidMechanics", "Shell"}
+            and feature_type in {"BoundaryLoad", "FaceLoad"}
+            and k_str == "LoadType"
+            and "forceType" not in properties
+        ):
+            mapped_lt = "FollowerPressure" if str(val) == "Pressure" else (
+                "ForceArea" if str(val) == "ForcePerUnitArea" else val
+            )
+            remapped["forceType"] = mapped_lt
+            warnings.append(
+                f"Auto-corrected {feature_type} property 'LoadType' to COMSOL 6.4 'forceType={mapped_lt!r}'."
+            )
+        elif (
+            physics_interface in {"SolidMechanics", "Shell"}
+            and feature_type in {"BoundaryLoad", "FaceLoad"}
+            and k_str == "forceType"
+            and str(val) in {"Pressure", "ForcePerUnitArea"}
+        ):
+            mapped_ft = "FollowerPressure" if str(val) == "Pressure" else "ForceArea"
+            remapped["forceType"] = mapped_ft
+            warnings.append(
+                f"Auto-corrected {feature_type} forceType={val!r} to COMSOL 6.4 {mapped_ft!r}."
+            )
+        elif (
+            physics_interface in {"SolidMechanics", "Shell"}
+            and feature_type in {"BoundaryLoad", "FaceLoad"}
+            and k_str == "FperArea"
+            and "forceReferenceArea" not in properties
+        ):
+            remapped["forceReferenceArea"] = val
+            warnings.append(
+                f"Auto-corrected {feature_type} property 'FperArea' to COMSOL 6.4 'forceReferenceArea'."
+            )
+        elif (
+            physics_interface in {"SolidMechanics", "Shell"}
+            and feature_type in {"Displacement0", "Displacement1", "Displacement2"}
+            and k_str == "Direction"
+            and isinstance(val, list)
+            and any(isinstance(item, (bool, int)) for item in val)
+        ):
+            remapped["Direction"] = ["1" if bool(item) else "0" for item in val]
+            warnings.append(
+                f"Converted {feature_type} 'Direction' flags to COMSOL 6.4 String[] ('0'/'1')."
+            )
         else:
             remapped[k_str] = val
 
     ordered: dict[str, Any] = {}
+    if (
+        physics_interface in {"SolidMechanics", "Shell"}
+        and feature_type in {"BoundaryLoad", "FaceLoad"}
+        and "forceType" not in remapped
+    ):
+        if "pressure" in remapped:
+            ordered["forceType"] = "FollowerPressure"
+            warnings.append(
+                f"Auto-set 'forceType=\"FollowerPressure\"' on {physics_interface}.{feature_type} "
+                "because explicit 'pressure' was provided."
+            )
+        elif "forceReferenceArea" in remapped:
+            ordered["forceType"] = "ForceArea"
+            warnings.append(
+                f"Auto-set 'forceType=\"ForceArea\"' on {physics_interface}.{feature_type} "
+                "because explicit 'forceReferenceArea' was provided."
+            )
     if "D_c" in remapped and "D_c_mat" not in remapped:
         ordered["D_c_mat"] = "userdef"
         warnings.append(
@@ -872,7 +1047,12 @@ def boundary_property_target(feature_type: str, key: str) -> tuple[str | None, s
     return None, key
 
 
-def validate_boundary_tag(physics_interface: str, feature_type: str) -> tuple[str, list[str]]:
+def validate_boundary_tag(
+    physics_interface: str,
+    feature_type: str,
+    *,
+    dim: int | None = None,
+) -> tuple[str, list[str]]:
     """Resolve common LLM hallucinated boundary/domain feature tags."""
     warnings: list[str] = []
     raw = feature_type.strip()
@@ -884,7 +1064,29 @@ def validate_boundary_tag(physics_interface: str, feature_type: str) -> tuple[st
     if raw in verified:
         return raw, warnings
 
-    alias = aliases.get(raw.lower())
+    low = raw.lower()
+    if physics_interface == "SolidMechanics" and dim in (0, 1, 2, 3):
+        if low in {"prescribeddisplacement", "prescribed_displacement"} and dim in (0, 1, 2):
+            resolved_dim = f"Displacement{dim}"
+            warnings.append(
+                f"Auto-corrected {physics_interface} feature '{raw}' (dim={dim}) to Java tag '{resolved_dim}'."
+            )
+            return resolved_dim, warnings
+        if low in {"springfoundation", "spring_foundation", "elasticfoundation", "elastic_foundation"} and dim in (1, 2, 3):
+            resolved_dim = f"SpringFoundation{dim}"
+            warnings.append(
+                f"Auto-corrected {physics_interface} feature '{raw}' (dim={dim}) to Java tag '{resolved_dim}'."
+            )
+            return resolved_dim, warnings
+    elif physics_interface == "Shell" and dim in (1, 2):
+        if low in {"prescribeddisplacement", "prescribed_displacement"}:
+            resolved_dim = f"Displacement{dim}"
+            warnings.append(
+                f"Auto-corrected {physics_interface} feature '{raw}' (dim={dim}) to Java tag '{resolved_dim}'."
+            )
+            return resolved_dim, warnings
+
+    alias = aliases.get(low)
     if alias is not None:
         warnings.append(
             f"Auto-corrected {physics_interface} feature '{raw}' to Java tag '{alias}'."
@@ -920,6 +1122,8 @@ def export_verified_tags_doc() -> str:
             "WaterElectrolyzer and SecondaryCurrentDistribution studies normally start with CurrentDistributionInitialization before Stationary.",
             "Transport of Diluted Species Java interface tag is 'DilutedSpecies' (not 'TransportOfDilutedSpecies'), boundary flux tag is 'FluxBoundary' (not 'Flux'), 'species' expects String[] (['1']) rather than boolean[], and 'D_c' expects a 9-element tensor String[].",
             "Concentration-dependent ORR kinetics in SecondaryCurrentDistribution uses ElectrodeKinetics='ConcentrationDependentKinetics' with 'CO'/'CR' (no underscores), and conservative 2D boundary O2 flux is 'tds.ntflux_c'.",
+            "SolidMechanics uses 'SymmetrySolid' (not 'Symmetry'), 'Displacement2'/'Displacement1'/'Displacement0' (not 'PrescribedDisplacement'), 'SpringFoundation2'/'SpringFoundation3' (not 'SpringFoundation'), and BoundaryLoad forceType='ForceArea'|'FollowerPressure' (not 'Pressure'). Reaction force integration uses 'solid.RFz' (or 'reacf(w)'), not 'solid.Tz'.",
+            "High-aspect-ratio thin 3D laminates (such as PV glass-EVA-Si-backsheet stacks) require mesh_build(method='swept') rather than FreeTet, and large deflections (w_max > 0.5*h) require geometricNonlinearity=True on the Stationary step.",
             "max(), min(), and if() evaluate to 0 on boundaries via the client API.",
         ],
     }

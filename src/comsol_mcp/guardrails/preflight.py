@@ -8,6 +8,8 @@ _REQUIRED_MATERIAL_PROPS: dict[str, tuple[str, ...]] = {
     "HeatTransfer": ("thermalconductivity",),
     "HeatTransferInFluids": ("thermalconductivity", "density", "heatcapacity"),
     "SolidMechanics": ("youngsmodulus", "poissonsratio"),
+    "Shell": ("youngsmodulus", "poissonsratio"),
+    "LayeredShell": ("youngsmodulus", "poissonsratio"),
     "Electrostatics": ("relativepermittivity",),
     "ElectromagneticWavesFrequencyDomain": ("refractiveindex.n", "refractiveindex.ki"),
     "PressureAcoustics": ("density", "soundspeed"),
@@ -155,6 +157,57 @@ def _check_diluted_species_physics(
         )
 
 
+def _check_structural_physics(
+    phys: dict[str, Any],
+    geom: dict[str, Any],
+    mesh: dict[str, Any],
+    warnings: list[str],
+) -> None:
+    tag = phys.get("tag", "<unknown>")
+    iface = str(phys.get("interface", ""))
+    types = set(_collect_feature_types(phys))
+    load_types = {"BoundaryLoad", "FaceLoad", "Gravity", "BodyLoad", "EdgeLoad", "PointLoad"}
+    constraint_types = {
+        "Fixed",
+        "Roller",
+        "SimplySupported",
+        "SymmetrySolid",
+        "Displacement0",
+        "Displacement1",
+        "Displacement2",
+        "SpringFoundation1",
+        "SpringFoundation2",
+        "SpringFoundation3",
+        "RigidConnector",
+    }
+    if (types & load_types) and not (types & constraint_types):
+        warnings.append(
+            f"Structural physics '{tag}' ({iface}) defines loads without any displacement or "
+            "spring constraint (Fixed, Displacement2, Roller, SpringFoundation2); static solve "
+            "will likely fail with rigid-body modes."
+        )
+    bounds = geom.get("bounds") or []
+    if (
+        iface == "SolidMechanics"
+        and len(bounds) == 6
+        and mesh.get("built")
+        and str(mesh.get("element_type", "")).lower() == "freetet"
+    ):
+        spans = sorted(
+            [
+                abs(float(bounds[1]) - float(bounds[0])),
+                abs(float(bounds[3]) - float(bounds[2])),
+                abs(float(bounds[5]) - float(bounds[4])),
+            ]
+        )
+        if spans[0] > 0.0 and (spans[2] / spans[0]) > 50.0:
+            warnings.append(
+                f"SolidMechanics '{tag}' has a thin high-aspect-ratio 3D geometry "
+                f"(aspect ratio {spans[2] / spans[0]:.1f}:1) meshed with FreeTet; consider "
+                "mesh_build(method='swept') for structured hexahedral layers."
+            )
+
+
 def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Scan model structure and physics-material consistency before solving.
 
@@ -232,6 +285,8 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
                 _check_electrolyzer_physics(phys, params, has_ech, warnings)
             elif iface == "DilutedSpecies":
                 _check_diluted_species_physics(phys, warnings)
+            elif iface in {"SolidMechanics", "Shell"}:
+                _check_structural_physics(phys, geom, model_tree.get("mesh", {}), warnings)
 
     for mp in model_tree.get("multiphysics", []):
         label = mp.get("tag", "<unknown>")

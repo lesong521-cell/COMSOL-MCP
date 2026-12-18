@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-18
+
+### Added
+- **PV Module Mechanical Load Simulation (COMSOL 6.4 Verified)**:
+  - New `pv_module.py`, `pv_module_build`, `pv_module_analyze`, and `pv_module_load_workflow` prompt (26 tools, 5 prompts total) covering `pv_glass_plate_3d`, `pv_laminate_3d` (`glass_backsheet` & `dual_glass`, temperature-dependent `eva`/`poe`), and `pv_framed_3d` (Aluminum 6063-T6 perimeter frame + 4-point IEC 61215 mounting clamps + optional gravity and thermal-expansion coupling).
+  - Structured swept hexahedral meshing (`mesh_build(method="swept", source_faces=..., sweep_layers=...)`) and 2D mapped meshing (`method="mapped"`) across `LiveBackend`, `MockBackend`, `BatchBackend`, `ScriptRecorder`, and `java_codegen`.
+  - Domain/boundary scoped extrema (`operation="max"|"min"` via `MaxVolume`/`MinVolume`/`MaxSurface`/`MinSurface`/`MaxLine`/`MinLine`) in `field_integrate` and `geometric_nonlinearity` convenience flag in `study_solve`.
+  - Verified COMSOL 6.4 `Shell` / `LayeredShell` interfaces, 15 `SolidMechanics` feature tags (`SymmetrySolid`, `Displacement0/1/2`, `SpringFoundation1/2/3`, `Roller`, `ThinElasticLayer`, `RigidConnector`, `Gravity`, `BodyLoad`, `EdgeLoad`, `PointLoad`) with dim-aware alias/property normalization, structural preflight warnings, and 6 PV material presets (`solar_glass`, `eva`, `poe`, `tedlar_backsheet`, `aluminum_6063`, `silicone_adhesive`; 24 presets total).
+  - [Example 19](examples/19_pv_module_load.py), [PV module verification report](docs/verification/pv-module-load.md) with 6 live COMSOL 6.4.0.293 CSVs (`0.029%` Navier error, `4.66×` nonlinear membrane-stiffening control, dual-glass neutral-axis check, 4-clamp bidirectional `-2400 → +5400 Pa` sweep & eigenfrequencies, and `-40 °C` cold-snow thermal coupling), light-theme dashboards, and offline unit tests (`tests/unit/test_pv_module.py`).
+
 ## [0.8.2] - 2026-12-15
 
 - Add Example 18 for a permanent magnet motor, a turbine stator and a disc brake, with COMSOL 6.4 native exports, offline plots and field statistics.
