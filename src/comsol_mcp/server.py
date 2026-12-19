@@ -14,6 +14,7 @@ from anyio import wrap_file
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.stdio import stdio_server
+from mcp.types import ToolAnnotations
 from pydantic import AnyHttpUrl, Field
 from starlette.applications import Starlette
 
@@ -597,7 +598,10 @@ def create_server(
             next_steps=[f"Poll job_status(job_id='{rec.job_id}') until succeeded."],
         )
 
-    @mcp.tool(description="Check status, elapsed time, and results of an asynchronous solve job.")
+    @mcp.tool(
+        description="Check status, elapsed time, and results of an asynchronous solve job.",
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False),
+    )
     def job_status(job_id: str) -> dict[str, Any]:
         status = job_manager.get_status(job_id)
         if status is None:
