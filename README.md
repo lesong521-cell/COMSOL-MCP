@@ -40,7 +40,28 @@
 
 ## Quick start
 
-With [uv](https://docs.astral.sh/uv/) installed, run the command for your client. Mock uses synthetic fields so you can test tool calls and file exports without installing COMSOL.
+### Try Mock without Codex, COMSOL or a repository clone
+
+The script starts its own local MCP server and uses **synthetic data** to demonstrate heat conduction in a 100 mm cube. No COMSOL solver runs.
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Open [00_mock_mcp_demo.py at v0.8.6](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.6/examples/00_mock_mcp_demo.py) and click **Download raw file**. Save the script in an empty folder.
+2. Open a terminal in that folder and run the command below. On the first run, uv may download Python 3.12 and the dependencies.
+
+```bash
+uv run --no-project --isolated --python 3.12 --with comsol-mcp==0.8.6 ./00_mock_mcp_demo.py --output-dir ./mock-run
+```
+
+Look for `backend=mock` and `midpoint: 350.0 K` in the terminal. Open `mock-run/` to check the three exports.
+
+- `temperature_slice.png` shows a temperature slice.
+- `temperature_nodes.csv` lists node coordinates and temperatures.
+- `reproduce_heat3d.py` is a script for a licensed COMSOL installation with the `[comsol]` extra. You can inspect it without running it.
+
+The folder also contains `server.log` for troubleshooting. [Share feedback](https://github.com/lesong521-cell/COMSOL-MCP/discussions/2) with your OS and which files appeared or where you got stuck. No model files needed.
+
+### Connect an AI client
+
+With [uv](https://docs.astral.sh/uv/) installed, choose the command for your client. Mock uses synthetic data for tool calls and exports.
 
 **Codex CLI**
 
@@ -57,16 +78,6 @@ claude mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 Try this prompt or explore the [runnable examples](#examples).
 
 > Use comsol-mock to build a 100 × 20 × 20 mm heat conduction model. Hold opposite ends at 300 K and 400 K. Mesh the bar, run preflight and solve. Export a temperature slice as PNG, the nodes as CSV and a Python script to reproduce the model.
-
-**Standalone Mock demo (no Codex or COMSOL required)**
-
-In a fresh folder, download [the v0.6.1 example](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.6.1/examples/00_mock_mcp_demo.py) using GitHub’s download button. With `uv` installed, run this in the same folder. The script starts its own local Mock server and uses synthetic data.
-
-```bash
-uv run --no-project --python 3.12 --with comsol-mcp==0.6.1 ./00_mock_mcp_demo.py --output-dir ./mock-run
-```
-
-Look for `temperature_slice.png`, `temperature_nodes.csv`, and `reproduce_heat3d.py` in `mock-run/`. The first run may download Python and dependencies. Tried it? Share your OS and whether the files appeared, or the first step that failed, in [Discussions](https://github.com/lesong521-cell/COMSOL-MCP/discussions). No model files needed.
 
 <details>
 <summary><strong>Other clients</strong> · Claude Desktop, Cursor, Cline, Cherry Studio and OpenCode</summary>

@@ -40,6 +40,27 @@
 
 ## 快速开始
 
+### 独立体验 Mock，无需 Codex、COMSOL 或克隆仓库
+
+脚本会自行启动本地 MCP 服务，用**合成数据**演示边长 100 mm 的立方体导热流程。整个过程不会调用 COMSOL 求解器。
+
+1. 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，打开 [v0.8.6 的 00_mock_mcp_demo.py](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.6/examples/00_mock_mcp_demo.py)，点击 **Download raw file**，把脚本保存到空文件夹。
+2. 在该文件夹中打开终端，运行下面的命令。首次运行时，uv 可能会下载 Python 3.12 和依赖包。
+
+```bash
+uv run --no-project --isolated --python 3.12 --with comsol-mcp==0.8.6 ./00_mock_mcp_demo.py --output-dir ./mock-run
+```
+
+终端应显示 `backend=mock` 和 `midpoint: 350.0 K`。打开 `mock-run/`，检查三个导出文件。
+
+- `temperature_slice.png` 是温度切片图。
+- `temperature_nodes.csv` 记录节点坐标和温度。
+- `reproduce_heat3d.py` 是供真机复现的脚本。体验时只需查看，执行它需要已授权的 COMSOL 和 `[comsol]` 扩展依赖。
+
+同一目录下的 `server.log` 可用于排查问题。欢迎在[讨论区](https://github.com/lesong521-cell/COMSOL-MCP/discussions/2)反馈操作系统、生成了哪些文件或卡在哪一步，无需上传模型。
+
+### 连接 AI 客户端
+
 安装 [uv](https://docs.astral.sh/uv/) 后，按你使用的客户端选择一条命令。Mock 会生成合成场数据，适合检查工具调用和文件导出。
 
 **Codex CLI**
@@ -57,16 +78,6 @@ claude mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 连接后，把下面这句话发给助手，或查看[完整示例](#示例)。
 
 > 用 comsol-mock 建立一个 100 × 20 × 20 mm 的三维导热模型。两端分别设为 300 K 和 400 K，划分网格，先预检再求解。把温度切片、节点数据和复现脚本分别保存为 PNG、CSV 和 Python 文件。
-
-**独立运行 Mock 导热示例（不需要 Codex 或 COMSOL）**
-
-在 GitHub 用下载按钮保存 [v0.6.1 示例脚本](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.6.1/examples/00_mock_mcp_demo.py)。安装 `uv` 后，在保存脚本的目录运行下面这条命令。脚本会自行启动本地 Mock 服务，使用的是合成数据。
-
-```bash
-uv run --no-project --python 3.12 --with comsol-mcp==0.6.1 ./00_mock_mcp_demo.py --output-dir ./mock-run
-```
-
-跑通后，`mock-run/` 里会有 `temperature_slice.png`、`temperature_nodes.csv` 和 `reproduce_heat3d.py`。首次运行可能下载 Python 和依赖。欢迎到[讨论区](https://github.com/lesong521-cell/COMSOL-MCP/discussions)留一句：用的什么操作系统、文件有没有生成，或卡在哪一步。不需要上传模型。
 
 <details>
 <summary><strong>其他客户端</strong> · Claude Desktop、Cursor、Cline、Cherry Studio、OpenCode</summary>
