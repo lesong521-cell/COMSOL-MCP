@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-19
+
+### Added
+- **Pure-white COMSOL 6.4 electrostatic gallery renders & `v0.8.6` release packaging**:
+  - Added three native pure-white COMSOL 6.4.0.293 electrostatic/MEMS showcase renders (`es-cantilever-slices-native.png`, `es-rf-switch-native.png`, `es-cap-pressure-native.png`) solved from the local MEMS Module tutorials and linked from `README.md`, `README_ZH.md`, and `docs/verification/electrostatic-force.md`.
+  - Bumped package, MCP registry metadata (`server.json`), citation metadata (`CITATION.cff`), and release notes (`docs/release/v0.8.6.md`) to `0.8.6` for tagged PyPI & GitHub Release publishing.
+
 ## [0.8.4] - 2026-12-19
 
 ### Added

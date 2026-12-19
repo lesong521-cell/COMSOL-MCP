@@ -12,6 +12,14 @@ Recorded live runs used Windows, COMSOL 6.4.0.293, MPh 1.4.0, Python 3.14.2 and 
 
 ![comsol-mcp 2D pull-in verification dashboard showing fold-bifurcation Vdc vs vrel curve, electrostatic force, electric energy, and peak von Mises stress](../images/es-pull-in-dashboard.png)
 
+Pure-white native COMSOL 6.4.0.293 renders solved from the local MEMS Module tutorials (`electrostatically_actuated_cantilever.mph`, `rf_mems_switch.mph`, and `capacitive_pressure_sensor.mph`):
+
+<p align="center">
+  <a href="../images/es-cantilever-slices-native.png"><img src="../images/es-cantilever-slices-native.png" width="32%" alt="3D electrostatic cantilever multi-slice moving mesh displacement"></a>
+  <a href="../images/es-rf-switch-native.png"><img src="../images/es-rf-switch-native.png" width="32%" alt="3D RF MEMS switch snap-down displacement"></a>
+  <a href="../images/es-cap-pressure-native.png"><img src="../images/es-cap-pressure-native.png" width="32%" alt="3D capacitive pressure sensor diaphragm displacement"></a>
+</p>
+
 ## Reproduce
 
 Use the source checkout on a workstation with COMSOL Multiphysics 6.4 and the MEMS / AC/DC Modules licensed:

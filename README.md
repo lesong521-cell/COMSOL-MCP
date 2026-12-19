@@ -244,6 +244,12 @@ Keep `.bak-*` backups when overwriting a model. Use SHA-256 digests and `model_f
 How accurately does an AI agent build coupled `Electrostatics` + `SolidMechanics` + Moving Mesh models without falling into silent COMSOL 6.4 API traps? Across three topologies in COMSOL 6.4.0.293, **3D parallel-plate** `ForceCalculation` and air-side Maxwell stress `es.dnTz` matched theory within **`7.09e-10`** (air) and **`1.37e-9`** (`SiO2`, $\varepsilon_r = 3.9$ via `ChargeConservationSolid`), while verifying the silent `es.unTz = 0.0 N` trap. On the **3D cantilever**, omitting `DeformingDomain` triggered a preflight warning, froze `es.C11` at `18.512 fF`, and underpredicted `6.1 V` deflection by **44.3%** (`-0.406 µm` vs `-0.729 µm`; `FreeTet` beam matches official `es.C11` within `0.48%`, deflection `15.0%` stiffer than official swept hex). On the **2D MEMS resonator**, warm-started `GlobalEquations` + `FullyCoupled` tracked the unstable post-pull-in branch (`-0.05 → -0.45`) in `35 s`, capturing **`Vpi = 63.3738 V @ vrel = -0.370`** (**`0.178%`** error vs official `63.4868 V`).
 
 <p align="center">
+  <a href="docs/images/es-cantilever-slices-native.png"><img src="docs/images/es-cantilever-slices-native.png" width="32%" alt="COMSOL 6.4 native 3D electrostatic cantilever multi-slice moving mesh displacement at 6.1 V"></a>
+  <a href="docs/images/es-rf-switch-native.png"><img src="docs/images/es-rf-switch-native.png" width="32%" alt="COMSOL 6.4 native 3D RF MEMS switch snap-down displacement"></a>
+  <a href="docs/images/es-cap-pressure-native.png"><img src="docs/images/es-cap-pressure-native.png" width="32%" alt="COMSOL 6.4 native 3D capacitive pressure sensor diaphragm displacement"></a>
+</p>
+
+<p align="center">
   <a href="docs/images/es-cantilever-3d-native.png"><img src="docs/images/es-cantilever-3d-native.png" width="49%" alt="COMSOL 6.4 native 3D electrostatically actuated cantilever displacement at 6.1 V (10x deformed)"></a>
   <a href="docs/images/es-pull-in-2d-native.png"><img src="docs/images/es-pull-in-2d-native.png" width="49%" alt="COMSOL 6.4 native 2D MEMS resonator pull-in peak displacement at 63.49 V"></a>
 </p>

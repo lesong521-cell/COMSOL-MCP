@@ -12,6 +12,10 @@ codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 
 On a workstation with a licensed COMSOL installation, install `comsol-mcp[comsol]` and run `comsol-mcp doctor --check-live`.
 
+## What changed in 0.8.6
+
+Published pure-white native COMSOL 6.4.0.293 electrostatic/MEMS showcase renders (`es-cantilever-slices-native.png`, `es-rf-switch-native.png`, `es-cap-pressure-native.png`) alongside the full electrostatic force, Moving Mesh, and MEMS pull-in workflow introduced in `0.8.4` (`electrostatic_force_build`, `electrostatic_force_analyze`, `electrostatic_force_workflow`; 28 tools, 6 prompts, 8 guarded COMSOL 6.4 API traps). See [Example 20 and live COMSOL 6.4 results](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.6/docs/verification/electrostatic-force.md).
+
 ## What changed in 0.8.4
 
 Added COMSOL 6.4-verified electrostatic force, Moving Mesh, and MEMS pull-in simulation (`electrostatic_force_build`, `electrostatic_force_analyze`, `electrostatic_force_workflow`; 28 tools, 6 prompts) covering 3D parallel-plate 4-way force cross-checks (air and `SiO2` dielectric), 3D coupled cantilever actuation with Moving Mesh negative control, and 2D fold-bifurcation pull-in continuation (`63.3738 V` vs official `63.4868 V`, `0.178%` err). Core upgrades guard 8 live-discovered COMSOL 6.4 Java API traps (`defineAllFrames(True)` + 2-arg `DeformingDomain`, read-only `ElectromechanicalForces` selection, `ChargeConservationSolid` for dielectric gaps, `es.dnTz` vs silent `es.unTz=0`, `es.intWe`, `GlobalEquations` at `dim=-1`, and warm-started `FullyCoupled` with `dtech="hnlin"`). See [Example 20 and live COMSOL 6.4 results](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.4/docs/verification/electrostatic-force.md).

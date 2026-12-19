@@ -244,6 +244,12 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 AI 助手如何稳定构建 `Electrostatics` + `SolidMechanics` + 动网格耦合模型，并避开 COMSOL 6.4 的静默 API 陷阱？COMSOL 6.4.0.293 实测覆盖三大拓扑：**3D 平行板** `ForceCalculation` 与空气侧麦克斯韦应力 `es.dnTz` 误差仅 **`7.09e-10`**（空气）/ **`1.37e-9`**（`SiO2`，经 `ChargeConservationSolid` 精确 `3.9000×` 缩放），并拦截 `es.unTz = 0.0 N` 静默归零陷阱；**3D 悬臂梁**漏加 `DeformingDomain` 时 preflight 自动告警、电容死锁且位移低估 **`44.3%`**（`-0.406 µm` vs `-0.729 µm`；`FreeTet` 模型 `es.C11` 与官方偏差 `0.48%`，位移偏硬 `15.0%`）；**2D MEMS 谐振器**借助两步暖启动 `GlobalEquations` + `FullyCoupled` 在 `35 s` 内追踪 `-0.05 → -0.45`（含失稳后半支），吸合拐点 **`Vpi = 63.3738 V @ vrel = -0.370`**，与官方 `63.4868 V` 误差仅 **`0.178%`**。
 
 <p align="center">
+  <a href="docs/images/es-cantilever-slices-native.png"><img src="docs/images/es-cantilever-slices-native.png" width="32%" alt="COMSOL 6.4 原生导出 3D 静电驱动悬臂梁 6.1 V 多切片动网格位移"></a>
+  <a href="docs/images/es-rf-switch-native.png"><img src="docs/images/es-rf-switch-native.png" width="32%" alt="COMSOL 6.4 原生导出 3D RF MEMS 开关吸合位移"></a>
+  <a href="docs/images/es-cap-pressure-native.png"><img src="docs/images/es-cap-pressure-native.png" width="32%" alt="COMSOL 6.4 原生导出 3D 电容式压力传感器膜片位移"></a>
+</p>
+
+<p align="center">
   <a href="docs/images/es-cantilever-3d-native.png"><img src="docs/images/es-cantilever-3d-native.png" width="49%" alt="COMSOL 6.4 原生导出 3D 静电驱动悬臂梁 6.1 V 位移场（10 倍变形）"></a>
   <a href="docs/images/es-pull-in-2d-native.png"><img src="docs/images/es-pull-in-2d-native.png" width="49%" alt="COMSOL 6.4 原生导出 2D MEMS 谐振器吸合峰值位移场（63.49 V）"></a>
 </p>
