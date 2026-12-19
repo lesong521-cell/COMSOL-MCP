@@ -259,6 +259,13 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
         "Ground": "Zero-potential ground boundary",
         "SurfaceChargeDensity": "Prescribed surface charge density (property: rhoqs)",
         "SpaceChargeDensity": "Volumetric space charge density (dim=3, property: rhoq)",
+        "DomainTerminal": "Equipotential conducting solid domain terminal (dim=2/3; TerminalName, TerminalType='Voltage'|'Charge', V0)",
+        "Terminal": "Boundary electrode terminal for capacitance es.C11 & energy es.intWe (dim=1/2; TerminalName, TerminalType='Voltage'|'Charge', V0)",
+        "ForceCalculation": "Maxwell stress tensor electrostatic force on solid domain (dim=2/3; ForceName -> es.Forcex_<name>/Forcey_<name>/Forcez_<name>)",
+        "ChargeConservationSolid": "Solid dielectric charge conservation domain (dim=2/3; epsilonr_mat, epsilonr)",
+        "FreeSpace": "Default air/vacuum electrostatic domain (tag: fsp1)",
+        "SymmetryPlane": "Zero normal electric displacement symmetry boundary",
+        "GlobalEquations": "Global ODE/DAE state equation (dim=0; name, equation, initialValueU) for pull-in voltage tracking",
         "ZeroCharge": "Default zero-charge boundary",
     },
     "LaminarFlow": {
@@ -421,6 +428,24 @@ BOUNDARY_ALIASES: dict[str, dict[str, str]] = {
         "voltage": "ElectricPotential",
         "potential": "ElectricPotential",
         "gnd": "Ground",
+        "domainterminal": "DomainTerminal",
+        "domain_terminal": "DomainTerminal",
+        "boundaryterminal": "Terminal",
+        "boundary_terminal": "Terminal",
+        "terminal": "Terminal",
+        "force": "ForceCalculation",
+        "forcecalculation": "ForceCalculation",
+        "force_calculation": "ForceCalculation",
+        "maxwellforce": "ForceCalculation",
+        "electrostaticforce": "ForceCalculation",
+        "dielectric": "ChargeConservationSolid",
+        "chargeconservation": "ChargeConservationSolid",
+        "charge_conservation": "ChargeConservationSolid",
+        "globalequation": "GlobalEquations",
+        "global_equations": "GlobalEquations",
+        "ode": "GlobalEquations",
+        "symmetry": "SymmetryPlane",
+        "symmetryplane": "SymmetryPlane",
     },
     "ConductiveMedia": {
         "voltage": "ElectricPotential",
@@ -480,6 +505,11 @@ VERIFIED_MULTIPHYSICS: dict[str, str] = {
     "ReactingFlowO2GasPhase": "Couples WaterElectrolyzer O2 gas phase to porous/free flow",
     "ElectromagneticHeating": "Couples ElectricCurrents/MagneticFields Joule heating to HeatTransfer",
     "AcousticStructureBoundary": "Couples PressureAcoustics and SolidMechanics",
+    "ElectromechanicalForces": "Couples Electrostatics Maxwell stress tensor to SolidMechanics ('Electromechanics, Solid'; requires Solid_physics, Electrostatics_physics and DeformingDomain moving mesh)",
+    "DeformingDomain": "Moving Mesh deforming air/dielectric domain (comp.common() with defineAllFrames(True); smoothingType='hyperelastic')",
+    "MovingMeshSymmetry": "Moving Mesh Symmetry/Roller boundary (comp.common() type 'Symmetry')",
+    "MovingMeshFixed": "Moving Mesh FixedBoundary constraint (comp.common() type 'FixedBoundary')",
+    "ComponentCoupling": "Component nonlocal operator (comp.cpl(): Average, Integration, Maximum, Minimum)",
 }
 
 STUDY_TYPES: dict[str, str] = {
@@ -701,6 +731,33 @@ MATERIAL_PRESETS: dict[str, dict[str, str]] = {
         "thermalexpansioncoefficient": "300e-6 [1/K]",
         "relativepermittivity": "3.0",
     },
+    "polysilicon": {
+        "density": "2320 [kg/m^3]",
+        "youngsmodulus": "160e9 [Pa]",
+        "poissonsratio": "0.22",
+        "thermalconductivity": "34 [W/(m*K)]",
+        "heatcapacity": "678 [J/(kg*K)]",
+        "thermalexpansioncoefficient": "2.6e-6 [1/K]",
+        "relativepermittivity": "4.5",
+    },
+    "silicon_nitride": {
+        "density": "3100 [kg/m^3]",
+        "youngsmodulus": "250e9 [Pa]",
+        "poissonsratio": "0.23",
+        "thermalconductivity": "20 [W/(m*K)]",
+        "heatcapacity": "700 [J/(kg*K)]",
+        "thermalexpansioncoefficient": "2.3e-6 [1/K]",
+        "relativepermittivity": "7.5",
+    },
+    "silicon_dioxide": {
+        "density": "2200 [kg/m^3]",
+        "youngsmodulus": "70e9 [Pa]",
+        "poissonsratio": "0.17",
+        "thermalconductivity": "1.4 [W/(m*K)]",
+        "heatcapacity": "730 [J/(kg*K)]",
+        "thermalexpansioncoefficient": "0.5e-6 [1/K]",
+        "relativepermittivity": "3.9",
+    },
 }
 
 ELECTROLYTE_CONDUCTIVITY_PROPS: frozenset[str] = frozenset(
@@ -890,10 +947,70 @@ def normalize_feature_properties(
             warnings.append(
                 f"Converted {feature_type} 'Direction' flags to COMSOL 6.4 String[] ('0'/'1')."
             )
+        elif (
+            physics_interface == "Electrostatics"
+            and feature_type == "ForceCalculation"
+            and k_str in {"name", "force_name"}
+            and "ForceName" not in properties
+        ):
+            remapped["ForceName"] = str(val)
+            warnings.append(
+                f"Auto-corrected ForceCalculation property '{k_str}' to COMSOL 6.4 'ForceName'."
+            )
+        elif (
+            physics_interface == "Electrostatics"
+            and feature_type in {"DomainTerminal", "Terminal"}
+            and k_str == "voltage"
+            and "V0" not in properties
+        ):
+            remapped["V0"] = val
+            warnings.append(
+                f"Auto-corrected {feature_type} property 'voltage' to COMSOL 6.4 'V0'."
+            )
+        elif (
+            physics_interface == "Electrostatics"
+            and feature_type in {"DomainTerminal", "Terminal"}
+            and k_str == "type"
+            and "TerminalType" not in properties
+        ):
+            remapped["TerminalType"] = val
+            warnings.append(
+                f"Auto-corrected {feature_type} property 'type' to COMSOL 6.4 'TerminalType'."
+            )
+        elif (
+            physics_interface == "Electrostatics"
+            and feature_type == "GlobalEquations"
+            and k_str
+            in {
+                "name",
+                "equation",
+                "initialValueU",
+                "initialValueUt",
+                "description",
+                "DependentVariableQuantity",
+                "SourceTermQuantity",
+            }
+            and not isinstance(val, list)
+        ):
+            remapped[k_str] = [str(val)]
+            warnings.append(
+                f"Wrapped GlobalEquations '{k_str}' as String[] to match COMSOL 6.4 Java API."
+            )
         else:
             remapped[k_str] = val
 
     ordered: dict[str, Any] = {}
+    if (
+        physics_interface == "Electrostatics"
+        and feature_type in {"DomainTerminal", "Terminal"}
+        and "TerminalType" not in remapped
+        and "V0" in remapped
+    ):
+        ordered["TerminalType"] = "Voltage"
+        warnings.append(
+            f"Auto-set 'TerminalType=\"Voltage\"' on Electrostatics.{feature_type} "
+            "because explicit 'V0' was provided."
+        )
     if (
         physics_interface in {"SolidMechanics", "Shell"}
         and feature_type in {"BoundaryLoad", "FaceLoad"}
@@ -1124,6 +1241,13 @@ def export_verified_tags_doc() -> str:
             "Concentration-dependent ORR kinetics in SecondaryCurrentDistribution uses ElectrodeKinetics='ConcentrationDependentKinetics' with 'CO'/'CR' (no underscores), and conservative 2D boundary O2 flux is 'tds.ntflux_c'.",
             "SolidMechanics uses 'SymmetrySolid' (not 'Symmetry'), 'Displacement2'/'Displacement1'/'Displacement0' (not 'PrescribedDisplacement'), 'SpringFoundation2'/'SpringFoundation3' (not 'SpringFoundation'), and BoundaryLoad forceType='ForceArea'|'FollowerPressure' (not 'Pressure'). Reaction force integration uses 'solid.RFz' (or 'reacf(w)'), not 'solid.Tz'.",
             "High-aspect-ratio thin 3D laminates (such as PV glass-EVA-Si-backsheet stacks) require mesh_build(method='swept') rather than FreeTet, and large deflections (w_max > 0.5*h) require geometricNonlinearity=True on the Stationary step.",
+            "Moving Mesh (DeformingDomain/Symmetry/FixedBoundary) in COMSOL 6.4 requires comp.defineAllFrames(True) before calling 2-argument comp.common().create(tag, javaType) (passing 'geom1' as a 3rd arg fails).",
+            "ElectromechanicalForces requires Solid_physics and Electrostatics_physics (not Structure_physics).",
+            "ElectromechanicalForces selection is read-only and auto-derived from the intersection of Solid_physics and Electrostatics_physics domains; do not call mp.selection().set().",
+            "Global electrostatic energy is 'es.intWe' (not 'es.We', which is energy density J/m^3).",
+            "Surface Maxwell stress integration on air-solid interfaces must use 'es.dnTz' (air-side); 'es.unTz', 'up(es.dnTz)', and 'down(es.dnTz)' silently evaluate to 0.0 N.",
+            "DomainTerminal set to V0=0 yields es.C11=NaN (0/0); compute capacitance from a driven terminal (V0 != 0) or 2*es.intWe/V^2.",
+            "COMSOL 6.4 Electrostatics defaults all domains to FreeSpace (eps_r=1), silently ignoring material relativepermittivity unless ChargeConservationSolid (epsilonr_mat='from_mat') is added on the dielectric domain.",
             "max(), min(), and if() evaluate to 0 on boundaries via the client API.",
         ],
     }

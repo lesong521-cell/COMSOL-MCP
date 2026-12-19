@@ -30,9 +30,11 @@ Live benchmarks cover specific models on 6.4. Check modules with comsol_doctor(c
 - **Thin laminates & large deflection**: Use `mesh_build(method='swept', source_faces=..., sweep_layers=1)` for high-aspect-ratio 3D stacks and `study_solve(..., geometric_nonlinearity=True)` whenever $w_{\max} > 0.5\,h$. Integrate `solid.RFz` on constrained faces to verify static force equilibrium, and use `field_integrate(operation='max', entity_dim=3, ...)` for per-domain peak principal stress `solid.sp1` or `solid.mises`.
 - **Thermal Expansion coupling**: Call `multiphysics_add(..., coupling="ThermalExpansion", options={"solid_tag": "solid", "Tref": "293.15 [K]", "temp_expr": "T"})`. Automatically uses COMSOL 6.4 `lemm1` `editModelInputs` under the hood.
 
-## 3. Electrostatics (`Electrostatics`)
-- **Required material properties**: `relativepermittivity`.
-- **Verified boundaries**: `ElectricPotential` (`V0`), `Ground`, `SurfaceChargeDensity` (`rhoqs`).
+## 3. Electrostatics (`Electrostatics`) & Electromechanics (`ElectromechanicalForces`)
+- **Required material properties**: `relativepermittivity` (plus `youngsmodulus`, `poissonsratio`, `density` for electromechanical coupling).
+- **Verified boundaries & domains**: `ElectricPotential` (`V0`), `Ground`, `SurfaceChargeDensity` (`rhoqs`), `DomainTerminal` (`TerminalName`, `TerminalType='Voltage'`, `V0`), `Terminal`, `ForceCalculation` (`ForceName`), `ChargeConservationSolid`, `FreeSpace`, `SymmetryPlane`, `GlobalEquations` (dim=0, `name`, `equation`, `initialValueU`).
+- **Moving Mesh & Coupling**: Add `multiphysics_add(..., coupling="ElectromechanicalForces", options={"solid_tag": "solid", "es_tag": "es", "deforming_domains": [...], "mesh_symmetry_boundaries": [...]})`. Internally enables `comp.defineAllFrames(True)` and calls 2-arg `comp.common().create(tag, 'DeformingDomain')`.
+- **Verified force/energy variables**: `es.Forcez_<ForceName>`, air-side Maxwell stress `es.dnTz` (do NOT use `es.unTz`), global electric energy `es.intWe` (do NOT use `EvalGlobal("es.We")`), and capacitance `es.C11` (avoid `V0=0` terminal singularity).
 
 ## 4. Laminar Flow (`LaminarFlow`)
 - **Required material properties**: `density`, `dynamicviscosity`.
@@ -96,6 +98,10 @@ Live benchmarks cover specific models on 6.4. Check modules with comsol_doctor(c
 - **2-Call Fast Path**: Call `pv_module_build(topology=..., params=...)` (`pv_glass_plate_3d`, `pv_laminate_3d`, or `pv_framed_3d`), then `pv_module_analyze(model_id=..., pressures_Pa=[600, 1200, 2400, 3600, 5400], include_eigenfrequency=True, output_dir=...)` to solve IEC 61215 static wind/snow loads with geometric nonlinearity and continuation, check `solid.RFz` static force equilibrium, extract layer-wise peak principal stresses (`solid.sp1` in front glass & silicon cells, `solid.mises` in Al 6063 frame), evaluate modal eigenfrequencies (`freq`), and export CSV/PNG/dashboard/Python replay.
 - **PV Material Presets**: Built-in `solar_glass` (tempered soda-lime glass, $E = 72\text{ GPa}$, $\nu = 0.22$, $\rho = 2500\text{ kg/m}^3$), `eva`, `poe`, `tedlar_backsheet`, `aluminum_6063`, `silicone_adhesive`, and `silicon`. EVA/POE modulus adapts automatically to `operating_temperature_C` (e.g. cold snow load `-40 °C` vs hot wind load `+85 °C`).
 - **Why geometric nonlinearity matters**: Under IEC 61215 `+5400 Pa` snow load, PV center deflection exceeds glass thickness ($w_{\max} \gg h$). Linear small-strain theory can overestimate deflection by 3–5×; always keep `geometric_nonlinearity=True` with an `auxiliary_sweep` load ramp (`continuation='last'`).
+
+## 12. Electrostatic Force & MEMS Pull-In (`Electrostatics` + `SolidMechanics` + Moving Mesh)
+- **2-Call Fast Path**: Call `electrostatic_force_build(topology=..., params=...)` (`es_parallel_plate_3d`, `es_cantilever_3d`, or `es_pull_in_2d`), then `electrostatic_force_analyze(model_id=..., sweep_values=[...], output_dir=...)` to solve coupled electromechanics with `DeformingDomain` moving mesh, verify 4-way force agreement (`ForceCalculation`, `es.dnTz`, `solid.RFz`, analytical/virtual-work), track exact fold-bifurcation pull-in voltage via `GlobalEquations`, and export CSV/PNG/dashboard/Python replay.
+- **MEMS Material Presets**: Built-in `polysilicon` ($E=160\text{ GPa}$, $\nu=0.22$, $\rho=2320\text{ kg/m}^3$), `silicon_nitride`, `silicon_dioxide`, `silicon`, and `air`.
 """
 
 
@@ -154,6 +160,10 @@ def get_troubleshooting_markdown() -> str:
 13. **Thin 3D PV laminates fail `FreeTet` meshing or structural feature tags (`Symmetry`, `PrescribedDisplacement`, `SpringFoundation`, `forceType='Pressure'`) fail in COMSOL 6.4**
     - *Cause*: COMSOL 6.4 `SolidMechanics` uses `SymmetrySolid`, dimension-suffixed `Displacement2`/`Displacement1`/`Displacement0` and `SpringFoundation2`/`SpringFoundation3`, `BoundaryLoad.forceType='FollowerPressure'` (or `'ForceArea'`), and reaction force `solid.RFz` (not `solid.Tz`). Ultra-thin layers (0.18 mm Si, 0.45 mm EVA across 2 m span) create ill-conditioned silver tetrahedra under `FreeTet`.
     - *Fix*: `boundary_add` auto-corrects these tags/properties; use `mesh_build(method='swept', source_faces=..., sweep_layers=1)` for structured hexahedral layers and `study_solve(..., geometric_nonlinearity=True)` (or `pv_module_build` + `pv_module_analyze`).
+
+14. **Electrostatic force / Moving Mesh / Pull-In silent traps in COMSOL 6.4**
+    - *Cause*: (a) `comp.common().create(tag, 'DeformingDomain', 'geom1')` fails with unknown model `'geom1'`, and omitting `comp.defineAllFrames(True)` fails compilation; (b) `ElectromechanicalForces` requires `Solid_physics` and `Electrostatics_physics` (not `Structure_physics`); (c) `EvalGlobal('es.We')` fails because `es.We` is energy density (use `es.intWe`); (d) `es.unTz`, `up(es.dnTz)`, and `down(es.dnTz)` silently return `0.0 N` on air-solid interfaces (use `es.dnTz`); (e) `DomainTerminal` with `V0=0` gives `es.C11=NaN`; (f) direct voltage sweeps diverge at pull-in instead of capturing the fold bifurcation.
+    - *Fix*: `multiphysics_add(coupling='ElectromechanicalForces', options={..., 'deforming_domains': [...]})` handles `defineAllFrames(True)` and 2-arg `comp.common().create`, and `electrostatic_force_build` / `electrostatic_force_analyze` implement 4-way force checks plus `GlobalEquations` displacement-controlled pull-in tracking.
 """
 
 

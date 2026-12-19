@@ -417,6 +417,29 @@ class LiveBackend:
                             couplings.append(read_coupling(comp.multiphysics(str(ct))))
                     except Exception:
                         warnings.append("Could not fully enumerate native multiphysics nodes.")
+                    common_features: list[dict[str, Any]] = []
+                    try:
+                        for cft in comp.common().tags():
+                            cfnode = comp.common(str(cft))
+                            cftype = str(cfnode.getType())
+                            if cftype in {
+                                "DeformingDomain",
+                                "Symmetry",
+                                "FixedBoundary",
+                                "PrescribedMeshDisplacement",
+                            }:
+                                cf_ents = None
+                                with suppress(Exception):
+                                    cf_ents = len(cfnode.selection().entities())
+                                common_features.append(
+                                    {
+                                        "tag": str(cft),
+                                        "type": cftype,
+                                        "selected_entities": cf_ents,
+                                    }
+                                )
+                    except Exception:
+                        warnings.append("Could not fully enumerate native common (moving mesh) nodes.")
                     mesh_tags = [str(t) for t in comp.mesh().tags()]
                     if mesh_tags:
                         m0 = comp.mesh(mesh_tags[0])
@@ -460,6 +483,7 @@ class LiveBackend:
                     materials=materials,
                     physics=physics_map,
                     multiphysics=couplings,
+                    common_features=common_features,
                     mesh=mesh_info,
                     studies=studies,
                     solved=solved,
@@ -698,6 +722,24 @@ class LiveBackend:
             if state is None:
                 raise KeyError(f"Unknown model_id '{model_id}'")
             state.pv_module_meta = dict(meta)
+
+    def get_electrostatic_force_meta(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            return (
+                dict(state.electrostatic_force_meta)
+                if state.electrostatic_force_meta is not None
+                else None
+            )
+
+    def set_electrostatic_force_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            state.electrostatic_force_meta = dict(meta)
 
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         try:
@@ -1295,7 +1337,13 @@ class LiveBackend:
                         phys_entry["interface"], feature_type, dim=dim
                     )
                     warnings.extend(w_tag)
-                    feat = container.create(feature_tag, resolved_type, dim)
+                    create_dim = -1 if resolved_type == "GlobalEquations" else dim
+                    if resolved_type == "GlobalEquations" and dim != -1:
+                        warnings.append(
+                            "Routed GlobalEquations creation to entity dimension -1 (global) "
+                            "for COMSOL 6.4 Java API compatibility."
+                        )
+                    feat = container.create(feature_tag, resolved_type, create_dim)
                     created = True
 
                 norm_props, w_props = normalize_feature_properties(
@@ -1306,7 +1354,7 @@ class LiveBackend:
                     warnings.extend(lint_expression(str(val)))
 
                 try:
-                    if selection is not None:
+                    if selection is not None and resolved_type != "GlobalEquations":
                         self._apply_selection(
                             feat, selection.mode, selection.name, selection.entities, jpype
                         )
@@ -1421,8 +1469,102 @@ class LiveBackend:
                 coupling, java_type, opts, warnings = resolve_coupling(
                     state.physics, coupling, options, state.geom_tag
                 )
-                entry: dict[str, Any] = {"tag": tag, "coupling": coupling, "options": opts}
                 comp = state.pymodel.java.component(state.component_tag)
+                if coupling in {"DeformingDomain", "MovingMeshSymmetry", "MovingMeshFixed"}:
+                    if any(cf["tag"] == tag for cf in state.common_features):
+                        return err_response(f"Duplicate common feature tag '{tag}'.")
+                    sel_mode = "entities" if opts.get("entities") else (
+                        "named" if opts.get("selection_name") else "all"
+                    )
+                    sel_name = opts.get("selection_name")
+                    sel_ents = opts.get("entities")
+                    cf_props = {
+                        k: v
+                        for k, v in opts.items()
+                        if k not in {"entities", "selection_name", "selection_mode"}
+                    }
+                    with suppress(Exception):
+                        comp.defineAllFrames(True)
+                    existing_cf = {str(t) for t in comp.common().tags()}
+                    created_cf = False
+                    try:
+                        # COMSOL 6.4 Moving Mesh requires 2-arg comp.common().create(tag, javaType)
+                        cf_node = comp.common().create(tag, java_type)
+                        created_cf = tag not in existing_cf
+                        self._apply_selection(cf_node, sel_mode, sel_name, sel_ents, jpype)
+                        for key, val in cf_props.items():
+                            self._set_java_prop(cf_node, key, val, jpype)
+                        obs_ents = None
+                        with suppress(Exception):
+                            obs_ents = len(cf_node.selection().entities())
+                    except Exception:
+                        if created_cf:
+                            self._safe_remove(comp.common(), tag)
+                        raise
+                    cf_entry: dict[str, Any] = {
+                        "tag": tag,
+                        "coupling": coupling,
+                        "type": java_type,
+                        "selection_mode": sel_mode,
+                        "entities": sel_ents,
+                        "selected_entities": obs_ents,
+                        "properties": cf_props,
+                    }
+                    state.common_features.append(cf_entry)
+                    state.recorder.record_common_feature(
+                        tag,
+                        java_type,
+                        selection_mode=sel_mode,
+                        selection_name=sel_name,
+                        entities=sel_ents,
+                        properties=cf_props,
+                    )
+                    state.solved = False
+                    return ok_response(
+                        {"model_id": model_id, "common_feature": cf_entry},
+                        warnings=warnings,
+                    )
+
+                if coupling == "ComponentCoupling":
+                    if any(cp["tag"] == tag for cp in state.component_couplings):
+                        return err_response(f"Duplicate component coupling tag '{tag}'.")
+                    kind = str(opts["kind"])
+                    edim = int(opts["entity_dim"])
+                    sel_ents = opts.get("entities")
+                    sel_mode = "entities" if sel_ents else "all"
+                    existing_cp = {str(t) for t in comp.cpl().tags()}
+                    created_cp = False
+                    try:
+                        cp_node = comp.cpl().create(tag, kind, state.geom_tag)
+                        created_cp = tag not in existing_cp
+                        cp_node.selection().geom(state.geom_tag, edim)
+                        self._apply_selection(cp_node, sel_mode, None, sel_ents, jpype)
+                    except Exception:
+                        if created_cp:
+                            self._safe_remove(comp.cpl(), tag)
+                        raise
+                    cp_entry: dict[str, Any] = {
+                        "tag": tag,
+                        "kind": kind,
+                        "entity_dim": edim,
+                        "selection_mode": sel_mode,
+                        "entities": sel_ents,
+                    }
+                    state.component_couplings.append(cp_entry)
+                    state.recorder.record_component_coupling(
+                        tag,
+                        kind,
+                        entity_dim=edim,
+                        selection_mode=sel_mode,
+                        entities=sel_ents,
+                    )
+                    state.solved = False
+                    return ok_response(
+                        {"model_id": model_id, "component_coupling": cp_entry},
+                        warnings=warnings,
+                    )
+
+                entry: dict[str, Any] = {"tag": tag, "coupling": coupling, "options": opts}
                 if coupling == "ThermalExpansion":
                     solid_tag = opts["solid_tag"]
                     tref = str(opts.get("Tref", "293.15 [K]"))
@@ -1460,19 +1602,125 @@ class LiveBackend:
                         "(COMSOL 6.4 verified)."
                     )
                 else:
+                    helper_keys = {
+                        "deforming_domains",
+                        "mesh_symmetry_boundaries",
+                        "mesh_fixed_boundaries",
+                        "smoothing_type",
+                        "entities",
+                    }
+                    java_opts = {k: v for k, v in opts.items() if k not in helper_keys}
+                    mp_entities = opts.get("entities")
+                    deforming_domains = opts.get("deforming_domains")
+                    mesh_sym_bnds = opts.get("mesh_symmetry_boundaries")
+                    mesh_fix_bnds = opts.get("mesh_fixed_boundaries")
+                    smoothing_type = opts.get("smoothing_type")
+
+                    created_helpers: list[str] = []
+                    if coupling == "ElectromechanicalForces" and (
+                        deforming_domains or mesh_sym_bnds or mesh_fix_bnds
+                    ):
+                        with suppress(Exception):
+                            comp.defineAllFrames(True)
+                        if deforming_domains:
+                            ftag = "free1"
+                            if ftag not in {str(t) for t in comp.common().tags()}:
+                                cf = comp.common().create(ftag, "DeformingDomain")
+                                created_helpers.append(ftag)
+                            else:
+                                cf = comp.common(ftag)
+                            cf.selection().set(jpype.JArray(jpype.JInt, 1)([int(x) for x in deforming_domains]))
+                            dd_props: dict[str, Any] = {}
+                            if smoothing_type:
+                                cf.set("smoothingType", str(smoothing_type))
+                                dd_props["smoothingType"] = str(smoothing_type)
+                            state.common_features.append(
+                                {
+                                    "tag": ftag,
+                                    "coupling": "DeformingDomain",
+                                    "type": "DeformingDomain",
+                                    "entities": list(deforming_domains),
+                                    "selected_entities": len(deforming_domains),
+                                    "properties": dd_props,
+                                }
+                            )
+                            state.recorder.record_common_feature(
+                                ftag,
+                                "DeformingDomain",
+                                selection_mode="entities",
+                                entities=list(deforming_domains),
+                                properties=dd_props,
+                            )
+                        if mesh_sym_bnds:
+                            stag = "sym_mm1"
+                            if stag not in {str(t) for t in comp.common().tags()}:
+                                cfs = comp.common().create(stag, "Symmetry")
+                                created_helpers.append(stag)
+                            else:
+                                cfs = comp.common(stag)
+                            cfs.selection().set(jpype.JArray(jpype.JInt, 1)([int(x) for x in mesh_sym_bnds]))
+                            state.common_features.append(
+                                {
+                                    "tag": stag,
+                                    "coupling": "MovingMeshSymmetry",
+                                    "type": "Symmetry",
+                                    "entities": list(mesh_sym_bnds),
+                                    "selected_entities": len(mesh_sym_bnds),
+                                }
+                            )
+                            state.recorder.record_common_feature(
+                                stag,
+                                "Symmetry",
+                                selection_mode="entities",
+                                entities=list(mesh_sym_bnds),
+                            )
+                        if mesh_fix_bnds:
+                            xtag = "fix_mm1"
+                            if xtag not in {str(t) for t in comp.common().tags()}:
+                                cfx = comp.common().create(xtag, "FixedBoundary")
+                                created_helpers.append(xtag)
+                            else:
+                                cfx = comp.common(xtag)
+                            cfx.selection().set(jpype.JArray(jpype.JInt, 1)([int(x) for x in mesh_fix_bnds]))
+                            state.common_features.append(
+                                {
+                                    "tag": xtag,
+                                    "coupling": "MovingMeshFixed",
+                                    "type": "FixedBoundary",
+                                    "entities": list(mesh_fix_bnds),
+                                    "selected_entities": len(mesh_fix_bnds),
+                                }
+                            )
+                            state.recorder.record_common_feature(
+                                xtag,
+                                "FixedBoundary",
+                                selection_mode="entities",
+                                entities=list(mesh_fix_bnds),
+                            )
+
                     existing = {str(t) for t in comp.multiphysics().tags()}
                     created = False
                     try:
                         mp = comp.multiphysics().create(tag, java_type, state.geom_tag)
                         created = tag not in existing
-                        for key, val in opts.items():
+                        for key, val in java_opts.items():
                             self._set_java_prop(mp, key, val, jpype)
-                        keys = tuple(k for k in opts if k.endswith("_physics"))
+                        if mp_entities and coupling != "ElectromechanicalForces":
+                            mp.selection().set(
+                                jpype.JArray(jpype.JInt, 1)([int(x) for x in mp_entities])
+                            )
+                        elif mp_entities and coupling == "ElectromechanicalForces":
+                            warnings.append(
+                                "ElectromechanicalForces automatically derives its domain selection "
+                                "from the intersection of Solid_physics and Electrostatics_physics; "
+                                "skipping manual mp.selection().set()."
+                            )
+                        keys = tuple(k for k in java_opts if k.endswith("_physics"))
                         observed = read_coupling(mp, keys)
                         for key in keys:
                             actual = observed["options"].get(key)
-                            if actual is not None and actual != opts[key]:
-                                raise ValueError(f"COMSOL did not bind {key} to '{opts[key]}'.")
+                            if actual is not None and actual != java_opts[key]:
+                                raise ValueError(f"COMSOL did not bind {key} to '{java_opts[key]}'.")
                         entry["options"] = {
                             **{k: v for k, v in opts.items() if k not in keys},
                             **observed["options"],
@@ -1490,9 +1738,11 @@ class LiveBackend:
                     except Exception:
                         if created:
                             self._safe_remove(comp.multiphysics(), tag)
+                        for htag in created_helpers:
+                            self._safe_remove(comp.common(), htag)
                         raise
 
-                    state.recorder.record_coupling(tag, java_type, opts)
+                    state.recorder.record_coupling(tag, java_type, java_opts, entities=mp_entities)
 
                 state.multiphysics.append(entry)
                 state.solved = False
@@ -1592,6 +1842,9 @@ class LiveBackend:
                         if spec.get("selection_name"):
                             loc.selection().named(spec["selection_name"])
                         elif spec.get("entities"):
+                            loc.selection().geom(
+                                state.geom_tag, int(spec.get("entity_dim", state.dim))
+                            )
                             loc.selection().set(
                                 jpype.JArray(jpype.JInt, 1)([int(x) for x in spec["entities"]])
                             )
@@ -1677,6 +1930,40 @@ class LiveBackend:
             {"model_id": model_id, "mesh": mesh_snapshot},
             next_steps=["Call model_preflight_check and then study_solve."],
         )
+
+    @staticmethod
+    def _ensure_fully_coupled_solver(j: Any, study_tag: str, jpype: Any) -> None:
+        """Switch a study's Stationary solver to FullyCoupled (required for GlobalEquations pull-in)."""
+        std = j.study(study_tag)
+        try:
+            std.createAutoSequences("all")
+        except Exception:
+            with suppress(Exception):
+                std.showAutoSequences("all")
+        for sol_tag in list(map(str, j.sol().tags())):
+            sol = j.sol(sol_tag)
+            try:
+                if str(sol.study()) != study_tag:
+                    continue
+            except Exception:
+                continue
+            for sf_tag in list(map(str, sol.feature().tags())):
+                sf = sol.feature(sf_tag)
+                if str(sf.getType()) != "Stationary":
+                    continue
+                sub_tags = {str(t) for t in sf.feature().tags()}
+                if "fc1" not in sub_tags:
+                    fc = sf.create("fc1", "FullyCoupled")
+                else:
+                    fc = sf.feature("fc1")
+                fc.active(True)
+                with suppress(Exception):
+                    fc.set("dtech", "hnlin")
+                with suppress(Exception):
+                    fc.set("maxiter", jpype.JInt(60))
+                if "se1" in sub_tags:
+                    with suppress(Exception):
+                        sf.feature("se1").active(False)
 
     @staticmethod
     def _apply_live_auxiliary_sweep(step: Any, sweep: dict[str, Any], jpype: Any) -> None:
@@ -1837,12 +2124,18 @@ class LiveBackend:
                     if not step_tags:
                         step = std.create("step1", java_type)
                     for key, val in effective_step_params.items():
+                        if key == "fully_coupled":
+                            continue
                         self._set_java_prop(step, key, val, jpype)
                     if norm_top_sweep is not None:
                         self._apply_live_auxiliary_sweep(step, norm_top_sweep, jpype)
                     elif prev_had_sweep and "useparam" not in effective_step_params:
                         step.set("useparam", "off")
-                    state.pymodel.solve(study_node)
+                    if effective_step_params.get("fully_coupled"):
+                        self._ensure_fully_coupled_solver(j, study_tag, jpype)
+                        std.run()
+                    else:
+                        state.pymodel.solve(study_node)
 
                     entry: dict[str, Any] = {
                         "study_tag": study_tag,

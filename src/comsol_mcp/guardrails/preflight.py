@@ -208,6 +208,76 @@ def _check_structural_physics(
             )
 
 
+def _check_electromechanics_physics(
+    physics: list[dict[str, Any]],
+    multiphysics: list[dict[str, Any]],
+    common_features: list[dict[str, Any]],
+    warnings: list[str],
+    blocking: list[str],
+) -> None:
+    phys_by_tag = {str(p.get("tag", "")): p for p in physics}
+    for phys in physics:
+        if phys.get("interface") == "Electrostatics":
+            for bc in phys.get("boundaries", []):
+                if bc.get("type") == "ForceCalculation":
+                    sel = bc.get("selection") or {}
+                    if sel.get("mode", "all") == "all":
+                        warnings.append(
+                            f"ForceCalculation '{bc.get('tag', 'fc1')}' selects all domains "
+                            "(air + solid), which causes Maxwell stress tensor contributions to "
+                            "cancel; restrict ForceCalculation to the solid/electrode domain(s)."
+                        )
+
+    has_deforming_common = any(
+        cf.get("type") == "DeformingDomain" or cf.get("coupling") == "DeformingDomain"
+        for cf in common_features
+    )
+    es_drive_types = {"ElectricPotential", "Ground", "DomainTerminal", "Terminal"}
+    solid_constraint_types = {
+        "Fixed",
+        "Roller",
+        "SimplySupported",
+        "SymmetrySolid",
+        "Displacement0",
+        "Displacement1",
+        "Displacement2",
+        "SpringFoundation1",
+        "SpringFoundation2",
+        "SpringFoundation3",
+        "RigidConnector",
+    }
+
+    for mp in multiphysics:
+        if mp.get("coupling") != "ElectromechanicalForces" or mp.get("active") is False:
+            continue
+        label = mp.get("tag", "<unknown>")
+        opts = mp.get("options") or {}
+        if not has_deforming_common and not opts.get("deforming_domains"):
+            warnings.append(
+                f"ElectromechanicalForces '{label}' has no Moving Mesh DeformingDomain on the "
+                "air/dielectric gap; electric field stays frozen at initial gap and misses "
+                "gap-closure stiffening / pull-in instability."
+            )
+        es_tag = str(opts.get("Electrostatics_physics", ""))
+        if es_tag in phys_by_tag:
+            es_types = _collect_feature_types(phys_by_tag[es_tag])
+            drive_count = sum(1 for t in es_types if t in es_drive_types)
+            if drive_count < 2:
+                warnings.append(
+                    f"ElectromechanicalForces '{label}' binds Electrostatics '{es_tag}' with "
+                    f"{drive_count} voltage/terminal/ground feature(s); add at least two "
+                    "(e.g. DomainTerminal + Ground)."
+                )
+        solid_tag = str(opts.get("Solid_physics", ""))
+        if solid_tag in phys_by_tag:
+            solid_types = set(_collect_feature_types(phys_by_tag[solid_tag]))
+            if not (solid_types & solid_constraint_types):
+                warnings.append(
+                    f"ElectromechanicalForces '{label}' binds SolidMechanics '{solid_tag}' "
+                    "without any structural constraint (Fixed, SymmetrySolid, Displacement2, etc.)."
+                )
+
+
 def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Scan model structure and physics-material consistency before solving.
 
@@ -304,6 +374,7 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
                     "NonIsothermalFlow",
                     "AcousticStructureBoundary",
                     "FluidStructureInteractionBC",
+                    "ElectromechanicalForces",
                 }
                 else warnings
             )
@@ -344,6 +415,14 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
                     "ElectrochemicalHeating coupling has no active electrochemistry or "
                     "electrolyzer physics interface."
                 )
+
+    _check_electromechanics_physics(
+        physics,
+        multiphysics,
+        list(model_tree.get("common_features") or []),
+        warnings,
+        blocking,
+    )
 
     mesh = model_tree.get("mesh", {})
     if not mesh.get("built"):

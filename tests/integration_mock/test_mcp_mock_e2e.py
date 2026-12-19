@@ -62,6 +62,8 @@ def test_mcp_surface_registration() -> None:
         "air_cathode_analyze",
         "pv_module_build",
         "pv_module_analyze",
+        "electrostatic_force_build",
+        "electrostatic_force_analyze",
     }
     assert tool_names == expected_tools
 
@@ -87,6 +89,7 @@ def test_mcp_surface_registration() -> None:
         "electrolyzer_simulation_workflow",
         "air_cathode_simulation_workflow",
         "pv_module_load_workflow",
+        "electrostatic_force_workflow",
     }
 
 

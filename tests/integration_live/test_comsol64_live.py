@@ -1424,3 +1424,49 @@ def test_live_air_cathode_build_and_analyze(
             compile(Path(artifacts["reproduce_script"]["path"]).read_text(encoding="utf-8"), topo, "exec")
         finally:
             live_backend.model_close(mid)
+
+
+def test_live_electrostatic_force_parallel_plate_and_pull_in(
+    live_backend: LiveBackend, tmp_path: Path
+) -> None:
+    from comsol_mcp.electrostatic_force import (
+        analyze_electrostatic_force,
+        build_electrostatic_force,
+    )
+
+    b_pp = build_electrostatic_force(
+        live_backend, "es_parallel_plate_3d", spec={"sweep_layers": 2}
+    )
+    assert b_pp["ok"] is True, b_pp
+    mid_pp = str(b_pp["data"]["model_id"])
+    try:
+        a_pp = analyze_electrostatic_force(
+            live_backend, mid_pp, sweep_values=[5.0, 10.0], output_dir=str(tmp_path / "pp")
+        )
+        assert a_pp["ok"] is True, a_pp
+        chk = a_pp["data"]["verification_checks"]
+        assert chk["passed"] is True and chk["max_fc_rel_error"] < 1e-6
+        assert chk["max_dntz_rel_error"] < 1e-6 and chk["max_untz_silent_trap_N"] == 0.0
+    finally:
+        live_backend.model_close(mid_pp)
+
+    b_pi = build_electrostatic_force(
+        live_backend,
+        "es_pull_in_2d",
+        spec={"pull_in_mode": "displacement_controlled", "include_moving_mesh": True},
+    )
+    assert b_pi["ok"] is True, b_pi
+    mid_pi = str(b_pi["data"]["model_id"])
+    try:
+        a_pi = analyze_electrostatic_force(
+            live_backend,
+            mid_pi,
+            sweep_values=[-0.30, -0.35, -0.37, -0.40, -0.45],
+            output_dir=str(tmp_path / "pull_in"),
+        )
+        assert a_pi["ok"] is True, a_pi
+        chk2 = a_pi["data"]["verification_checks"]
+        assert chk2["passed"] is True and chk2["fold_bifurcation_captured"] is True
+        assert abs(chk2["pull_in_voltage_V"] - 63.4868) / 63.4868 < 0.005
+    finally:
+        live_backend.model_close(mid_pi)

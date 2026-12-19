@@ -78,12 +78,15 @@ class BaseModelState:
     materials: list[dict[str, Any]] = field(default_factory=list)
     physics: dict[str, dict[str, Any]] = field(default_factory=dict)
     multiphysics: list[dict[str, Any]] = field(default_factory=list)
+    common_features: list[dict[str, Any]] = field(default_factory=list)
+    component_couplings: list[dict[str, Any]] = field(default_factory=list)
     mesh: dict[str, Any] = field(default_factory=lambda: {"built": False})
     studies: list[dict[str, Any]] = field(default_factory=list)
     solved: bool = False
     electrolyzer_meta: dict[str, Any] | None = None
     air_cathode_meta: dict[str, Any] | None = None
     pv_module_meta: dict[str, Any] | None = None
+    electrostatic_force_meta: dict[str, Any] | None = None
 
     def invalidate_mesh(self) -> None:
         self.mesh = {"built": False}
@@ -127,6 +130,8 @@ class BaseModelState:
             "materials": list(self.materials),
             "physics": list(self.physics.values()),
             "multiphysics": list(self.multiphysics),
+            "common_features": list(self.common_features),
+            "component_couplings": list(self.component_couplings),
             "mesh": dict(self.mesh),
             "studies": list(self.studies),
             "solved": self.solved,
@@ -137,4 +142,6 @@ class BaseModelState:
             tree["air_cathode_meta"] = dict(self.air_cathode_meta)
         if self.pv_module_meta is not None:
             tree["pv_module_meta"] = dict(self.pv_module_meta)
+        if self.electrostatic_force_meta is not None:
+            tree["electrostatic_force_meta"] = dict(self.electrostatic_force_meta)
         return tree

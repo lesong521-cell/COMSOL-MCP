@@ -223,20 +223,67 @@ class ScriptRecorder:
                     f"    {var} = {cvar}.create({feature_tag!r}, {feature_type!r}, {dim})",
                 ]
             )
-        if selection_mode is not None:
+        if selection_mode is not None and feature_type != "GlobalEquations":
             self._append_selection_lines(var, selection_mode, selection_name, entities)
         for key, val in properties.items():
             child, prop = boundary_property_target(feature_type, key)
             target = f"{var}.feature({child!r})" if child else var
             self.lines.append(f"{target}.set({prop!r}, {_format_java_value(val)})")
 
-    def record_coupling(self, tag: str, java_type: str, properties: dict[str, Any]) -> None:
+    def record_coupling(
+        self,
+        tag: str,
+        java_type: str,
+        properties: dict[str, Any],
+        *,
+        entities: list[int] | None = None,
+    ) -> None:
         var = safe_ident("mp", tag)
         self.lines.append(
             f"{var} = comp.multiphysics().create({tag!r}, {java_type!r}, {self.geom_tag!r})"
         )
         for key, val in properties.items():
             self.lines.append(f"{var}.set({key!r}, {_format_java_value(val)})")
+        if entities:
+            ints = [int(x) for x in entities]
+            self.lines.append(f"{var}.selection().set(jpype.JArray(jpype.JInt, 1)({ints!r}))")
+
+    def record_common_feature(
+        self,
+        tag: str,
+        java_type: str,
+        *,
+        selection_mode: str = "all",
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
+        properties: dict[str, Any] | None = None,
+    ) -> None:
+        var = safe_ident("cf", tag)
+        self.lines.append("comp.defineAllFrames(True)")
+        self.lines.append(
+            f"{var} = (comp.common({tag!r}) if {tag!r} in map(str, comp.common().tags()) "
+            f"else comp.common().create({tag!r}, {java_type!r}))"
+        )
+        self._append_selection_lines(var, selection_mode, selection_name, entities)
+        for key, val in (properties or {}).items():
+            self.lines.append(f"{var}.set({key!r}, {_format_java_value(val)})")
+
+    def record_component_coupling(
+        self,
+        tag: str,
+        kind: str,
+        *,
+        entity_dim: int = 0,
+        selection_mode: str = "entities",
+        entities: list[int] | None = None,
+    ) -> None:
+        var = safe_ident("cpl", tag)
+        self.lines.append(
+            f"{var} = (comp.cpl({tag!r}) if {tag!r} in map(str, comp.cpl().tags()) "
+            f"else comp.cpl().create({tag!r}, {kind!r}, {self.geom_tag!r}))"
+        )
+        self.lines.append(f"{var}.selection().geom({self.geom_tag!r}, {int(entity_dim)})")
+        self._append_selection_lines(var, selection_mode, None, entities)
 
     def record_thermal_expansion(
         self,
@@ -296,6 +343,8 @@ class ScriptRecorder:
                 self.lines.append(f"{lvar}.selection().named({spec['selection_name']!r})")
             elif spec.get("entities"):
                 ints = [int(x) for x in spec["entities"]]
+                edim = int(spec.get("entity_dim", self.dim))
+                self.lines.append(f"{lvar}.selection().geom({self.geom_tag!r}, {edim})")
                 self.lines.append(
                     f"{lvar}.selection().set(jpype.JArray(jpype.JInt, 1)({ints!r}))"
                 )
@@ -391,10 +440,30 @@ class ScriptRecorder:
                 ]
             )
             for key, val in (step_params or {}).items():
+                if key == "fully_coupled":
+                    continue
                 self.lines.append(f"step.set({key!r}, {_format_java_value(val)})")
             if auxiliary_sweep is not None:
                 self.lines.extend(self._format_auxiliary_sweep_lines("step", auxiliary_sweep))
-            self.lines.append("pymodel.solve(study_node)")
+            if (step_params or {}).get("fully_coupled"):
+                self.lines.extend(
+                    [
+                        "std.createAutoSequences('all')",
+                        "for _st in map(str, j.sol().tags()):",
+                        "    _sol = j.sol(_st)",
+                        f"    if str(_sol.study()) == {study_tag!r}:",
+                        "        for _ft in map(str, _sol.feature().tags()):",
+                        "            _sf = _sol.feature(_ft)",
+                        "            if str(_sf.getType()) == 'Stationary':",
+                        "                _subs = set(map(str, _sf.feature().tags()))",
+                        "                _fc = _sf.feature('fc1') if 'fc1' in _subs else _sf.create('fc1', 'FullyCoupled')",
+                        "                _fc.active(True)",
+                        "                if 'se1' in _subs: _sf.feature('se1').active(False)",
+                        "std.run()",
+                    ]
+                )
+            else:
+                self.lines.append("pymodel.solve(study_node)")
             return
 
         self.lines.extend(

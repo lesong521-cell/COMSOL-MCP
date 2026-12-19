@@ -323,6 +323,22 @@ class MockBackend:
             raise KeyError(f"Unknown model_id '{model_id}'")
         state.pv_module_meta = dict(meta)
 
+    def get_electrostatic_force_meta(self, model_id: str) -> dict[str, Any] | None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        return (
+            dict(state.electrostatic_force_meta)
+            if state.electrostatic_force_meta is not None
+            else None
+        )
+
+    def set_electrostatic_force_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        state.electrostatic_force_meta = dict(meta)
+
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         if model_id not in self._models:
             return self._missing_model(model_id)
@@ -951,6 +967,67 @@ class MockBackend:
             )
         except ValueError as exc:
             return err_response(str(exc))
+        if coupling in {"DeformingDomain", "MovingMeshSymmetry", "MovingMeshFixed"}:
+            if any(cf["tag"] == tag for cf in state.common_features):
+                return err_response(f"Duplicate common feature tag '{tag}'.")
+            sel_ents = opts.get("entities")
+            sel_name = opts.get("selection_name")
+            sel_mode = "entities" if sel_ents else ("named" if sel_name else "all")
+            cf_props = {
+                k: v
+                for k, v in opts.items()
+                if k not in {"entities", "selection_name", "selection_mode"}
+            }
+            cf_entry: dict[str, Any] = {
+                "tag": tag,
+                "coupling": coupling,
+                "type": java_type,
+                "selection_mode": sel_mode,
+                "entities": sel_ents,
+                "selected_entities": len(sel_ents) if sel_ents else None,
+                "properties": cf_props,
+            }
+            state.common_features.append(cf_entry)
+            state.recorder.record_common_feature(
+                tag,
+                java_type,
+                selection_mode=sel_mode,
+                selection_name=sel_name,
+                entities=sel_ents,
+                properties=cf_props,
+            )
+            state.solved = False
+            return ok_response(
+                {"model_id": model_id, "common_feature": cf_entry},
+                warnings=warnings,
+            )
+        if coupling == "ComponentCoupling":
+            if any(cp["tag"] == tag for cp in state.component_couplings):
+                return err_response(f"Duplicate component coupling tag '{tag}'.")
+            kind = str(opts["kind"])
+            edim = int(opts["entity_dim"])
+            sel_ents = opts.get("entities")
+            sel_mode = "entities" if sel_ents else "all"
+            cp_entry: dict[str, Any] = {
+                "tag": tag,
+                "kind": kind,
+                "entity_dim": edim,
+                "selection_mode": sel_mode,
+                "entities": sel_ents,
+            }
+            state.component_couplings.append(cp_entry)
+            state.recorder.record_component_coupling(
+                tag,
+                kind,
+                entity_dim=edim,
+                selection_mode=sel_mode,
+                entities=sel_ents,
+            )
+            state.solved = False
+            return ok_response(
+                {"model_id": model_id, "component_coupling": cp_entry},
+                warnings=warnings,
+            )
         if coupling == "ThermalExpansion":
             solid_tag = opts["solid_tag"]
             tref = str(opts.get("Tref", "293.15 [K]"))
@@ -969,7 +1046,72 @@ class MockBackend:
                 "(COMSOL 6.4 verified)."
             )
         else:
-            state.recorder.record_coupling(tag, java_type, opts)
+            helper_keys = {
+                "deforming_domains",
+                "mesh_symmetry_boundaries",
+                "mesh_fixed_boundaries",
+                "smoothing_type",
+                "entities",
+            }
+            java_opts = {k: v for k, v in opts.items() if k not in helper_keys}
+            mp_entities = opts.get("entities")
+            if coupling == "ElectromechanicalForces":
+                deforming_domains = opts.get("deforming_domains")
+                mesh_sym_bnds = opts.get("mesh_symmetry_boundaries")
+                mesh_fix_bnds = opts.get("mesh_fixed_boundaries")
+                smoothing_type = opts.get("smoothing_type")
+                if deforming_domains:
+                    cf_props = {"smoothingType": str(smoothing_type)} if smoothing_type else {}
+                    state.common_features.append(
+                        {
+                            "tag": "free1",
+                            "coupling": "DeformingDomain",
+                            "type": "DeformingDomain",
+                            "entities": list(deforming_domains),
+                            "selected_entities": len(deforming_domains),
+                            "properties": cf_props,
+                        }
+                    )
+                    state.recorder.record_common_feature(
+                        "free1",
+                        "DeformingDomain",
+                        selection_mode="entities",
+                        entities=list(deforming_domains),
+                        properties=cf_props,
+                    )
+                if mesh_sym_bnds:
+                    state.common_features.append(
+                        {
+                            "tag": "sym_mm1",
+                            "coupling": "MovingMeshSymmetry",
+                            "type": "Symmetry",
+                            "entities": list(mesh_sym_bnds),
+                            "selected_entities": len(mesh_sym_bnds),
+                        }
+                    )
+                    state.recorder.record_common_feature(
+                        "sym_mm1",
+                        "Symmetry",
+                        selection_mode="entities",
+                        entities=list(mesh_sym_bnds),
+                    )
+                if mesh_fix_bnds:
+                    state.common_features.append(
+                        {
+                            "tag": "fix_mm1",
+                            "coupling": "MovingMeshFixed",
+                            "type": "FixedBoundary",
+                            "entities": list(mesh_fix_bnds),
+                            "selected_entities": len(mesh_fix_bnds),
+                        }
+                    )
+                    state.recorder.record_common_feature(
+                        "fix_mm1",
+                        "FixedBoundary",
+                        selection_mode="entities",
+                        entities=list(mesh_fix_bnds),
+                    )
+            state.recorder.record_coupling(tag, java_type, java_opts, entities=mp_entities)
         entry = {"tag": tag, "coupling": coupling, "options": opts}
         if coupling != "ThermalExpansion":
             entry["java_type"] = java_type
@@ -1462,6 +1604,7 @@ class MockBackend:
             p.get("interface") == "DilutedSpecies" for p in state.physics.values()
         )
         is_pv = state.pv_module_meta is not None
+        is_es = state.electrostatic_force_meta is not None
         if state.dim == 1:
             x0, x1 = float(state.bounds[0]), float(state.bounds[1])
             xs = np.linspace(x0, x1, 41)
@@ -1507,6 +1650,69 @@ class MockBackend:
         params = dict(state.params)
         if params_override:
             params.update(params_override)
+
+        if is_es and (
+            key
+            in {
+                "v",
+                "es.v",
+                "es.norme",
+                "w",
+                "solid.disp",
+                "solid.mises",
+                "es.dntz",
+                "es.untz",
+                "solid.rfz",
+                "es.c11",
+                "es.intwe",
+                "es.we",
+                "vdc",
+            }
+            or key.startswith("es.force")
+        ):
+            es_m = self._resolve_electrostatic_force_metrics(state, params_override=params_override)
+            x0 = float(state.bounds[0])
+            x1 = float(state.bounds[1])
+            lx = max(x1 - x0, 1e-12)
+            ux = np.clip((coords[:, 0] - x0) / lx, 0.0, 1.0)
+            y0 = float(state.bounds[2]) if state.dim >= 2 else 0.0
+            y1 = float(state.bounds[3]) if state.dim >= 2 else 1.0
+            ly = max(y1 - y0, 1e-12)
+            uy = np.clip((coords[:, 1] - y0) / ly, 0.0, 1.0)
+            if state.dim == 3:
+                z0, z1 = float(state.bounds[4]), float(state.bounds[5])
+                uz = np.clip((coords[:, 2] - z0) / max(z1 - z0, 1e-12), 0.0, 1.0)
+            else:
+                uz = uy
+            if key in {"v", "es.v"}:
+                vals = es_m["voltage_V"] * uz
+            elif key == "es.norme":
+                vals = np.full(coords.shape[0], es_m["efield_V_m"], dtype=float)
+            elif key == "w":
+                vals = es_m["peak_disp_m"] * (ux**2 if es_m["topology"] == "es_cantilever_3d" else np.ones_like(ux))
+            elif key == "solid.disp":
+                vals = abs(es_m["peak_disp_m"]) * (ux**2 if es_m["topology"] == "es_cantilever_3d" else np.ones_like(ux))
+            elif key == "solid.mises":
+                vals = es_m["mises_Pa"] * (0.2 + 0.8 * (1.0 - ux))
+            elif key.startswith("es.force"):
+                vals = np.full(coords.shape[0], es_m["force_N"], dtype=float)
+            elif key == "es.dntz":
+                vals = np.full(coords.shape[0], es_m["force_density_Pa"], dtype=float)
+            elif key == "es.untz":
+                vals = np.zeros(coords.shape[0], dtype=float)
+            elif key == "solid.rfz":
+                vals = np.full(coords.shape[0], -es_m["force_density_Pa"], dtype=float)
+            elif key == "es.c11":
+                vals = np.full(coords.shape[0], es_m["capacitance_F"], dtype=float)
+            elif key == "es.intwe":
+                vals = np.full(coords.shape[0], es_m["energy_J"], dtype=float)
+            elif key == "es.we":
+                vals = np.full(coords.shape[0], es_m["energy_density_J_m3"], dtype=float)
+            elif key == "vdc":
+                vals = np.full(coords.shape[0], es_m["voltage_V"], dtype=float)
+            else:
+                vals = np.zeros(coords.shape[0], dtype=float)
+            return coords, vals
 
         if is_pv and key in {
             "w",
@@ -1755,16 +1961,53 @@ class MockBackend:
         est["rfz_density_Pa"] = est["applied_quarter_force_N"] / support_area
         return est
 
+    def _resolve_electrostatic_force_metrics(
+        self,
+        state: _MockModelState,
+        params_override: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        from comsol_mcp.electrostatic_force import estimate_electrostatic_force_response
+
+        meta = state.electrostatic_force_meta or {}
+        params = dict(state.params)
+        if params_override:
+            params.update(params_override)
+        sweep_param = str(meta.get("sweep_param", "V_app"))
+        sval = self._eval_expr_scalar(params.get(sweep_param), params)
+        if sval is None:
+            sval = float(meta.get("default_sweep_value", 10.0))
+        est = estimate_electrostatic_force_response(meta, sweep_value=float(sval))
+        roles = meta.get("roles") or {}
+        area = float(meta.get("geometry", {}).get("plate_area_m2", 1e-8))
+        int_ids = list(roles.get("interface_boundaries") or roles.get("top_fixed_boundaries") or [])
+        if int_ids:
+            meas = sum(
+                max(float(b.get("measure", 0.0)), 0.0)
+                for b in state.boundary_catalog
+                if int(b["id"]) in set(int(x) for x in int_ids)
+            )
+            if meas > 0.0:
+                area = meas
+        est["force_density_Pa"] = est["force_N"] / max(area, 1e-18)
+        est["energy_density_J_m3"] = est["energy_J"] / max(float(meta.get("geometry", {}).get("air_volume_m3", 1e-13)), 1e-24)
+        return est
+
     @staticmethod
     def _mock_unit_scale(expr: str, unit: str | None) -> float:
         if not unit:
             return 1.0
         u = unit.strip()
         k = expr.strip().lower()
-        if k in {"w", "solid.disp", "u", "v_disp"}:
-            return {"mm": 1e3, "um": 1e6, "µm": 1e6, "cm": 1e2, "m": 1.0}.get(u, 1.0)
+        if k in {"w", "v_disp", "solid.disp", "u"}:
+            return {"mm": 1e3, "um": 1e6, "µm": 1e6, "nm": 1e9, "cm": 1e2, "m": 1.0}.get(u, 1.0)
         if "sp1" in k or "mises" in k:
             return {"MPa": 1e-6, "kPa": 1e-3, "GPa": 1e-9, "Pa": 1.0}.get(u, 1.0)
+        if k.startswith("es.force"):
+            return {"uN": 1e6, "µN": 1e6, "nN": 1e9, "mN": 1e3, "N": 1.0}.get(u, 1.0)
+        if k == "es.c11":
+            return {"fF": 1e15, "pF": 1e12, "nF": 1e9, "F": 1.0, "fF/m": 1e15}.get(u, 1.0)
+        if k == "es.intwe":
+            return {"pJ": 1e12, "nJ": 1e9, "fJ": 1e15, "J": 1.0}.get(u, 1.0)
         return 1.0
 
     def field_evaluate(
@@ -1785,7 +2028,11 @@ class MockBackend:
         try:
             self._check_source(state, dataset_tag, solution_index)
             coords, vals = self._synthesize_field(state, expr, solution_index=solution_index)
-            scale = self._mock_unit_scale(expr, unit) if state.pv_module_meta is not None else 1.0
+            scale = (
+                self._mock_unit_scale(expr, unit)
+                if (state.pv_module_meta is not None or state.electrostatic_force_meta is not None)
+                else 1.0
+            )
             if scale != 1.0:
                 vals = vals * scale
             result = compute_field_stats_and_probes(coords, vals, points=points, stats_only=stats_only)
@@ -1925,7 +2172,11 @@ class MockBackend:
             and set(int(x) for x in selection.entities)
             == set(int(x) for x in (state.air_cathode_meta.get("roles", {}).get("cathode_entities") or []))
         )
-        pv_unit_scale = self._mock_unit_scale(expr, unit) if state.pv_module_meta is not None else 1.0
+        pv_unit_scale = (
+            self._mock_unit_scale(expr, unit)
+            if (state.pv_module_meta is not None or state.electrostatic_force_meta is not None)
+            else 1.0
+        )
         for frame_idx, frame in enumerate(frames):
             if is_air_c_cat:
                 override = None

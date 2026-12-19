@@ -487,19 +487,41 @@ def _parse_dmodel_xml(xml_text: str) -> dict[str, Any] | None:
             }
         )
 
-    # Multiphysics
+    # Multiphysics (COMSOL 6.x uses MultiphysicsCouplingList/MultiphysicsCoupling; older files may use MultiphysicsList)
     multiphysics: list[dict[str, Any]] = []
-    for mp_el in root.findall(".//MultiphysicsList/*"):
-        mtag = mp_el.attrib.get("tag", "").strip()
-        if not mtag:
-            continue
-        multiphysics.append(
-            {
+    seen_mp_tags: set[str] = set()
+    for xpath in (".//MultiphysicsList/*", ".//MultiphysicsCouplingList/*"):
+        for mp_el in root.findall(xpath):
+            mtag = mp_el.attrib.get("tag", "").strip()
+            if not mtag or mtag in seen_mp_tags:
+                continue
+            seen_mp_tags.add(mtag)
+            entry_mp: dict[str, Any] = {
                 "tag": mtag,
                 "type": mp_el.attrib.get("op", mp_el.tag),
                 "name": mp_el.attrib.get("name", mtag),
             }
-        )
+            mp_sel = _parse_selection_element(mp_el.find("selection"))
+            if mp_sel:
+                entry_mp["selection"] = mp_sel
+            multiphysics.append(entry_mp)
+
+    # Common features (Moving Mesh DeformingDomain / Symmetry / FixedBoundary, etc.)
+    common_features: list[dict[str, Any]] = []
+    for cf_el in root.findall(".//CommonList/CommonFeature"):
+        ctag = cf_el.attrib.get("tag", "").strip()
+        cop = cf_el.attrib.get("op", "").strip()
+        if not ctag or not cop or cop == "CommonInputDefault":
+            continue
+        entry_cf: dict[str, Any] = {
+            "tag": ctag,
+            "type": cop,
+            "name": cf_el.attrib.get("name", ctag),
+        }
+        cf_sel = _parse_selection_element(cf_el.find("selection"))
+        if cf_sel:
+            entry_cf["selection"] = cf_sel
+        common_features.append(entry_cf)
 
     # Meshes
     mesh_tags: set[str] = set()
@@ -583,6 +605,7 @@ def _parse_dmodel_xml(xml_text: str) -> dict[str, Any] | None:
         "physics": physics_short,
         "physics_details": physics_details,
         "multiphysics": multiphysics,
+        "common_features": common_features,
         "mesh_tags": sorted(mesh_tags),
         "mesh_details": mesh_details,
         "study_tags": sorted(study_tags),

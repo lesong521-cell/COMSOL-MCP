@@ -44,12 +44,44 @@ RECIPES = {
             ("heat_tag", "HeatTransfer", "Heat_physics"),
         ),
     ),
+    "ElectromechanicalForces": Recipe(
+        "ElectromechanicalForces",
+        (
+            ("solid_tag", "SolidMechanics", "Solid_physics"),
+            ("es_tag", "Electrostatics", "Electrostatics_physics"),
+        ),
+    ),
 }
 ALIASES = {
     "NonisothermalFlow": "NonIsothermalFlow",
     "AcousticStructure": "AcousticStructureBoundary",
     "ElectrochemicalHeat": "ElectrochemicalHeating",
+    "Electromechanics": "ElectromechanicalForces",
+    "ElectromechanicalInterface": "ElectromechanicalForces",
+    "ElectrostaticForce": "ElectromechanicalForces",
+    "MovingMeshDeformingDomain": "DeformingDomain",
+    "MovingMeshSymmetry": "MovingMeshSymmetry",
+    "MovingMeshFixed": "MovingMeshFixed",
 }
+
+COMMON_FEATURE_TYPES: dict[str, str] = {
+    "DeformingDomain": "DeformingDomain",
+    "MovingMeshSymmetry": "Symmetry",
+    "MovingMeshFixed": "FixedBoundary",
+}
+_VALID_SMOOTHING_TYPES: frozenset[str] = frozenset({"hyperelastic", "yeoh", "winslow", "laplace"})
+_VALID_CPL_KINDS: frozenset[str] = frozenset({"Average", "Integration", "Maximum", "Minimum"})
+
+
+def _validate_positive_int_list(value: Any, label: str) -> list[int]:
+    if not isinstance(value, list) or not value:
+        raise ValueError(f"{label} must be a non-empty list of positive entity IDs.")
+    out: list[int] = []
+    for item in value:
+        if isinstance(item, bool) or not isinstance(item, int) or item <= 0:
+            raise ValueError(f"{label} must contain positive integers (got {item!r}).")
+        out.append(item)
+    return out
 
 
 def resolve_coupling(
@@ -68,6 +100,39 @@ def resolve_coupling(
             raise ValueError(f"ThermalExpansion requires an existing SolidMechanics '{solid}'.")
         props["solid_tag"] = solid
         return name, name, props, warnings
+
+    if name in COMMON_FEATURE_TYPES:
+        java_type = COMMON_FEATURE_TYPES[name]
+        if "entities" in props and props["entities"] is not None:
+            props["entities"] = _validate_positive_int_list(props["entities"], f"{name}.entities")
+        if "selection_name" in props and props["selection_name"] is not None:
+            props["selection_name"] = validate_tag(str(props["selection_name"]), "selection_name")
+        if "smoothingType" in props and props["smoothingType"] is not None:
+            st = str(props["smoothingType"]).strip().lower()
+            if st not in _VALID_SMOOTHING_TYPES:
+                raise ValueError(
+                    f"Unsupported smoothingType '{props['smoothingType']}'. "
+                    f"Use one of {sorted(_VALID_SMOOTHING_TYPES)}."
+                )
+            props["smoothingType"] = st
+        return name, java_type, props, warnings
+
+    if name == "ComponentCoupling":
+        kind = str(props.get("kind", "Average")).strip()
+        if kind not in _VALID_CPL_KINDS:
+            raise ValueError(
+                f"Unsupported ComponentCoupling kind '{kind}'. Use one of {sorted(_VALID_CPL_KINDS)}."
+            )
+        edim = props.get("entity_dim", 0)
+        if isinstance(edim, bool) or not isinstance(edim, int) or edim not in (0, 1, 2, 3):
+            raise ValueError("ComponentCoupling entity_dim must be an integer in 0..3.")
+        if "entities" in props and props["entities"] is not None:
+            props["entities"] = _validate_positive_int_list(
+                props["entities"], "ComponentCoupling.entities"
+            )
+        props["kind"] = kind
+        props["entity_dim"] = edim
+        return name, kind, props, warnings
 
     recipe = RECIPES.get(name)
     if recipe is None:
@@ -129,6 +194,23 @@ def resolve_coupling(
         )
     if name == "AcousticStructureBoundary":
         warnings.append("Node creation only. Check the fluid-solid interface and study activation.")
+    if name == "ElectromechanicalForces":
+        for list_key in ("deforming_domains", "mesh_symmetry_boundaries", "mesh_fixed_boundaries", "entities"):
+            if list_key in props and props[list_key] is not None:
+                props[list_key] = _validate_positive_int_list(props[list_key], f"{name}.{list_key}")
+        if "smoothing_type" in props and props["smoothing_type"] is not None:
+            st = str(props["smoothing_type"]).strip().lower()
+            if st not in _VALID_SMOOTHING_TYPES:
+                raise ValueError(
+                    f"Unsupported smoothing_type '{props['smoothing_type']}'. "
+                    f"Use one of {sorted(_VALID_SMOOTHING_TYPES)}."
+                )
+            props["smoothing_type"] = st
+        if not props.get("deforming_domains"):
+            warnings.append(
+                "ElectromechanicalForces added without deforming_domains; ensure a Moving Mesh "
+                "DeformingDomain covers the air/dielectric gap."
+            )
     return name, recipe.java_type, props, warnings
 
 
@@ -141,6 +223,8 @@ def read_coupling(node: Any, expected: tuple[str, ...] = ()) -> dict[str, Any]:
         entry["active"] = bool(node.isActive())
         if entry["coupling"] == "FluidStructureInteractionBC":
             keys.update(("Fluid_physics", "Structure_physics", "CouplingType"))
+        elif entry["coupling"] == "ElectromechanicalForces":
+            keys.update(("Solid_physics", "Electrostatics_physics", "ElectromagneticStressTensor"))
         keys.update(str(k) for k in node.properties() if str(k).endswith("_physics"))
     except Exception:
         entry.setdefault("coupling", "loaded")

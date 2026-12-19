@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>Build, solve and inspect COMSOL Multiphysics® models with your AI assistant.</strong><br>
-  Try 26 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
+  Try 28 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
 </p>
 
 <p align="center">
@@ -230,6 +230,7 @@ Keep `.bak-*` backups when overwriting a model. Use SHA-256 digests and `model_f
 | [17 · Air cathode](examples/17_air_battery_cathode.py) | [Live and negative control](docs/verification/air-cathode.md) |
 | [18 · PM motor, turbine stator and disc brake](examples/18_industrial_gallery.py) | [Live 6.4 with installed tutorials](docs/verification/industrial.md) |
 | [19 · PV module mechanical load (IEC 61215 wind/snow + modal)](examples/19_pv_module_load.py) | [Mock / Live 6.4](docs/verification/pv-module-load.md) |
+| [20 · Electrostatic force, Moving Mesh & MEMS pull-in](examples/20_electrostatic_force.py) | [Mock / Live 6.4](docs/verification/electrostatic-force.md) |
 | [Java · Standalone Joule heating cross-check](examples/java/README.md) | Live 6.4 |
 
 ## Live verification results
@@ -237,6 +238,19 @@ Keep `.bak-*` backups when overwriting a model. Use SHA-256 digests and `model_f
 <p align="center">
   <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#electrolyzer">3D water electrolysis</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
 </p>
+
+### Electrostatic force & MEMS pull-in
+
+How accurately does an AI agent build coupled `Electrostatics` + `SolidMechanics` + Moving Mesh models without falling into silent COMSOL 6.4 API traps? Across three topologies in COMSOL 6.4.0.293, **3D parallel-plate** `ForceCalculation` and air-side Maxwell stress `es.dnTz` matched theory within **`7.09e-10`** (air) and **`1.37e-9`** (`SiO2`, $\varepsilon_r = 3.9$ via `ChargeConservationSolid`), while verifying the silent `es.unTz = 0.0 N` trap. On the **3D cantilever**, omitting `DeformingDomain` triggered a preflight warning, froze `es.C11` at `18.512 fF`, and underpredicted `6.1 V` deflection by **44.3%** (`-0.406 µm` vs `-0.729 µm`; `FreeTet` beam matches official `es.C11` within `0.48%`, deflection `15.0%` stiffer than official swept hex). On the **2D MEMS resonator**, warm-started `GlobalEquations` + `FullyCoupled` tracked the unstable post-pull-in branch (`-0.05 → -0.45`) in `35 s`, capturing **`Vpi = 63.3738 V @ vrel = -0.370`** (**`0.178%`** error vs official `63.4868 V`).
+
+<p align="center">
+  <a href="docs/images/es-cantilever-3d-native.png"><img src="docs/images/es-cantilever-3d-native.png" width="49%" alt="COMSOL 6.4 native 3D electrostatically actuated cantilever displacement at 6.1 V (10x deformed)"></a>
+  <a href="docs/images/es-pull-in-2d-native.png"><img src="docs/images/es-pull-in-2d-native.png" width="49%" alt="COMSOL 6.4 native 2D MEMS resonator pull-in peak displacement at 63.49 V"></a>
+</p>
+
+[![comsol-mcp 2D pull-in verification dashboard showing fold-bifurcation Vdc vs vrel curve, electrostatic force, electric energy, and peak von Mises stress](docs/images/es-pull-in-dashboard.png)](docs/images/es-pull-in-dashboard.png)
+
+[Reproduce example 20 & 8 guarded traps](docs/verification/electrostatic-force.md) · [Parallel-plate CSV](docs/verification/es-parallel-plate.csv) · [Cantilever CSV](docs/verification/es-cantilever-3d.csv) · [2D pull-in CSV](docs/verification/es-pull-in-2d.csv)
 
 ### PV module mechanical load (IEC 61215)
 

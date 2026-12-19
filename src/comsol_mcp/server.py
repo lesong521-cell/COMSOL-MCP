@@ -23,6 +23,7 @@ from comsol_mcp.backends.postprocess import model_tree_fingerprint
 from comsol_mcp.backends.protocol import ComsolBackend
 from comsol_mcp.config import ComsolMcpConfig
 from comsol_mcp.electrolyzer import analyze_electrolyzer, build_electrolyzer
+from comsol_mcp.electrostatic_force import analyze_electrostatic_force, build_electrostatic_force
 from comsol_mcp.guardrails.couplings import RECIPES
 from comsol_mcp.guardrails.preflight import run_preflight
 from comsol_mcp.guardrails.registry import export_verified_tags_doc
@@ -39,6 +40,8 @@ from comsol_mcp.models import (
     BoundarySelection,
     ElectrolyzerSpec,
     ElectrolyzerTopology,
+    ElectrostaticForceSpec,
+    ElectrostaticForceTopology,
     LocalSizeSpec,
     PvModuleSpec,
     PvModuleTopology,
@@ -828,6 +831,56 @@ def create_server(
             workspace_dir=cfg.workspace_dir,
         )
 
+    @mcp.tool(
+        description=(
+            "Build a COMSOL 6.4-verified electrostatic force or MEMS pull-in model in one call: "
+            "`es_parallel_plate_3d` (4-way analytical/Maxwell/reaction benchmark with swept mesh), "
+            "`es_cantilever_3d` (half-symmetry 3D electrostatically actuated cantilever matching "
+            "the official COMSOL tutorial), or `es_pull_in_2d` (2D doubly-clamped MEMS resonator "
+            "with GlobalEquations displacement-controlled fold-bifurcation tracking). "
+            "Automatically configures defineAllFrames(True), DeformingDomain moving mesh, "
+            "DomainTerminal, ForceCalculation, ElectromechanicalForces, and preflight checks."
+        )
+    )
+    def electrostatic_force_build(
+        topology: ElectrostaticForceTopology = "es_parallel_plate_3d",
+        name: str | None = None,
+        params: ElectrostaticForceSpec | None = None,
+    ) -> dict[str, Any]:
+        return build_electrostatic_force(
+            active_backend,
+            topology=topology,
+            name=name,
+            spec=params,
+        )
+
+    @mcp.tool(
+        description=(
+            "Solve a coupled electrostatic force or MEMS pull-in sweep (`Stationary` auxiliary "
+            "sweep with continuation and geometric nonlinearity), run 4-way verification checks "
+            "(analytical vs `ForceCalculation` vs air-side `es.dnTz` vs mechanical `solid.RFz` "
+            "plus `es.unTz=0` silent-trap detection) or capture exact fold-bifurcation pull-in "
+            "voltage `V_pi`, and export CSV, verification curves, light-theme dashboard PNG, and "
+            "standalone Python replay script."
+        )
+    )
+    def electrostatic_force_analyze(
+        model_id: str,
+        sweep_values: list[float] | None = None,
+        study_tag: str = "std1",
+        output_dir: str | None = None,
+        export_dashboard: bool = True,
+    ) -> dict[str, Any]:
+        return analyze_electrostatic_force(
+            active_backend,
+            model_id=model_id,
+            sweep_values=sweep_values,
+            study_tag=study_tag,
+            output_dir=output_dir,
+            export_dashboard=export_dashboard,
+            workspace_dir=cfg.workspace_dir,
+        )
+
     @mcp.resource("comsol://api/capabilities", mime_type="application/json")
     def capabilities_resource() -> str:
         """Static project evidence. Use doctor to check local installations and licenses."""
@@ -866,6 +919,12 @@ def create_server(
                             "SolidMechanics + FreeQuad/Sweep hexahedral mesh + geometricNonlinearity continuation (pv_glass_plate_3d, pv_laminate_3d, pv_framed_3d)",
                             "Navier Kirchhoff plate benchmark + linear vs geometrically nonlinear membrane-stiffening control + 5-layer Glass/EVA/Si/EVA/Backsheet & Dual-Glass & Framed 4-clamp IEC 61215 sweeps (+5400/-2400 Pa)",
                             "Static force equilibrium via IntSurface(solid.RFz), layer-scoped MaxVolume(solid.sp1/solid.mises), and Eigenfrequency modal checks",
+                        ],
+                        "electrostatic_force_benchmarks": [
+                            "Electrostatics + SolidMechanics + Moving Mesh (DeformingDomain/Symmetry with defineAllFrames(True)) + ElectromechanicalForces",
+                            "es_parallel_plate_3d 4-way check (analytical vs ForceCalculation vs es.dnTz vs solid.RFz) + es.unTz=0 silent-trap check",
+                            "es_cantilever_3d vs official electrostatically_actuated_cantilever.mph + no-moving-mesh negative control",
+                            "es_pull_in_2d GlobalEquations fold-bifurcation pull-in tracking vs official biased_resonator_2d_pull_in.mph",
                         ],
                         "flow_control_comparison": ["NonIsothermalFlow"],
                         "imported_transient_models": ["FluidStructureInteractionBC (MEMS, ALE)"],
@@ -1054,6 +1113,26 @@ def create_server(
             "include_eigenfrequency=True, output_dir=...)` to solve the geometrically nonlinear load ramp "
             "and eigenmodes, verify `solid.RFz` static force equilibrium, inspect per-layer peak principal "
             "stresses (glass, silicon cell, Al 6063 frame) and safety factors, and export CSV/PNG/script."
+        )
+
+    @mcp.prompt(
+        description="Fast 2-step workflow for COMSOL 6.4 electrostatic force, Moving Mesh electromechanics, and MEMS pull-in voltage tracking."
+    )
+    def electrostatic_force_workflow(
+        topology: str = "es_pull_in_2d",
+        goal: str = "Compute electrostatic force, 4-way Maxwell/reaction verification, and exact MEMS pull-in voltage",
+    ) -> str:
+        return (
+            f"Run the electrostatic force simulation workflow for goal: {goal}\n"
+            "1. Call `comsol_doctor` to verify backend/release and MEMS / AC/DC modules.\n"
+            f"2. Call `electrostatic_force_build(topology='{topology}', params={{...}})` "
+            "(`es_parallel_plate_3d`, `es_cantilever_3d`, or `es_pull_in_2d` with "
+            "`pull_in_mode='displacement_controlled'` or `'voltage_sweep'`, `include_moving_mesh=True`) "
+            "to enable `defineAllFrames(True)`, build Moving Mesh `DeformingDomain`, `DomainTerminal`, "
+            "`ForceCalculation`, `ElectromechanicalForces`, and run `model_preflight_check`.\n"
+            "3. Call `electrostatic_force_analyze(model_id=..., sweep_values=[...], output_dir=...)` "
+            "to solve the coupled sweep, verify `es.Forcez_*` / `es.dnTz` / `solid.RFz` / `es.intWe` "
+            "(or capture exact pull-in `V_pi` via `GlobalEquations`), and export CSV/PNG/dashboard/script."
         )
 
     mcp._comsol_config = replace(cfg)

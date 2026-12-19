@@ -210,7 +210,7 @@ def _render_ops_lines(
             ptag = str(op["physics_tag"])
             ftag = str(op["feature_tag"])
             ftype = str(op["feature_type"])
-            fdim = int(op["dim"])
+            fdim = -1 if ftype == "GlobalEquations" else int(op["dim"])
             mode = str(op.get("mode", "upsert"))
             parent = op.get("parent_feature")
             cvar = safe_ident("bcont", ptag, ftag, str(idx))
@@ -235,7 +235,7 @@ def _render_ops_lines(
             sel_mode = op.get("selection_mode")
             sel_name = op.get("selection_name")
             sel_ents = op.get("entities")
-            if sel_mode is not None:
+            if sel_mode is not None and ftype != "GlobalEquations":
                 lines.extend(_selection_lines(bvar, sel_mode, sel_name, sel_ents, indent=indent))
             for k, v in (op.get("properties") or {}).items():
                 child, prop = boundary_property_target(ftype, str(k))
@@ -286,7 +286,54 @@ def _render_ops_lines(
                 )
                 for k, v in (op.get("properties") or {}).items():
                     lines.append(f"{indent}{mvar}.set({java_string(str(k))}, {java_value(v)});")
-                lines.append(f"{indent}{mvar}.selection().all();")
+                mp_entities = op.get("entities")
+                if str(op.get("coupling")) != "ElectromechanicalForces":
+                    if isinstance(mp_entities, list) and mp_entities:
+                        ints = ", ".join(str(int(x)) for x in mp_entities)
+                        lines.append(f"{indent}{mvar}.selection().set(new int[]{{{ints}}});")
+                    else:
+                        lines.append(f"{indent}{mvar}.selection().all();")
+        elif kind == "common_feature":
+            tag = str(op["tag"])
+            java_type = str(op["java_type"])
+            cvar = safe_ident("cf", tag, str(idx))
+            lines.append(f"{indent}comp.defineAllFrames(true);")
+            lines.append(
+                f"{indent}CommonFeature {cvar} = Arrays.asList(comp.common().tags()).contains({java_string(tag)}) "
+                f"? comp.common({java_string(tag)}) "
+                f": comp.common().create({java_string(tag)}, {java_string(java_type)});"
+            )
+            lines.extend(
+                _selection_lines(
+                    cvar,
+                    op.get("selection_mode", "all"),
+                    op.get("selection_name"),
+                    op.get("entities"),
+                    indent=indent,
+                )
+            )
+            for k, v in (op.get("properties") or {}).items():
+                lines.append(f"{indent}{cvar}.set({java_string(str(k))}, {java_value(v)});")
+        elif kind == "component_coupling":
+            tag = str(op["tag"])
+            ckind = str(op["kind"])
+            edim = int(op.get("entity_dim", 0))
+            cpvar = safe_ident("cpl", tag, str(idx))
+            lines.append(
+                f"{indent}ComponentCoupling {cpvar} = Arrays.asList(comp.cpl().tags()).contains({java_string(tag)}) "
+                f"? comp.cpl({java_string(tag)}) "
+                f": comp.cpl().create({java_string(tag)}, {java_string(ckind)}, {java_string(geom_tag)});"
+            )
+            lines.append(f"{indent}{cpvar}.selection().geom({java_string(geom_tag)}, {edim});")
+            lines.extend(
+                _selection_lines(
+                    cpvar,
+                    op.get("selection_mode", "entities"),
+                    op.get("selection_name"),
+                    op.get("entities"),
+                    indent=indent,
+                )
+            )
         elif kind == "mesh_build":
             mtag = str(op.get("mesh_tag", "mesh1"))
             msvar = safe_ident("mesh", mtag, str(idx))
@@ -312,6 +359,8 @@ def _render_ops_lines(
                     lines.append(f"{indent}{lvar}.selection().named({java_string(str(spec['selection_name']))});")
                 elif spec.get("entities"):
                     ints = ", ".join(str(int(x)) for x in spec["entities"])
+                    edim = int(spec.get("entity_dim", dim))
+                    lines.append(f"{indent}{lvar}.selection().geom({java_string(geom_tag)}, {edim});")
                     lines.append(f"{indent}{lvar}.selection().set(new int[]{{{ints}}});")
             el_type = str(op.get("element_type", "FreeTet"))
             method = str(op.get("method", "free"))

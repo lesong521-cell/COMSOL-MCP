@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>用 AI 助手构建并求解 COMSOL 模型。</strong><br>
-  无需许可证即可试用 26 个工具。连接已授权的工作站后，可导出场数据与模型源码。
+  无需许可证即可试用 28 个工具。连接已授权的工作站后，可导出场数据与模型源码。
 </p>
 
 <p align="center">
@@ -230,6 +230,7 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 | [17 · 空气电池阴极](examples/17_air_battery_cathode.py) | [真机与负对照](docs/verification/air-cathode.md) |
 | [18 · 永磁电机、涡轮静叶与盘式制动器](examples/18_industrial_gallery.py) | [真机 6.4，需自带教程模型](docs/verification/industrial.md#中文说明) |
 | [19 · 光伏组件载荷仿真（IEC 61215 风雪大挠度与模态）](examples/19_pv_module_load.py) | [Mock / 真机 6.4](docs/verification/pv-module-load.md#中文说明) |
+| [20 · 静电力、动网格与 MEMS 吸合电压仿真](examples/20_electrostatic_force.py) | [Mock / 真机 6.4](docs/verification/electrostatic-force.md#中文说明) |
 | [Java · 独立复算焦耳热](examples/java/README.md#中文说明) | 真机 6.4 |
 
 ## 真机验证结果
@@ -237,6 +238,19 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 <p align="center">
   <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a> · <a href="#electrolyzer">三维水电解槽</a> · <a href="#wave-optics">波动光学&nbsp;9/9</a>
 </p>
+
+### 静电力与 MEMS 吸合电压仿真
+
+AI 助手如何稳定构建 `Electrostatics` + `SolidMechanics` + 动网格耦合模型，并避开 COMSOL 6.4 的静默 API 陷阱？COMSOL 6.4.0.293 实测覆盖三大拓扑：**3D 平行板** `ForceCalculation` 与空气侧麦克斯韦应力 `es.dnTz` 误差仅 **`7.09e-10`**（空气）/ **`1.37e-9`**（`SiO2`，经 `ChargeConservationSolid` 精确 `3.9000×` 缩放），并拦截 `es.unTz = 0.0 N` 静默归零陷阱；**3D 悬臂梁**漏加 `DeformingDomain` 时 preflight 自动告警、电容死锁且位移低估 **`44.3%`**（`-0.406 µm` vs `-0.729 µm`；`FreeTet` 模型 `es.C11` 与官方偏差 `0.48%`，位移偏硬 `15.0%`）；**2D MEMS 谐振器**借助两步暖启动 `GlobalEquations` + `FullyCoupled` 在 `35 s` 内追踪 `-0.05 → -0.45`（含失稳后半支），吸合拐点 **`Vpi = 63.3738 V @ vrel = -0.370`**，与官方 `63.4868 V` 误差仅 **`0.178%`**。
+
+<p align="center">
+  <a href="docs/images/es-cantilever-3d-native.png"><img src="docs/images/es-cantilever-3d-native.png" width="49%" alt="COMSOL 6.4 原生导出 3D 静电驱动悬臂梁 6.1 V 位移场（10 倍变形）"></a>
+  <a href="docs/images/es-pull-in-2d-native.png"><img src="docs/images/es-pull-in-2d-native.png" width="49%" alt="COMSOL 6.4 原生导出 2D MEMS 谐振器吸合峰值位移场（63.49 V）"></a>
+</p>
+
+[![comsol-mcp 2D MEMS 吸合电压验证看板：折叠分岔 Vdc-vrel 曲线、静电力、电场能量与峰值 von Mises 应力](docs/images/es-pull-in-dashboard.png)](docs/images/es-pull-in-dashboard.png)
+
+[复现示例 20 与 8 项自动防护陷阱](docs/verification/electrostatic-force.md#中文说明) · [平行板四路 CSV](docs/verification/es-parallel-plate.csv) · [悬臂梁 CSV](docs/verification/es-cantilever-3d.csv) · [2D 吸合 CSV](docs/verification/es-pull-in-2d.csv)
 
 ### 光伏组件机械载荷（IEC 61215）
 

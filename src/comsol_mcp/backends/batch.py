@@ -882,6 +882,24 @@ class BatchBackend:
                 raise KeyError(f"Unknown model_id '{model_id}'")
             state.pv_module_meta = dict(meta)
 
+    def get_electrostatic_force_meta(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            return (
+                dict(state.electrostatic_force_meta)
+                if state.electrostatic_force_meta is not None
+                else None
+            )
+
+    def set_electrostatic_force_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            state.electrostatic_force_meta = dict(meta)
+
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         try:
             script = self.get_model_script(model_id)
@@ -1557,6 +1575,188 @@ class BatchBackend:
                     )
                 except ValueError as exc:
                     return err_response(str(exc))
+                if recipe_name in {"DeformingDomain", "MovingMeshSymmetry", "MovingMeshFixed"}:
+                    sel_ents = properties.get("entities")
+                    sel_name = properties.get("selection_name")
+                    sel_mode = "entities" if sel_ents else ("named" if sel_name else "all")
+                    cf_props = {
+                        k: v
+                        for k, v in properties.items()
+                        if k not in {"entities", "selection_name", "selection_mode"}
+                    }
+                    cf_entry: dict[str, Any] = {
+                        "tag": tag,
+                        "coupling": recipe_name,
+                        "type": java_type,
+                        "selection_mode": sel_mode,
+                        "entities": sel_ents,
+                        "selected_entities": len(sel_ents) if sel_ents else None,
+                        "properties": cf_props,
+                    }
+                    state.common_features.append(cf_entry)
+                    self._record_op(
+                        state,
+                        {
+                            "op": "common_feature",
+                            "tag": tag,
+                            "java_type": java_type,
+                            "selection_mode": sel_mode,
+                            "selection_name": sel_name,
+                            "entities": sel_ents,
+                            "properties": cf_props,
+                        },
+                    )
+                    state.recorder.record_common_feature(
+                        tag,
+                        java_type,
+                        selection_mode=sel_mode,
+                        selection_name=sel_name,
+                        entities=sel_ents,
+                        properties=cf_props,
+                    )
+                    state.solved = False
+                    state.dirty_since_solve = True
+                    state.dirty_since_save = True
+                    return ok_response(
+                        {"model_id": model_id, "common_feature": cf_entry},
+                        warnings=mp_warnings,
+                    )
+                if recipe_name == "ComponentCoupling":
+                    kind = str(properties["kind"])
+                    edim = int(properties["entity_dim"])
+                    sel_ents = properties.get("entities")
+                    sel_mode = "entities" if sel_ents else "all"
+                    cp_entry: dict[str, Any] = {
+                        "tag": tag,
+                        "kind": kind,
+                        "entity_dim": edim,
+                        "selection_mode": sel_mode,
+                        "entities": sel_ents,
+                    }
+                    state.component_couplings.append(cp_entry)
+                    self._record_op(
+                        state,
+                        {
+                            "op": "component_coupling",
+                            "tag": tag,
+                            "kind": kind,
+                            "entity_dim": edim,
+                            "selection_mode": sel_mode,
+                            "entities": sel_ents,
+                        },
+                    )
+                    state.recorder.record_component_coupling(
+                        tag,
+                        kind,
+                        entity_dim=edim,
+                        selection_mode=sel_mode,
+                        entities=sel_ents,
+                    )
+                    state.solved = False
+                    state.dirty_since_solve = True
+                    state.dirty_since_save = True
+                    return ok_response(
+                        {"model_id": model_id, "component_coupling": cp_entry},
+                        warnings=mp_warnings,
+                    )
+                helper_keys = {
+                    "deforming_domains",
+                    "mesh_symmetry_boundaries",
+                    "mesh_fixed_boundaries",
+                    "smoothing_type",
+                    "entities",
+                }
+                java_props = {k: v for k, v in properties.items() if k not in helper_keys}
+                mp_entities = properties.get("entities")
+                if recipe_name == "ElectromechanicalForces":
+                    deforming_domains = properties.get("deforming_domains")
+                    mesh_sym_bnds = properties.get("mesh_symmetry_boundaries")
+                    mesh_fix_bnds = properties.get("mesh_fixed_boundaries")
+                    smoothing_type = properties.get("smoothing_type")
+                    if deforming_domains:
+                        cf_props = {"smoothingType": str(smoothing_type)} if smoothing_type else {}
+                        state.common_features.append(
+                            {
+                                "tag": "free1",
+                                "coupling": "DeformingDomain",
+                                "type": "DeformingDomain",
+                                "entities": list(deforming_domains),
+                                "selected_entities": len(deforming_domains),
+                                "properties": cf_props,
+                            }
+                        )
+                        self._record_op(
+                            state,
+                            {
+                                "op": "common_feature",
+                                "tag": "free1",
+                                "java_type": "DeformingDomain",
+                                "selection_mode": "entities",
+                                "entities": list(deforming_domains),
+                                "properties": cf_props,
+                            },
+                        )
+                        state.recorder.record_common_feature(
+                            "free1",
+                            "DeformingDomain",
+                            selection_mode="entities",
+                            entities=list(deforming_domains),
+                            properties=cf_props,
+                        )
+                    if mesh_sym_bnds:
+                        state.common_features.append(
+                            {
+                                "tag": "sym_mm1",
+                                "coupling": "MovingMeshSymmetry",
+                                "type": "Symmetry",
+                                "entities": list(mesh_sym_bnds),
+                                "selected_entities": len(mesh_sym_bnds),
+                            }
+                        )
+                        self._record_op(
+                            state,
+                            {
+                                "op": "common_feature",
+                                "tag": "sym_mm1",
+                                "java_type": "Symmetry",
+                                "selection_mode": "entities",
+                                "entities": list(mesh_sym_bnds),
+                                "properties": {},
+                            },
+                        )
+                        state.recorder.record_common_feature(
+                            "sym_mm1",
+                            "Symmetry",
+                            selection_mode="entities",
+                            entities=list(mesh_sym_bnds),
+                        )
+                    if mesh_fix_bnds:
+                        state.common_features.append(
+                            {
+                                "tag": "fix_mm1",
+                                "coupling": "MovingMeshFixed",
+                                "type": "FixedBoundary",
+                                "entities": list(mesh_fix_bnds),
+                                "selected_entities": len(mesh_fix_bnds),
+                            }
+                        )
+                        self._record_op(
+                            state,
+                            {
+                                "op": "common_feature",
+                                "tag": "fix_mm1",
+                                "java_type": "FixedBoundary",
+                                "selection_mode": "entities",
+                                "entities": list(mesh_fix_bnds),
+                                "properties": {},
+                            },
+                        )
+                        state.recorder.record_common_feature(
+                            "fix_mm1",
+                            "FixedBoundary",
+                            selection_mode="entities",
+                            entities=list(mesh_fix_bnds),
+                        )
                 entry = {
                     "tag": tag,
                     "coupling": recipe_name,
@@ -1570,10 +1770,11 @@ class BatchBackend:
                         "tag": tag,
                         "coupling": recipe_name,
                         "java_type": java_type,
-                        "properties": properties,
+                        "properties": java_props,
+                        "entities": mp_entities,
                     },
                 )
-                state.recorder.record_coupling(tag, java_type, properties)
+                state.recorder.record_coupling(tag, java_type, java_props, entities=mp_entities)
 
             state.solved = False
             state.dirty_since_solve = True

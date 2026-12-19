@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-19
+
+### Added
+- **Electrostatic Force, Moving Mesh & MEMS Pull-In Simulation (COMSOL 6.4 Verified)**:
+  - New `electrostatic_force.py`, `electrostatic_force_build`, `electrostatic_force_analyze`, and `electrostatic_force_workflow` prompt (28 tools, 6 prompts total) covering `es_parallel_plate_3d` (4-way Maxwell stress / `ForceCalculation` / virtual-work / `solid.RFz` cross-check + dielectric `SiO2` scaling), `es_cantilever_3d` (coupled electromechanics + Moving Mesh negative control), and `es_pull_in_2d` (displacement-controlled fold-bifurcation pull-in tracking via 2-step warm start + `GlobalEquations` + `FullyCoupled`).
+  - Core COMSOL 6.4 electromechanics & Moving Mesh upgrades across `registry.py`, `couplings.py`, `preflight.py`, `mph_inspector.py`, `LiveBackend`, `MockBackend`, `BatchBackend`, `codegen.py`, and `java_codegen.py`: `comp.defineAllFrames(True)` + 2-arg `DeformingDomain` / `MovingMeshSymmetry` / `MovingMeshFixed`, `ComponentCoupling`, `ElectromechanicalForces` (auto-stripping helper keys and skipping read-only `.selection().set()`), `Electrostatics` features (`DomainTerminal`, `Terminal`, `ForceCalculation`, `ChargeConservationSolid`, `FreeSpace`, `SymmetryPlane`, `GlobalEquations` auto-routed to `dim=-1`), `local_refinements` entity-dimension binding, `_ensure_fully_coupled_solver` (`dtech="hnlin"`), 3 MEMS material presets (`polysilicon`, `silicon_nitride`, `silicon_dioxide`), and preflight checks flagging missing `DeformingDomain` or `ForceCalculation` traps.
+  - [Example 20](examples/20_electrostatic_force.py), [electrostatic force verification report](docs/verification/electrostatic-force.md) with 8 live COMSOL 6.4.0.293 CSVs (`7.09e-10` air-gap error, `1.37e-9` `SiO2` error, `es.unTz = 0.0 N` silent trap check, `-44.3%` cantilever negative control, and `63.3738 V` pull-in vs official `63.4868 V`, `0.178%` err), native COMSOL renders, dashboards, offline unit tests (`tests/unit/test_electrostatic_force.py`), and live test `test_live_electrostatic_force_parallel_plate_and_pull_in`.
+
 ## [0.8.3] - 2026-12-18
 
 ### Added

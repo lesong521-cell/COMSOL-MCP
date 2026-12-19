@@ -251,6 +251,67 @@ class PvModuleSpec(BaseModel):
         return self
 
 
+ElectrostaticForceTopology = Literal[
+    "es_parallel_plate_3d",
+    "es_cantilever_3d",
+    "es_pull_in_2d",
+]
+ElectrostaticForcePullInMode = Literal["displacement_controlled", "voltage_sweep"]
+
+
+class ElectrostaticForceSpec(BaseModel):
+    """Typed parameter specification for COMSOL 6.4 electrostatic force & MEMS pull-in simulation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # 3D parallel-plate benchmark parameters
+    plate_length_m: float = Field(default=100e-6, gt=1e-6, le=0.5, allow_inf_nan=False)
+    plate_width_m: float = Field(default=100e-6, gt=1e-6, le=0.5, allow_inf_nan=False)
+    plate_thickness_m: float = Field(default=5e-6, gt=0.1e-6, le=0.05, allow_inf_nan=False)
+    air_gap_m: float = Field(default=10e-6, gt=0.05e-6, le=0.05, allow_inf_nan=False)
+    dielectric_relative_permittivity: float = Field(default=1.0, ge=1.0, le=1000.0, allow_inf_nan=False)
+    voltage_V: float = Field(default=10.0, gt=0.0, le=1e5, allow_inf_nan=False)
+
+    # 3D electrostatically actuated cantilever parameters (official cantilever.mph defaults)
+    beam_length_m: float = Field(default=300e-6, gt=1e-6, le=0.1, allow_inf_nan=False)
+    beam_width_m: float = Field(default=20e-6, gt=0.5e-6, le=0.05, allow_inf_nan=False)
+    beam_thickness_m: float = Field(default=2e-6, gt=0.05e-6, le=0.01, allow_inf_nan=False)
+    cantilever_gap_m: float = Field(default=2e-6, gt=0.05e-6, le=0.01, allow_inf_nan=False)
+    air_pad_x_m: float = Field(default=20e-6, gt=1e-6, le=0.05, allow_inf_nan=False)
+    air_pad_y_m: float = Field(default=30e-6, gt=1e-6, le=0.05, allow_inf_nan=False)
+    air_height_m: float = Field(default=24e-6, gt=2e-6, le=0.05, allow_inf_nan=False)
+
+    # 2D biased resonator pull-in parameters (official biased_resonator_2d_pull_in.mph defaults)
+    resonator_half_length_m: float = Field(default=22.5e-6, gt=1e-6, le=0.01, allow_inf_nan=False)
+    resonator_thickness_m: float = Field(default=2.0e-6, gt=0.05e-6, le=0.005, allow_inf_nan=False)
+    electrode_half_length_m: float = Field(default=10.0e-6, gt=0.5e-6, le=0.01, allow_inf_nan=False)
+    resonator_gap_m: float = Field(default=0.1985e-6, gt=1e-8, le=1e-3, allow_inf_nan=False)
+    pull_in_mode: ElectrostaticForcePullInMode = "displacement_controlled"
+
+    # Optional mechanical material overrides
+    youngs_modulus_Pa: float | None = Field(default=None, gt=1e5, le=1e13, allow_inf_nan=False)
+    poissons_ratio: float | None = Field(default=None, gt=0.0, lt=0.5, allow_inf_nan=False)
+    density_kg_m3: float | None = Field(default=None, gt=10.0, le=5e4, allow_inf_nan=False)
+
+    # Numerical & coupling controls
+    include_moving_mesh: bool = True
+    geometric_nonlinearity: bool = True
+    mesh_preset: Literal["coarse", "normal", "fine", "finer"] = "normal"
+    sweep_layers: int = Field(default=3, ge=1, le=8)
+
+    @model_validator(mode="after")
+    def check_electrostatic_geometry(self) -> ElectrostaticForceSpec:
+        if self.electrode_half_length_m >= self.resonator_half_length_m:
+            raise ValueError(
+                "electrode_half_length_m must be strictly smaller than resonator_half_length_m."
+            )
+        if self.air_height_m <= self.cantilever_gap_m + self.beam_thickness_m + 1e-6:
+            raise ValueError(
+                "air_height_m must exceed cantilever_gap_m + beam_thickness_m + 1 um."
+            )
+        return self
+
+
 @dataclass(slots=True)
 class ModelSummary:
     """Lightweight summary metadata for an open COMSOL model."""
