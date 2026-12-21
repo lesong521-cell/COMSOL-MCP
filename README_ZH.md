@@ -458,12 +458,12 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 ## 工具与资源
 
 <details>
-<summary>26 个 MCP 工具，按建模步骤排列</summary>
+<summary>28 个 MCP 工具，按建模步骤排列</summary>
 
 | 分类 | 工具列表 |
 | :--- | :--- |
 | **环境与模型** | `comsol_doctor` · `model_create` · `model_manage`（支持 `open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java` / `upload_mph` / `download_mph`） |
-| **行业快车道** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` |
+| **行业快车道** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` · `electrostatic_force_build` · `electrostatic_force_analyze` |
 | **参数与几何** | `param_set` · `geom_add_primitive`（支持一维 `Interval`） · `geom_operation` · `geom_build`（返回域目录与边界目录） |
 | **选择集、材料与物理场** | `selection_create` · `material_define`（内置 24 种材料模板，含 `solar_glass`/`eva`/`poe`/`tedlar_backsheet`/`aluminum_6063`/`silicone_adhesive`/`nafion_117`/`koh_30wt`） · `physics_add`（含 `Shell`/`LayeredShell`） · `boundary_inspect` · `boundary_add`（支持 `parent_feature` 子特征与按维度结构别名纠偏） · `multiphysics_add` |
 | **网格、预检与求解** | `mesh_build`（支持 `FreeTet`/`FreeTri`/`Edge`、三维薄层 `swept` 扫掠、二维 `mapped` 映射） · `model_preflight_check` · `study_solve`（同步/异步 `job_id`、多步骤 `steps`、`auxiliary_sweep`、`geometric_nonlinearity`） · `job_status` |
@@ -472,7 +472,7 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 </details>
 
 <details>
-<summary>7 个资源、2 个模型 URI 模板和 5 个提示词</summary>
+<summary>7 个资源、2 个模型 URI 模板和 6 个提示词</summary>
 
 | 资源地址或模板 | 用途 |
 | --- | --- |
@@ -486,7 +486,7 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | `comsol://model/{model_id}/tree` | 实时结构化模型树 JSON |
 | `comsol://model/{model_id}/script` | 实时可独立运行的 `mph` Python 脚本 |
 
-**提示词**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow`
+**提示词**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow` · `electrostatic_force_workflow`
 
 </details>
 

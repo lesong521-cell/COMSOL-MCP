@@ -458,12 +458,12 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 ## Tools and resources
 
 <details>
-<summary>26 MCP tools by modeling step</summary>
+<summary>28 MCP tools by modeling step</summary>
 
 | Category | Tools |
 | :--- | :--- |
 | **Diagnostics &amp; Model** | `comsol_doctor` · `model_create` · `model_manage` (`open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java` / `upload_mph` / `download_mph`) |
-| **Domain Fast Paths** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` |
+| **Domain Fast Paths** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` · `electrostatic_force_build` · `electrostatic_force_analyze` |
 | **Parameters &amp; Geometry** | `param_set` · `geom_add_primitive` (incl. 1D `Interval`) · `geom_operation` · `geom_build` (domains + boundaries catalog) |
 | **Physics &amp; Materials** | `selection_create` · `material_define` (24 built-in presets incl. `solar_glass`, `eva`, `poe`, `tedlar_backsheet`, `aluminum_6063`, `silicone_adhesive`, `nafion_117`, `koh_30wt`) · `physics_add` (incl. `Shell`, `LayeredShell`) · `boundary_inspect` · `boundary_add` (supports `parent_feature` sub-feature edits &amp; dim-aware structural aliases) · `multiphysics_add` |
 | **Mesh &amp; Solve** | `mesh_build` (`FreeTet`/`FreeTri`/`Edge`, 3D `swept` hexahedra, 2D `mapped`) · `model_preflight_check` · `study_solve` (sync/async, multi-step `steps`, `auxiliary_sweep`, `geometric_nonlinearity`), `job_status` |
@@ -472,7 +472,7 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 </details>
 
 <details>
-<summary>7 resources, 2 model URI templates and 5 prompts</summary>
+<summary>7 resources, 2 model URI templates and 6 prompts</summary>
 
 | URI or template | Purpose |
 | --- | --- |
@@ -486,7 +486,7 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | `comsol://model/{model_id}/tree` | Live structured model tree JSON |
 | `comsol://model/{model_id}/script` | Live standalone Python (`mph`) script |
 
-**Prompts**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow`
+**Prompts**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow` · `electrostatic_force_workflow`
 
 </details>
 
