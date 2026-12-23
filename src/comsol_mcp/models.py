@@ -259,6 +259,101 @@ ElectrostaticForceTopology = Literal[
 ElectrostaticForcePullInMode = Literal["displacement_controlled", "voltage_sweep"]
 
 
+ElectromagneticsTopology = Literal[
+    "em_parallel_wires_2d",
+    "em_induction_heating_2daxi",
+    "em_cavity_resonator_3d",
+]
+
+
+class ElectromagneticsSpec(BaseModel):
+    """Typed parameter specification for COMSOL 6.4 electromagnetics simulations."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # 2D parallel wires (Ampere / Maxwell stress force benchmark)
+    wire_radius_m: float = Field(default=0.05, gt=1e-4, le=1.0, allow_inf_nan=False)
+    wire_separation_m: float = Field(default=0.30, gt=2e-4, le=5.0, allow_inf_nan=False)
+    air_domain_radius_m: float = Field(default=1.50, gt=0.05, le=20.0, allow_inf_nan=False)
+    wire_current_A: float = Field(default=50.0, gt=0.0, le=1e5, allow_inf_nan=False)
+    same_direction: bool = True
+
+    # 2D axisymmetric induction heating (InductionCurrents + HeatTransfer)
+    workpiece_radius_m: float = Field(default=0.015, gt=1e-4, le=1.0, allow_inf_nan=False)
+    workpiece_height_m: float = Field(default=0.06, gt=1e-3, le=5.0, allow_inf_nan=False)
+    coil_radius_m: float = Field(default=0.025, gt=5e-4, le=2.0, allow_inf_nan=False)
+    coil_wire_radius_m: float = Field(default=0.004, gt=1e-4, le=0.2, allow_inf_nan=False)
+    coil_current_A: float = Field(default=800.0, gt=0.0, le=1e5, allow_inf_nan=False)
+    frequency_Hz: float = Field(default=10000.0, gt=1.0, le=1e9, allow_inf_nan=False)
+    convection_h_W_m2K: float = Field(default=50.0, gt=0.1, le=1e5, allow_inf_nan=False)
+    ambient_temperature_K: float = Field(default=293.15, gt=100.0, le=2000.0, allow_inf_nan=False)
+    workpiece_conductivity_S_m: float = Field(default=5.8e7, gt=1.0, le=1e9, allow_inf_nan=False)
+    workpiece_relative_permeability: float = Field(default=1.0, ge=1.0, le=1e5, allow_inf_nan=False)
+    include_solid_amperes_law: bool = True
+
+    # 3D RF rectangular cavity resonator (WR-90 default)
+    cavity_a_m: float = Field(default=0.02286, gt=1e-4, le=5.0, allow_inf_nan=False)
+    cavity_b_m: float = Field(default=0.01016, gt=1e-4, le=5.0, allow_inf_nan=False)
+    cavity_d_m: float = Field(default=0.02286, gt=1e-4, le=5.0, allow_inf_nan=False)
+    wall_conductivity_S_m: float = Field(default=5.7e7, gt=1e2, le=1e9, allow_inf_nan=False)
+    use_impedance_walls: bool = True
+
+    mesh_preset: Literal["coarse", "normal", "fine", "finer"] = "normal"
+
+    @model_validator(mode="after")
+    def check_em_geometry(self) -> ElectromagneticsSpec:
+        if self.wire_separation_m <= 2.2 * self.wire_radius_m:
+            raise ValueError("wire_separation_m must exceed 2.2 * wire_radius_m so wires do not overlap.")
+        if self.air_domain_radius_m <= self.wire_separation_m + 2.0 * self.wire_radius_m:
+            raise ValueError("air_domain_radius_m must enclose both wires with margin.")
+        if self.coil_radius_m - self.coil_wire_radius_m <= self.workpiece_radius_m + 1e-4:
+            raise ValueError("coil_radius_m - coil_wire_radius_m must exceed workpiece_radius_m.")
+        return self
+
+
+LithiumPlatingTopology = Literal[
+    "li_dendrite_growth_2d",
+    "li_dendrite_tertiary_2d",
+    "li_plating_1d_onset",
+]
+LithiumPlatingMode = Literal["dc", "pulse_reverse"]
+
+
+class LithiumPlatingSpec(BaseModel):
+    """Typed parameter specification for lithium plating, dendrite growth & Sand's time."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cell_width_m: float = Field(default=50e-6, gt=2e-6, le=0.01, allow_inf_nan=False)
+    separator_height_m: float = Field(default=50e-6, gt=2e-6, le=0.01, allow_inf_nan=False)
+    protrusion_height_m: float = Field(default=4e-6, ge=0.2e-6, le=1e-3, allow_inf_nan=False)
+    protrusion_width_m: float = Field(default=8e-6, gt=0.5e-6, le=2e-3, allow_inf_nan=False)
+    electrolyte_conductivity_S_m: float = Field(default=1.0, gt=1e-4, le=100.0, allow_inf_nan=False)
+    li_diffusivity_m2_s: float = Field(default=7.5e-11, gt=1e-14, le=1e-6, allow_inf_nan=False)
+    anion_diffusivity_m2_s: float = Field(default=1.32e-10, gt=1e-14, le=1e-6, allow_inf_nan=False)
+    initial_salt_conc_mol_m3: float = Field(default=1000.0, gt=1.0, le=1e4, allow_inf_nan=False)
+    temperature_K: float = Field(default=298.15, gt=200.0, le=500.0, allow_inf_nan=False)
+    i0_A_m2: float = Field(default=100.0, gt=1e-3, le=1e5, allow_inf_nan=False)
+    alpha_a: float = Field(default=1.5, gt=0.05, le=4.0, allow_inf_nan=False)
+    alpha_c: float = Field(default=0.5, gt=0.05, le=4.0, allow_inf_nan=False)
+    avg_current_density_A_m2: float = Field(default=40.0, gt=0.1, le=5000.0, allow_inf_nan=False)
+    reverse_current_density_A_m2: float = Field(default=-400.0, lt=0.0, ge=-2e4, allow_inf_nan=False)
+    forward_duty_cycle: float = Field(default=0.90, gt=0.5, lt=1.0, allow_inf_nan=False)
+    plating_mode: LithiumPlatingMode = "dc"
+    include_deformed_geometry: bool = True
+    plating_time_s: float = Field(default=1200.0, gt=1.0, le=1e6, allow_inf_nan=False)
+    num_time_steps: int = Field(default=10, ge=2, le=50)
+    mesh_preset: Literal["coarse", "normal", "fine", "finer"] = "normal"
+
+    @model_validator(mode="after")
+    def check_li_geometry(self) -> LithiumPlatingSpec:
+        if self.protrusion_height_m >= 0.45 * self.separator_height_m:
+            raise ValueError("protrusion_height_m must be less than 45% of separator_height_m.")
+        if self.protrusion_width_m >= 0.8 * self.cell_width_m:
+            raise ValueError("protrusion_width_m must be smaller than 80% of cell_width_m.")
+        return self
+
+
 class ElectrostaticForceSpec(BaseModel):
     """Typed parameter specification for COMSOL 6.4 electrostatic force & MEMS pull-in simulation."""
 

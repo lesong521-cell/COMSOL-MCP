@@ -1470,3 +1470,97 @@ def test_live_electrostatic_force_parallel_plate_and_pull_in(
         assert abs(chk2["pull_in_voltage_V"] - 63.4868) / 63.4868 < 0.005
     finally:
         live_backend.model_close(mid_pi)
+
+
+def test_live_electromagnetics_parallel_wires_and_induction_heating(
+    live_backend: LiveBackend, tmp_path: Path
+) -> None:
+    from comsol_mcp.electromagnetics import analyze_electromagnetics, build_electromagnetics
+
+    b_w = build_electromagnetics(live_backend, topology="em_parallel_wires_2d")
+    assert b_w["ok"] is True, b_w
+    mid_w = str(b_w["data"]["model_id"])
+    try:
+        a_w = analyze_electromagnetics(
+            live_backend,
+            model_id=mid_w,
+            sweep_values=[25.0, 50.0],
+            output_dir=str(tmp_path / "em_wires"),
+            workspace_dir=live_backend.config.workspace_dir,
+        )
+        assert a_w["ok"] is True, a_w
+        chk_w = a_w["data"]["verification_checks"]
+        assert chk_w["passed"] is True and chk_w["max_force_rel_error"] < 0.02
+        assert Path(a_w["data"]["artifacts"]["native_png"]).stat().st_size > 10_000
+    finally:
+        live_backend.model_close(mid_w)
+
+    b_ih = build_electromagnetics(live_backend, topology="em_induction_heating_2daxi")
+    assert b_ih["ok"] is True, b_ih
+    mid_ih = str(b_ih["data"]["model_id"])
+    try:
+        a_ih = analyze_electromagnetics(
+            live_backend,
+            model_id=mid_ih,
+            output_dir=str(tmp_path / "em_ih"),
+            workspace_dir=live_backend.config.workspace_dir,
+        )
+        assert a_ih["ok"] is True, a_ih
+        chk_ih = a_ih["data"]["verification_checks"]
+        assert chk_ih["passed"] is True and chk_ih["energy_balance_rel_error"] < 0.01
+        assert Path(a_ih["data"]["artifacts"]["native_temp_png"]).stat().st_size > 10_000
+        assert Path(a_ih["data"]["artifacts"]["native_bfield_png"]).stat().st_size > 10_000
+    finally:
+        live_backend.model_close(mid_ih)
+
+
+def test_live_lithium_dendrite_plating_and_native_png(
+    live_backend: LiveBackend, tmp_path: Path
+) -> None:
+    from comsol_mcp.lithium_plating import analyze_lithium_plating, build_lithium_plating
+
+    b_dc = build_lithium_plating(
+        live_backend,
+        topology="li_dendrite_growth_2d",
+        spec={"plating_mode": "dc", "include_deformed_geometry": True, "plating_time_s": 600.0},
+    )
+    assert b_dc["ok"] is True, b_dc
+    mid_dc = str(b_dc["data"]["model_id"])
+    try:
+        a_dc = analyze_lithium_plating(
+            live_backend,
+            model_id=mid_dc,
+            plating_time_s=600.0,
+            num_time_steps=5,
+            output_dir=str(tmp_path / "li_dc"),
+            workspace_dir=live_backend.config.workspace_dir,
+        )
+        assert a_dc["ok"] is True, a_dc
+        chk_dc = a_dc["data"]["verification_checks"]
+        assert chk_dc["passed"] is True and chk_dc["dy_tip_um"] > 0.0
+        assert Path(a_dc["data"]["artifacts"]["native_png"]).stat().st_size > 10_000
+    finally:
+        live_backend.model_close(mid_dc)
+
+    b_1d = build_lithium_plating(
+        live_backend,
+        topology="li_plating_1d_onset",
+        spec={"separator_height_m": 100e-6, "avg_current_density_A_m2": 80.0, "plating_time_s": 40.0},
+    )
+    assert b_1d["ok"] is True, b_1d
+    mid_1d = str(b_1d["data"]["model_id"])
+    try:
+        a_1d = analyze_lithium_plating(
+            live_backend,
+            model_id=mid_1d,
+            plating_time_s=40.0,
+            num_time_steps=8,
+            output_dir=str(tmp_path / "li_1d"),
+            workspace_dir=live_backend.config.workspace_dir,
+        )
+        assert a_1d["ok"] is True, a_1d
+        chk_1d = a_1d["data"]["verification_checks"]
+        assert chk_1d["passed"] is True and chk_1d["max_sand_rel_error"] < 0.05
+        assert Path(a_1d["data"]["artifacts"]["native_png"]).stat().st_size > 10_000
+    finally:
+        live_backend.model_close(mid_1d)

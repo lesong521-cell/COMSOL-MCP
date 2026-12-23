@@ -16,6 +16,7 @@ class ComsolBackend(Protocol):
         dim: int = 3,
         component_tag: str = "comp1",
         geom_tag: str = "geom1",
+        axisymmetric: bool = False,
     ) -> dict[str, Any]: ...
 
     def model_open(self, path: str, name: str | None = None) -> dict[str, Any]: ...
@@ -51,6 +52,14 @@ class ComsolBackend(Protocol):
     def get_electrostatic_force_meta(self, model_id: str) -> dict[str, Any] | None: ...
 
     def set_electrostatic_force_meta(self, model_id: str, meta: dict[str, Any]) -> None: ...
+
+    def get_electromagnetics_meta(self, model_id: str) -> dict[str, Any] | None: ...
+
+    def set_electromagnetics_meta(self, model_id: str, meta: dict[str, Any]) -> None: ...
+
+    def get_lithium_plating_meta(self, model_id: str) -> dict[str, Any] | None: ...
+
+    def set_lithium_plating_meta(self, model_id: str, meta: dict[str, Any]) -> None: ...
 
     def param_set(self, model_id: str, params: dict[str, str]) -> dict[str, Any]: ...
 
@@ -95,6 +104,7 @@ class ComsolBackend(Protocol):
         selection_mode: str = "all",
         selection_name: str | None = None,
         entities: list[int] | None = None,
+        entity_dim: int | None = None,
     ) -> dict[str, Any]: ...
 
     def physics_add(
@@ -204,6 +214,17 @@ class ComsolBackend(Protocol):
         slice_value: float | None = None,
         dataset_tag: str | None = None,
         solution_index: int | None = None,
+        plot_group: str | None = None,
+        colormap: str | None = None,
+        title: str | None = None,
+        revolve_2d: bool = False,
+        contour_expr: str | None = None,
+        streamline_expr: list[str] | None = None,
+        deform_expr: list[str] | None = None,
+        mesh_overlay: bool = False,
+        domain_selection: list[int] | None = None,
+        width: int = 1800,
+        height: int = 1350,
     ) -> dict[str, Any]: ...
 
     def shutdown(self) -> None: ...

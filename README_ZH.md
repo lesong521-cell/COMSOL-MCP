@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>用 AI 助手构建并求解 COMSOL 模型。</strong><br>
-  无需许可证即可试用 28 个工具。连接已授权的工作站后，可导出场数据与模型源码。
+  无需许可证即可试用 32 个工具。连接已授权的工作站后，可导出场数据与模型源码。
 </p>
 
 <p align="center">
@@ -34,11 +34,11 @@
 
 脚本会自行启动本地 MCP 服务，用**合成数据**演示边长 100 mm 的立方体导热流程。整个过程不会调用 COMSOL 求解器。
 
-1. 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，打开 [v0.8.6 的 00_mock_mcp_demo.py](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.6/examples/00_mock_mcp_demo.py)，点击 **Download raw file**，把脚本保存到空文件夹。
+1. 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，打开 [v0.9.0 的 00_mock_mcp_demo.py](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.9.0/examples/00_mock_mcp_demo.py)，点击 **Download raw file**，把脚本保存到空文件夹。
 2. 在该文件夹中打开终端，运行下面的命令。首次运行时，uv 可能会下载 Python 3.12 和依赖包。
 
 ```bash
-uv run --no-project --isolated --python 3.12 --with comsol-mcp==0.8.6 ./00_mock_mcp_demo.py --output-dir ./mock-run
+uv run --no-project --isolated --python 3.12 --with comsol-mcp==0.9.0 ./00_mock_mcp_demo.py --output-dir ./mock-run
 ```
 
 终端应显示 `backend=mock` 和 `midpoint: 350.0 K`。打开 `mock-run/`，检查三个导出文件。
@@ -252,6 +252,8 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 | [18 · 永磁电机、涡轮静叶与盘式制动器](examples/18_industrial_gallery.py) | [真机 6.4，需自带教程模型](docs/verification/industrial.md#中文说明) |
 | [19 · 光伏组件载荷仿真（IEC 61215 风雪大挠度与模态）](examples/19_pv_module_load.py) | [Mock / 真机 6.4](docs/verification/pv-module-load.md#中文说明) |
 | [20 · 静电力、动网格与 MEMS 吸合电压仿真](examples/20_electrostatic_force.py) | [Mock / 真机 6.4](docs/verification/electrostatic-force.md#中文说明) |
+| [21 · 电磁仿真（平行导线、感应加热、RF 谐振腔、亥姆霍兹线圈）](examples/21_electromagnetics.py) | [Mock / 真机 6.4](docs/verification/electromagnetics.md#中文说明) |
+| [22 · 锂结晶/锂析出、枝晶生长、脉冲反镀与 Sand 时间](examples/22_lithium_plating.py) | [Mock / 真机 6.4](docs/verification/lithium-plating.md#中文说明) |
 | [Java · 独立复算焦耳热](examples/java/README.md#中文说明) | 真机 6.4 |
 
 ## 真机验证结果
@@ -259,6 +261,39 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 <p align="center">
   <strong>COMSOL 6.4 实测</strong> · <a href="#另外-16-个稳态工况">稳态&nbsp;15/16</a> · <a href="#真机验证结果">焦耳热&nbsp;3/3</a> · <a href="#duct-and-sofc">声学&nbsp;3/3 · SOFC&nbsp;8/8</a> · <a href="#electrolyzer">三维水电解槽</a> · <a href="#wave-optics">波动光学&nbsp;9/9</a>
 </p>
+
+### 电磁仿真（COMSOL 6.4 原生实机原图）
+
+COMSOL 6.4.0.293 实测覆盖：**2D 平行载流导线**（安培力相对误差 **`0.283%`**，牛顿第三定律 **`0.042%`**）、**2D 轴对称感应加热**（`10 kHz, 800 A`，`Q_em = Q_conv = 17.043924 W`，显式 `2*pi*r` 守恒误差 **`6.06e-12`**，含漏加 `AmperesLawSolid` 得 `0 W` 负对照）、**3D WR-90 矩形射频谐振腔**（**`9.2727 GHz`**, 误差 `0.0058%`；**`Q = 7769.73`**, 误差 `0.0030%`）以及官方 `helmholtz_coil.mph`——以下全部为 `result_export(format="native_png")` 导出的 COMSOL 原生实机原图。
+
+<p align="center">
+  <a href="docs/images/em-parallel-wires-2d-native.png"><img src="docs/images/em-parallel-wires-2d-native.png" width="32%" alt="COMSOL 6.4 原生 2D 平行载流导线磁密与 Az 等值线"></a>
+  <a href="docs/images/em-induction-bfield-3d-native.png"><img src="docs/images/em-induction-bfield-3d-native.png" width="32%" alt="COMSOL 6.4 原生 3D 剖视感应加热工件与线圈磁通密度"></a>
+  <a href="docs/images/em-cavity-resonator-3d-native.png"><img src="docs/images/em-cavity-resonator-3d-native.png" width="32%" alt="COMSOL 6.4 原生 3D WR-90 射频谐振腔 TE101 电场模"></a>
+</p>
+
+<p align="center">
+  <a href="docs/images/em-induction-heating-3d-native.png"><img src="docs/images/em-induction-heating-3d-native.png" width="49%" alt="COMSOL 6.4 原生 3D 剖视感应加热工件温度场"></a>
+  <a href="docs/images/em-helmholtz-coil-3d-native.png"><img src="docs/images/em-helmholtz-coil-3d-native.png" width="49%" alt="COMSOL 6.4 原生 3D 亥姆霍兹线圈磁场图"></a>
+</p>
+
+[复现示例 21 与 API 防护](docs/verification/electromagnetics.md#中文说明) · [平行导线 CSV](docs/verification/em-parallel-wires-2d.csv) · [感应加热 CSV](docs/verification/em-induction-heating-2daxi.csv) · [射频腔 CSV](docs/verification/em-cavity-resonator-3d.csv)
+
+### 锂结晶、枝晶生长与脉冲反镀抑制（COMSOL 6.4 原生实机原图）
+
+COMSOL 6.4.0.293 瞬态变形网格实测对比：**DC 直流锂枝晶**（尖端 `4.000 → 10.299 µm`，凸起净增 `+0.149 µm`，法拉第误差 `3.74%`）、**双物理场脉冲反镀**（凸起净降 **`-0.311 µm`**，整平 `-7.8%`）、**静态负对照**（`dy = 0`）、**2D 二元 LiPF₆ Nernst-Planck 三次电流分布**（Li⁺ 耗竭 **`12.74%`**，尖锐枝晶头）以及 **1D Sand 时间解析对比**（`621.27` vs `614.19 mol/m³`，最大误差 **`1.15%`**）。
+
+<p align="center">
+  <a href="docs/images/li-dendrite-dc-2d-native.png"><img src="docs/images/li-dendrite-dc-2d-native.png" width="49%" alt="COMSOL 6.4 原生 2D 直流锂枝晶变形网格与流线"></a>
+  <a href="docs/images/li-dendrite-pulse-2d-native.png"><img src="docs/images/li-dendrite-pulse-2d-native.png" width="49%" alt="COMSOL 6.4 原生 2D 脉冲反镀整平锂沉积"></a>
+</p>
+
+<p align="center">
+  <a href="docs/images/li-dendrite-tertiary-conc-native.png"><img src="docs/images/li-dendrite-tertiary-conc-native.png" width="49%" alt="COMSOL 6.4 原生 2D 二元 LiPF6 浓差极化与尖锐锂枝晶"></a>
+  <a href="docs/images/li-plating-1d-onset-native.png"><img src="docs/images/li-plating-1d-onset-native.png" width="49%" alt="COMSOL 6.4 原生 1D Li+ 浓差耗竭曲线"></a>
+</p>
+
+[复现示例 22 与 API 防护](docs/verification/lithium-plating.md#中文说明) · [直流 CSV](docs/verification/li-dendrite-dc-2d.csv) · [脉冲反镀 CSV](docs/verification/li-dendrite-pulse-2d.csv) · [三次分布 CSV](docs/verification/li-dendrite-tertiary-2d.csv) · [1D Sand CSV](docs/verification/li-plating-1d-onset.csv)
 
 ### 静电力与 MEMS 吸合电压仿真
 
@@ -458,21 +493,21 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 ## 工具与资源
 
 <details>
-<summary>28 个 MCP 工具，按建模步骤排列</summary>
+<summary>32 个 MCP 工具，按建模步骤排列</summary>
 
 | 分类 | 工具列表 |
 | :--- | :--- |
 | **环境与模型** | `comsol_doctor` · `model_create` · `model_manage`（支持 `open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java` / `upload_mph` / `download_mph`） |
-| **行业快车道** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` · `electrostatic_force_build` · `electrostatic_force_analyze` |
+| **行业快车道** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` · `electrostatic_force_build` · `electrostatic_force_analyze` · `electromagnetics_build` · `electromagnetics_analyze` · `lithium_plating_build` · `lithium_plating_analyze` |
 | **参数与几何** | `param_set` · `geom_add_primitive`（支持一维 `Interval`） · `geom_operation` · `geom_build`（返回域目录与边界目录） |
-| **选择集、材料与物理场** | `selection_create` · `material_define`（内置 27 种材料模板，含 `polysilicon`/`silicon_nitride`/`silicon_dioxide`/`solar_glass`/`eva`/`poe`/`tedlar_backsheet`/`aluminum_6063`/`silicone_adhesive`/`nafion_117`/`koh_30wt`） · `physics_add`（含 `Shell`/`LayeredShell`） · `boundary_inspect` · `boundary_add`（支持 `parent_feature` 子特征与按维度结构/静电别名纠偏） · `multiphysics_add`（含动网格与 `ElectromechanicalForces`） |
+| **选择集、材料与物理场** | `selection_create` · `material_define`（内置 34 种材料模板，含 `annealed_copper`/`soft_iron`/`electrical_steel`/`ndfeb_magnet`/`lithium_metal`/`li_pf6_ec_emc`/`nmc_cathode`/`polysilicon`/`silicon_nitride`/`silicon_dioxide`/`solar_glass`/`eva`/`poe`/`tedlar_backsheet`/`aluminum_6063`/`silicone_adhesive`/`nafion_117`/`koh_30wt`） · `physics_add`（含 `Shell`/`LayeredShell`/`InductionCurrents`/`ElectromagneticWaves`/`ElectrodepositionSecondary`/`ElectrodepositionTertiaryNP`） · `boundary_inspect` · `boundary_add`（支持 `parent_feature` 子特征与按维度结构/静电别名纠偏） · `multiphysics_add`（含动网格与 `ElectromechanicalForces`） |
 | **网格、预检与求解** | `mesh_build`（支持 `FreeTet`/`FreeTri`/`Edge`、三维薄层 `swept` 扫掠、二维 `mapped` 映射） · `model_preflight_check` · `study_solve`（同步/异步 `job_id`、多步骤 `steps`、`auxiliary_sweep`、`geometric_nonlinearity`） · `job_status` |
-| **后处理与导出** | `field_evaluate`（节点统计与最近节点探针）、`field_integrate`（线/面/体积分、平均值、域/边界 `max`/`min` 极值、点值与全局量）、`result_export`（一维曲线 / PNG 切片 / CSV）— 均支持 `dataset_tag` 与从 1 开始的 `solution_index` |
+| **后处理与导出** | `field_evaluate`（节点统计与最近节点探针）、`field_integrate`（线/面/体积分、平均值、域/边界 `max`/`min` 极值、点值与全局量）、`result_export`（一维曲线 / PNG 切片 / COMSOL 原生 `native_png` / CSV）— 均支持 `dataset_tag` 与从 1 开始的 `solution_index` |
 
 </details>
 
 <details>
-<summary>7 个资源、2 个模型 URI 模板和 6 个提示词</summary>
+<summary>7 个资源、2 个模型 URI 模板和 8 个提示词</summary>
 
 | 资源地址或模板 | 用途 |
 | --- | --- |
@@ -480,13 +515,13 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | `comsol://api/verified-tags/6.4` | 旧版 API 标签注册表，附版本备注 |
 | `comsol://guides/remote-hpc-slurm` | SSH / Slurm |
 | `comsol://guides/live-gui-session` | 共享实时 COMSOL Desktop GUI 会话操作指南（`--comsol-port`） |
-| `comsol://knowledge/physics-guides` | 内置物理场快速配置指南（传热、力学、壳与光伏层压件、热膨胀、静电、层流、声学、波动光学、SOFC、电解槽、PDE） |
+| `comsol://knowledge/physics-guides` | 内置物理场快速配置指南（传热、力学、壳与光伏层压件、热膨胀、静电、电磁、层流、声学、波动光学、SOFC、电解槽、锂结晶/枝晶、PDE） |
 | `comsol://knowledge/troubleshooting` | COMSOL 6.4 / MPh / JPype 高频报错与精准排查库 |
 | `comsol://knowledge/best-practices` | 校验优先的仿真工程规范清单 |
 | `comsol://model/{model_id}/tree` | 实时结构化模型树 JSON |
 | `comsol://model/{model_id}/script` | 实时可独立运行的 `mph` Python 脚本 |
 
-**提示词**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow` · `electrostatic_force_workflow`
+**提示词**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow` · `electrostatic_force_workflow` · `electromagnetics_workflow` · `lithium_plating_workflow`
 
 </details>
 

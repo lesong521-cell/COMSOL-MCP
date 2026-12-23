@@ -48,6 +48,7 @@ from comsol_mcp.guardrails.registry import (
 )
 from comsol_mcp.guardrails.selections import normalize_selection_kind, normalize_selection_params
 from comsol_mcp.models import SelectionRef, err_response, ok_response
+from comsol_mcp.native_plot import export_native_comsol_png
 from comsol_mcp.security import CAD_IMPORT_SUFFIXES, validate_file_path, validate_tag
 from comsol_mcp.spatial import classify_boundaries, classify_domains
 from comsol_mcp.versions import release_line, verify_runtime
@@ -305,12 +306,15 @@ class LiveBackend:
         dim: int = 3,
         component_tag: str = "comp1",
         geom_tag: str = "geom1",
+        axisymmetric: bool = False,
     ) -> dict[str, Any]:
         try:
             component_tag = validate_tag(component_tag, "component_tag")
             geom_tag = validate_tag(geom_tag, "geom_tag")
         except ValueError as exc:
             return err_response(str(exc))
+        if axisymmetric and dim not in (1, 2):
+            return err_response("axisymmetric=True is only supported for 1D or 2D geometries.")
 
         try:
             with self._lock:
@@ -318,7 +322,9 @@ class LiveBackend:
                 pymodel = client.create(name)
                 j = pymodel.java
                 comp = j.component().create(component_tag, True)
-                comp.geom().create(geom_tag, dim)
+                geom = comp.geom().create(geom_tag, dim)
+                if axisymmetric:
+                    geom.axisymmetric(True)
 
                 model_id = f"live_{uuid.uuid4().hex[:8]}"
                 recorder = ScriptRecorder(
@@ -329,6 +335,7 @@ class LiveBackend:
                     session_mode=self.config.session,
                     cores=self.config.cores,
                     comsol_version=str(client.version),
+                    axisymmetric=axisymmetric,
                 )
                 self._models[model_id] = _LiveModelState(
                     model_id=model_id,
@@ -338,6 +345,7 @@ class LiveBackend:
                     geom_tag=geom_tag,
                     pymodel=pymodel,
                     recorder=recorder,
+                    axisymmetric=axisymmetric,
                 )
         except Exception as exc:
             return err_response(f"Failed to create model '{name}': {exc}")
@@ -347,6 +355,7 @@ class LiveBackend:
                 "model_id": model_id,
                 "name": name,
                 "dim": dim,
+                "axisymmetric": axisymmetric,
                 "component_tag": component_tag,
                 "geom_tag": geom_tag,
                 "backend": "live",
@@ -376,6 +385,10 @@ class LiveBackend:
                 geom_tags = [str(t) for t in j.component(comp_tag).geom().tags()] if comp_tags else []
                 geom_tag = geom_tags[0] if geom_tags else "geom1"
                 dim = int(j.component(comp_tag).geom(geom_tag).getSDim()) if geom_tags else 3
+                axisymmetric = False
+                if geom_tags:
+                    with suppress(Exception):
+                        axisymmetric = bool(j.component(comp_tag).geom(geom_tag).isAxisymmetric())
                 bounds: list[float] = []
                 if geom_tags:
                     try:
@@ -427,6 +440,9 @@ class LiveBackend:
                                 "Symmetry",
                                 "FixedBoundary",
                                 "PrescribedMeshDisplacement",
+                                "DeformingDomainDeformedGeometry",
+                                "PrescribedNormalMeshVelocityDeformedGeometry",
+                                "PrescribedNormalMeshDisplacementDeformedGeometry",
                             }:
                                 cf_ents = None
                                 with suppress(Exception):
@@ -478,6 +494,7 @@ class LiveBackend:
                     geom_tag=geom_tag,
                     pymodel=pymodel,
                     recorder=recorder,
+                    axisymmetric=axisymmetric,
                     geom_built=bool(geom_tags),
                     bounds=bounds,
                     materials=materials,
@@ -740,6 +757,42 @@ class LiveBackend:
             if state is None:
                 raise KeyError(f"Unknown model_id '{model_id}'")
             state.electrostatic_force_meta = dict(meta)
+
+    def get_electromagnetics_meta(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            return (
+                dict(state.electromagnetics_meta)
+                if state.electromagnetics_meta is not None
+                else None
+            )
+
+    def set_electromagnetics_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            state.electromagnetics_meta = dict(meta)
+
+    def get_lithium_plating_meta(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            return (
+                dict(state.lithium_plating_meta)
+                if state.lithium_plating_meta is not None
+                else None
+            )
+
+    def set_lithium_plating_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            state.lithium_plating_meta = dict(meta)
 
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         try:
@@ -1051,6 +1104,7 @@ class LiveBackend:
         selection_mode: str = "all",
         selection_name: str | None = None,
         entities: list[int] | None = None,
+        entity_dim: int | None = None,
     ) -> dict[str, Any]:
         try:
             tag = validate_tag(tag, "tag")
@@ -1085,6 +1139,8 @@ class LiveBackend:
                     mat = comp.material().create(tag, "Common")
                     created = tag not in existing
                     mat.label(label)
+                    if entity_dim is not None:
+                        mat.selection().geom(state.geom_tag, int(entity_dim))
                     self._apply_selection(
                         mat, selection.mode, selection.name, selection.entities, jpype
                     )
@@ -1103,16 +1159,24 @@ class LiveBackend:
                         self._safe_remove(comp.material(), tag)
                     raise
 
-                entry = {
+                entry: dict[str, Any] = {
                     "tag": tag,
                     "label": label,
                     "properties": merged,
                     "selection": selection.model_dump(),
                 }
+                if entity_dim is not None:
+                    entry["entity_dim"] = int(entity_dim)
                 state.materials.append(entry)
                 state.solved = False
                 state.recorder.record_material(
-                    tag, label, merged, selection.mode, selection.name, selection.entities
+                    tag,
+                    label,
+                    merged,
+                    selection.mode,
+                    selection.name,
+                    selection.entities,
+                    entity_dim=entity_dim,
                 )
         except Exception as exc:
             return err_response(f"Failed to define material '{tag}': {exc}", warnings=mat_warnings)
@@ -1470,7 +1534,14 @@ class LiveBackend:
                     state.physics, coupling, options, state.geom_tag
                 )
                 comp = state.pymodel.java.component(state.component_tag)
-                if coupling in {"DeformingDomain", "MovingMeshSymmetry", "MovingMeshFixed"}:
+                if coupling in {
+                    "DeformingDomain",
+                    "MovingMeshSymmetry",
+                    "MovingMeshFixed",
+                    "DeformingDomainDeformedGeometry",
+                    "PrescribedNormalMeshVelocity",
+                    "PrescribedNormalMeshDisplacement",
+                }:
                     if any(cf["tag"] == tag for cf in state.common_features):
                         return err_response(f"Duplicate common feature tag '{tag}'.")
                     sel_mode = "entities" if opts.get("entities") else (
@@ -1606,6 +1677,7 @@ class LiveBackend:
                         "deforming_domains",
                         "mesh_symmetry_boundaries",
                         "mesh_fixed_boundaries",
+                        "non_deforming_boundaries",
                         "smoothing_type",
                         "entities",
                     }
@@ -1614,9 +1686,74 @@ class LiveBackend:
                     deforming_domains = opts.get("deforming_domains")
                     mesh_sym_bnds = opts.get("mesh_symmetry_boundaries")
                     mesh_fix_bnds = opts.get("mesh_fixed_boundaries")
+                    non_deform_bnds = opts.get("non_deforming_boundaries")
                     smoothing_type = opts.get("smoothing_type")
 
                     created_helpers: list[str] = []
+                    created_mp_helpers: list[str] = []
+                    if coupling == "DeformingElectrodeSurface" and (
+                        deforming_domains or non_deform_bnds
+                    ):
+                        with suppress(Exception):
+                            comp.defineAllFrames(True)
+                        if deforming_domains:
+                            ftag = "free_dg1"
+                            if ftag not in {str(t) for t in comp.common().tags()}:
+                                cf = comp.common().create(ftag, "DeformingDomainDeformedGeometry")
+                                created_helpers.append(ftag)
+                            else:
+                                cf = comp.common(ftag)
+                            cf.selection().set(jpype.JArray(jpype.JInt, 1)([int(x) for x in deforming_domains]))
+                            dd_props: dict[str, Any] = {}
+                            if smoothing_type:
+                                cf.set("smoothingType", str(smoothing_type))
+                                dd_props["smoothingType"] = str(smoothing_type)
+                            state.common_features.append(
+                                {
+                                    "tag": ftag,
+                                    "coupling": "DeformingDomainDeformedGeometry",
+                                    "type": "DeformingDomainDeformedGeometry",
+                                    "entities": list(deforming_domains),
+                                    "selected_entities": len(deforming_domains),
+                                    "properties": dd_props,
+                                }
+                            )
+                            state.recorder.record_common_feature(
+                                ftag,
+                                "DeformingDomainDeformedGeometry",
+                                selection_mode="entities",
+                                entities=list(deforming_domains),
+                                properties=dd_props,
+                            )
+                        if non_deform_bnds:
+                            ntag = "ndbdg1"
+                            if ntag not in {str(t) for t in comp.multiphysics().tags()}:
+                                nmp = comp.multiphysics().create(
+                                    ntag, "NonDeformingBoundaryDeformedGeometry", state.geom_tag
+                                )
+                                created_mp_helpers.append(ntag)
+                            else:
+                                nmp = comp.multiphysics(ntag)
+                            if "Echem_physics" in java_opts:
+                                nmp.set("Echem_physics", str(java_opts["Echem_physics"]))
+                            with suppress(Exception):
+                                nmp.set("BoundaryCondition", "ZeroNormalDisplacement")
+                            nmp.selection().set(jpype.JArray(jpype.JInt, 1)([int(x) for x in non_deform_bnds]))
+                            n_entry = {
+                                "tag": ntag,
+                                "coupling": "NonDeformingBoundary",
+                                "java_type": "NonDeformingBoundaryDeformedGeometry",
+                                "options": {"Echem_physics": java_opts.get("Echem_physics")},
+                                "active": True,
+                                "selected_entities": len(non_deform_bnds),
+                            }
+                            state.multiphysics.append(n_entry)
+                            state.recorder.record_coupling(
+                                ntag,
+                                "NonDeformingBoundaryDeformedGeometry",
+                                {"Echem_physics": java_opts.get("Echem_physics"), "BoundaryCondition": "ZeroNormalDisplacement"},
+                                entities=list(non_deform_bnds),
+                            )
                     if coupling == "ElectromechanicalForces" and (
                         deforming_domains or mesh_sym_bnds or mesh_fix_bnds
                     ):
@@ -1630,10 +1767,10 @@ class LiveBackend:
                             else:
                                 cf = comp.common(ftag)
                             cf.selection().set(jpype.JArray(jpype.JInt, 1)([int(x) for x in deforming_domains]))
-                            dd_props: dict[str, Any] = {}
+                            eme_dd_props: dict[str, Any] = {}
                             if smoothing_type:
                                 cf.set("smoothingType", str(smoothing_type))
-                                dd_props["smoothingType"] = str(smoothing_type)
+                                eme_dd_props["smoothingType"] = str(smoothing_type)
                             state.common_features.append(
                                 {
                                     "tag": ftag,
@@ -1641,7 +1778,7 @@ class LiveBackend:
                                     "type": "DeformingDomain",
                                     "entities": list(deforming_domains),
                                     "selected_entities": len(deforming_domains),
-                                    "properties": dd_props,
+                                    "properties": eme_dd_props,
                                 }
                             )
                             state.recorder.record_common_feature(
@@ -1649,7 +1786,7 @@ class LiveBackend:
                                 "DeformingDomain",
                                 selection_mode="entities",
                                 entities=list(deforming_domains),
-                                properties=dd_props,
+                                properties=eme_dd_props,
                             )
                         if mesh_sym_bnds:
                             stag = "sym_mm1"
@@ -1740,6 +1877,8 @@ class LiveBackend:
                             self._safe_remove(comp.multiphysics(), tag)
                         for htag in created_helpers:
                             self._safe_remove(comp.common(), htag)
+                        for mhtag in created_mp_helpers:
+                            self._safe_remove(comp.multiphysics(), mhtag)
                         raise
 
                     state.recorder.record_coupling(tag, java_type, java_opts, entities=mp_entities)
@@ -2446,20 +2585,77 @@ class LiveBackend:
         slice_value: float | None = None,
         dataset_tag: str | None = None,
         solution_index: int | None = None,
+        plot_group: str | None = None,
+        colormap: str | None = None,
+        title: str | None = None,
+        revolve_2d: bool = False,
+        contour_expr: str | None = None,
+        streamline_expr: list[str] | None = None,
+        deform_expr: list[str] | None = None,
+        mesh_overlay: bool = False,
+        domain_selection: list[int] | None = None,
+        width: int = 1800,
+        height: int = 1350,
     ) -> dict[str, Any]:
         fmt_lower = fmt.strip().lower()
-        if fmt_lower not in {"png", "csv"}:
-            return err_response(f"Unsupported export format '{fmt}'. Use 'png' or 'csv'.")
+        if fmt_lower not in {"png", "csv", "native_png"}:
+            return err_response(
+                f"Unsupported export format '{fmt}'. Use 'png', 'csv', or 'native_png'."
+            )
 
+        suffix = ".png" if fmt_lower == "native_png" else f".{fmt_lower}"
         try:
             validated_out = validate_file_path(
                 output_path,
                 workspace_dir=self.config.workspace_dir,
-                allowed_suffixes={f".{fmt_lower}"},
+                allowed_suffixes={suffix},
                 must_exist=False,
             )
         except (ValueError, PermissionError) as exc:
             return err_response(str(exc))
+
+        if fmt_lower == "native_png":
+            try:
+                _, jpype = self._import_comsol()
+                with self._lock:
+                    state = self._models.get(model_id)
+                    if state is None:
+                        return self._missing_model(model_id)
+                    if not state.solved:
+                        return err_response(
+                            "Model has not been solved yet (call study_solve first)."
+                        )
+                    last = state.studies[-1] if state.studies else {}
+                    latest = last.get("study_tag") if last.get("study_type") != "loaded" else None
+                    dataset = select_dataset(state.pymodel, dataset_tag, latest)
+                    info = export_native_comsol_png(
+                        state.pymodel,
+                        validated_out,
+                        expr=expr,
+                        unit=unit,
+                        dataset_tag=dataset.dataset_tag,
+                        dim=state.dim,
+                        axisymmetric=state.axisymmetric,
+                        solution_index=solution_index,
+                        plot_group=plot_group,
+                        colormap=colormap,
+                        title=title,
+                        revolve_2d=revolve_2d,
+                        contour_expr=contour_expr,
+                        streamline_expr=streamline_expr,
+                        deform_expr=deform_expr,
+                        mesh_overlay=mesh_overlay,
+                        domain_selection=domain_selection,
+                        geom_tag=state.geom_tag,
+                        width=width,
+                        height=height,
+                        jpype=jpype,
+                    )
+                    source = {**dataset.describe(), "solution_index": solution_index}
+            except Exception as exc:
+                return err_response(f"Failed native COMSOL PNG export for '{expr}': {exc}")
+            info.update({"model_id": model_id, "expr": expr, "backend": "live", **source})
+            return ok_response(info)
 
         try:
             with self._lock:

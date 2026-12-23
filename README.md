@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>Build, solve and inspect COMSOL Multiphysics® models with your AI assistant.</strong><br>
-  Try 28 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
+  Try 32 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
 </p>
 
 <p align="center">
@@ -34,11 +34,11 @@
 
 The script starts its own local MCP server and uses **synthetic data** to demonstrate heat conduction in a 100 mm cube. No COMSOL solver runs.
 
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Open [00_mock_mcp_demo.py at v0.8.6](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.6/examples/00_mock_mcp_demo.py) and click **Download raw file**. Save the script in an empty folder.
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Open [00_mock_mcp_demo.py at v0.9.0](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.9.0/examples/00_mock_mcp_demo.py) and click **Download raw file**. Save the script in an empty folder.
 2. Open a terminal in that folder and run the command below. On the first run, uv may download Python 3.12 and the dependencies.
 
 ```bash
-uv run --no-project --isolated --python 3.12 --with comsol-mcp==0.8.6 ./00_mock_mcp_demo.py --output-dir ./mock-run
+uv run --no-project --isolated --python 3.12 --with comsol-mcp==0.9.0 ./00_mock_mcp_demo.py --output-dir ./mock-run
 ```
 
 Look for `backend=mock` and `midpoint: 350.0 K` in the terminal. Open `mock-run/` to check the three exports.
@@ -252,6 +252,8 @@ Keep `.bak-*` backups when overwriting a model. Use SHA-256 digests and `model_f
 | [18 · PM motor, turbine stator and disc brake](examples/18_industrial_gallery.py) | [Live 6.4 with installed tutorials](docs/verification/industrial.md) |
 | [19 · PV module mechanical load (IEC 61215 wind/snow + modal)](examples/19_pv_module_load.py) | [Mock / Live 6.4](docs/verification/pv-module-load.md) |
 | [20 · Electrostatic force, Moving Mesh & MEMS pull-in](examples/20_electrostatic_force.py) | [Mock / Live 6.4](docs/verification/electrostatic-force.md) |
+| [21 · Electromagnetics (parallel wires, induction heating, RF cavity, Helmholtz coil)](examples/21_electromagnetics.py) | [Mock / Live 6.4](docs/verification/electromagnetics.md) |
+| [22 · Lithium crystallization, plating, dendrite growth & Sand's time](examples/22_lithium_plating.py) | [Mock / Live 6.4](docs/verification/lithium-plating.md) |
 | [Java · Standalone Joule heating cross-check](examples/java/README.md) | Live 6.4 |
 
 ## Live verification results
@@ -259,6 +261,39 @@ Keep `.bak-*` backups when overwriting a model. Use SHA-256 digests and `model_f
 <p align="center">
   <strong>Live checks</strong> · <a href="#16-additional-steady-state-cases">15/16&nbsp;steady-state</a> · <a href="#live-verification-results">3/3&nbsp;Joule</a> · <a href="#duct-and-sofc">3/3&nbsp;acoustics · 8/8&nbsp;SOFC</a> · <a href="#electrolyzer">3D water electrolysis</a> · <a href="#wave-optics">9/9&nbsp;optics</a>
 </p>
+
+### Electromagnetics (native COMSOL 6.4 renders)
+
+Live COMSOL 6.4.0.293 solves across **2D parallel wires** (`0.283%` Ampere force error, `0.042%` Newton's 3rd law), **2D axisymmetric induction heating** (`10 kHz, 800 A`, `Q_em = Q_conv = 17.043924 W`, `6.06e-12` energy balance, plus `0 W` omitted-`AmperesLawSolid` control), **3D WR-90 RF cavity** (`9.2727 GHz`, `0.0058%` error; `Q = 7769.73`, `0.0030%` error), and official `helmholtz_coil.mph` — all exported directly through COMSOL's native `PlotGroup` + `Image` engine (`format="native_png"`).
+
+<p align="center">
+  <a href="docs/images/em-parallel-wires-2d-native.png"><img src="docs/images/em-parallel-wires-2d-native.png" width="32%" alt="COMSOL 6.4 native 2D parallel wires |B| and Az contours"></a>
+  <a href="docs/images/em-induction-bfield-3d-native.png"><img src="docs/images/em-induction-bfield-3d-native.png" width="32%" alt="COMSOL 6.4 native 3D cutaway induction heating billet and coil |B|"></a>
+  <a href="docs/images/em-cavity-resonator-3d-native.png"><img src="docs/images/em-cavity-resonator-3d-native.png" width="32%" alt="COMSOL 6.4 native 3D WR-90 RF cavity TE101 |E|"></a>
+</p>
+
+<p align="center">
+  <a href="docs/images/em-induction-heating-3d-native.png"><img src="docs/images/em-induction-heating-3d-native.png" width="49%" alt="COMSOL 6.4 native 3D cutaway induction heating temperature T (K)"></a>
+  <a href="docs/images/em-helmholtz-coil-3d-native.png"><img src="docs/images/em-helmholtz-coil-3d-native.png" width="49%" alt="COMSOL 6.4 native 3D Helmholtz coil |B| tutorial render"></a>
+</p>
+
+[Reproduce example 21 & API guards](docs/verification/electromagnetics.md) · [Parallel wires CSV](docs/verification/em-parallel-wires-2d.csv) · [Induction heating CSV](docs/verification/em-induction-heating-2daxi.csv) · [RF cavity CSV](docs/verification/em-cavity-resonator-3d.csv)
+
+### Lithium plating, dendrite growth & Sand's time (native COMSOL 6.4 renders)
+
+Live COMSOL 6.4.0.293 transient solves with Deformed Geometry compare **DC plating** (`y_tip: 4.000 → 10.299 µm`, protrusion amp `+0.149 µm`, Faraday error `3.74%`), **dual-physics pulse-reverse plating** (protrusion amp **`-0.311 µm`**, `-7.8%` leveling), **static control** (`dy = 0`), **2D binary LiPF₆ Nernst-Planck tertiary current distribution** (`12.74%` Li⁺ depletion, sharp dendrite tip), and **1D Sand's depletion onset** (`621.27` vs `614.19 mol/m³`, `1.15%` max error).
+
+<p align="center">
+  <a href="docs/images/li-dendrite-dc-2d-native.png"><img src="docs/images/li-dendrite-dc-2d-native.png" width="49%" alt="COMSOL 6.4 native 2D DC lithium dendrite growth with deformed mesh and streamlines"></a>
+  <a href="docs/images/li-dendrite-pulse-2d-native.png"><img src="docs/images/li-dendrite-pulse-2d-native.png" width="49%" alt="COMSOL 6.4 native 2D pulse-reverse suppressed lithium deposition"></a>
+</p>
+
+<p align="center">
+  <a href="docs/images/li-dendrite-tertiary-conc-native.png"><img src="docs/images/li-dendrite-tertiary-conc-native.png" width="49%" alt="COMSOL 6.4 native 2D binary LiPF6 Li+ concentration polarization and dendrite tip"></a>
+  <a href="docs/images/li-plating-1d-onset-native.png"><img src="docs/images/li-plating-1d-onset-native.png" width="49%" alt="COMSOL 6.4 native 1D Li+ concentration depletion curves vs Sand's time"></a>
+</p>
+
+[Reproduce example 22 & API guards](docs/verification/lithium-plating.md) · [DC CSV](docs/verification/li-dendrite-dc-2d.csv) · [Pulse-reverse CSV](docs/verification/li-dendrite-pulse-2d.csv) · [Tertiary 2D CSV](docs/verification/li-dendrite-tertiary-2d.csv) · [1D Sand CSV](docs/verification/li-plating-1d-onset.csv)
 
 ### Electrostatic force & MEMS pull-in
 
@@ -458,21 +493,21 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 ## Tools and resources
 
 <details>
-<summary>28 MCP tools by modeling step</summary>
+<summary>32 MCP tools by modeling step</summary>
 
 | Category | Tools |
 | :--- | :--- |
 | **Diagnostics &amp; Model** | `comsol_doctor` · `model_create` · `model_manage` (`open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java` / `upload_mph` / `download_mph`) |
-| **Domain Fast Paths** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` · `electrostatic_force_build` · `electrostatic_force_analyze` |
+| **Domain Fast Paths** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` · `electrostatic_force_build` · `electrostatic_force_analyze` · `electromagnetics_build` · `electromagnetics_analyze` · `lithium_plating_build` · `lithium_plating_analyze` |
 | **Parameters &amp; Geometry** | `param_set` · `geom_add_primitive` (incl. 1D `Interval`) · `geom_operation` · `geom_build` (domains + boundaries catalog) |
-| **Physics &amp; Materials** | `selection_create` · `material_define` (27 built-in presets incl. `polysilicon`, `silicon_nitride`, `silicon_dioxide`, `solar_glass`, `eva`, `poe`, `tedlar_backsheet`, `aluminum_6063`, `silicone_adhesive`, `nafion_117`, `koh_30wt`) · `physics_add` (incl. `Shell`, `LayeredShell`) · `boundary_inspect` · `boundary_add` (supports `parent_feature` sub-feature edits &amp; dim-aware structural/ES aliases) · `multiphysics_add` (incl. Moving Mesh &amp; `ElectromechanicalForces`) |
+| **Physics &amp; Materials** | `selection_create` · `material_define` (34 built-in presets incl. `annealed_copper`, `soft_iron`, `electrical_steel`, `ndfeb_magnet`, `lithium_metal`, `li_pf6_ec_emc`, `nmc_cathode`, `polysilicon`, `silicon_nitride`, `silicon_dioxide`, `solar_glass`, `eva`, `poe`, `tedlar_backsheet`, `aluminum_6063`, `silicone_adhesive`, `nafion_117`, `koh_30wt`) · `physics_add` (incl. `Shell`, `LayeredShell`, `InductionCurrents`, `ElectromagneticWaves`, `ElectrodepositionSecondary`, `ElectrodepositionTertiaryNP`) · `boundary_inspect` · `boundary_add` (supports `parent_feature` sub-feature edits &amp; dim-aware structural/ES aliases) · `multiphysics_add` (incl. Moving Mesh &amp; `ElectromechanicalForces`) |
 | **Mesh &amp; Solve** | `mesh_build` (`FreeTet`/`FreeTri`/`Edge`, 3D `swept` hexahedra, 2D `mapped`) · `model_preflight_check` · `study_solve` (sync/async, multi-step `steps`, `auxiliary_sweep`, `geometric_nonlinearity`), `job_status` |
-| **Post-Processing** | `field_evaluate` (nodal stats &amp; nearest-node probes), `field_integrate` (line/surface/volume integrals, averages, domain/boundary `max`/`min` extrema, point &amp; global evals), `result_export` (1D profile / 2D slice PNG or CSV) — all accept `dataset_tag` &amp; 1-based `solution_index` |
+| **Post-Processing** | `field_evaluate` (nodal stats &amp; nearest-node probes), `field_integrate` (line/surface/volume integrals, averages, domain/boundary `max`/`min` extrema, point &amp; global evals), `result_export` (1D profile / 2D slice PNG, COMSOL `native_png`, or CSV) — all accept `dataset_tag` &amp; 1-based `solution_index` |
 
 </details>
 
 <details>
-<summary>7 resources, 2 model URI templates and 6 prompts</summary>
+<summary>7 resources, 2 model URI templates and 8 prompts</summary>
 
 | URI or template | Purpose |
 | --- | --- |
@@ -480,13 +515,13 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | `comsol://api/verified-tags/6.4` | Legacy API tag registry with version notes |
 | `comsol://guides/remote-hpc-slurm` | SSH / Slurm |
 | `comsol://guides/live-gui-session` | Guide for sharing a live COMSOL Desktop GUI session (`--comsol-port`) |
-| `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Shell/PV Laminates, Thermal Expansion, Electrostatics, Laminar Flow, Acoustics, Wave Optics, SOFC, Water Electrolyzers, PDEs |
+| `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Shell/PV Laminates, Thermal Expansion, Electrostatics, Electromagnetics, Laminar Flow, Acoustics, Wave Optics, SOFC, Water Electrolyzers, Lithium Plating/Dendrites, PDEs |
 | `comsol://knowledge/troubleshooting` | Top COMSOL 6.4 / MPh / JPype failure modes and exact fixes |
 | `comsol://knowledge/best-practices` | Verification-first simulation checklist |
 | `comsol://model/{model_id}/tree` | Live structured model tree JSON |
 | `comsol://model/{model_id}/script` | Live standalone Python (`mph`) script |
 
-**Prompts**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow` · `electrostatic_force_workflow`
+**Prompts**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow` · `electrostatic_force_workflow` · `electromagnetics_workflow` · `lithium_plating_workflow`
 
 </details>
 

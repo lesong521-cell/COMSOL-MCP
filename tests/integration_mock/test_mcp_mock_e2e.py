@@ -64,6 +64,10 @@ def test_mcp_surface_registration() -> None:
         "pv_module_analyze",
         "electrostatic_force_build",
         "electrostatic_force_analyze",
+        "electromagnetics_build",
+        "electromagnetics_analyze",
+        "lithium_plating_build",
+        "lithium_plating_analyze",
     }
     assert tool_names == expected_tools
 
@@ -90,7 +94,52 @@ def test_mcp_surface_registration() -> None:
         "air_cathode_simulation_workflow",
         "pv_module_load_workflow",
         "electrostatic_force_workflow",
+        "electromagnetics_workflow",
+        "lithium_plating_workflow",
     }
+
+
+def test_mock_axisymmetric_and_native_png_rejection(tmp_path: Path) -> None:
+    mcp = create_server(ComsolMcpConfig(backend="mock", workspace_dir=tmp_path))
+
+    async def _run() -> None:
+        created = _decode_tool_result(
+            await mcp.call_tool(
+                "model_create", {"name": "AxiTest", "dim": 2, "axisymmetric": True}
+            )
+        )
+        assert created["ok"] is True
+        assert created["data"]["axisymmetric"] is True
+        mid = created["data"]["model_id"]
+        await mcp.call_tool(
+            "geom_add_primitive",
+            {"model_id": mid, "shape": "Rectangle", "tag": "r1", "properties": {"size": [0.02, 0.05]}},
+        )
+        await mcp.call_tool("geom_build", {"model_id": mid})
+        await mcp.call_tool(
+            "material_define",
+            {"model_id": mid, "tag": "mat1", "preset": "copper", "entity_dim": 2},
+        )
+        await mcp.call_tool("physics_add", {"model_id": mid, "tag": "ht", "interface": "HeatTransfer"})
+        await mcp.call_tool("mesh_build", {"model_id": mid, "preset": "normal"})
+        await mcp.call_tool("study_solve", {"model_id": mid, "study_type": "Stationary"})
+        exp = _decode_tool_result(
+            await mcp.call_tool(
+                "result_export",
+                {
+                    "model_id": mid,
+                    "expr": "T",
+                    "output_path": str(tmp_path / "axi_native.png"),
+                    "format": "native_png",
+                },
+            )
+        )
+        assert exp["ok"] is False
+        assert "live COMSOL" in exp["errors"][0]
+
+    asyncio.run(_run())
+    mcp._comsol_job_manager.shutdown()  # type: ignore[attr-defined]
+    mcp._comsol_backend.shutdown()  # type: ignore[attr-defined]
 
 
 def test_mock_full_simulation_workflow_via_mcp(tmp_path: Path) -> None:

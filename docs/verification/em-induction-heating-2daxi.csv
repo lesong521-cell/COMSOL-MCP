@@ -1,0 +1,2 @@
+coil_current_A,frequency_Hz,include_solid_amperes_law,q_em_W,q_conv_W,energy_balance_rel_error,t_max_K,delta_t_max_K,b_max_T,skin_depth_mm
+800.0,10000.0,True,17.043924000011472,17.04392399990817,6.060943221667301e-12,341.6764150618671,48.52641506186711,0.07038265357685708,0.6608549310080563

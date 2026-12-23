@@ -46,10 +46,20 @@ VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
         "verified_in": "6.4",
         "primary_field": "V",
     },
-    "MagneticFields": {
-        "description": "Magnetic Fields (AC/DC)",
-        "verified_in": "6.2",
+    "InductionCurrents": {
+        "description": "Magnetic Fields / Induction Currents (AC/DC; replaces removed 'MagneticFields' tag in COMSOL 6.4)",
+        "verified_in": "6.4",
         "primary_field": "mf.normB",
+    },
+    "MagnetostaticsNoCurrents": {
+        "description": "Magnetic Fields, No Currents (AC/DC permanent magnets / scalar magnetic potential)",
+        "verified_in": "6.4",
+        "primary_field": "mfnc.normB",
+    },
+    "ElectromagneticWaves": {
+        "description": "RF Module: Electromagnetic Waves, Frequency Domain (emw)",
+        "verified_in": "6.4",
+        "primary_field": "emw.normE",
     },
     "ElectromagneticWavesFrequencyDomain": {
         "description": "Wave Optics: Electromagnetic Waves, Frequency Domain",
@@ -126,9 +136,24 @@ VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
         "verified_in": "6.2, 6.3",
         "primary_field": "u",
     },
+    "ElectrodepositionSecondary": {
+        "description": "Electrodeposition, Secondary (uses DepositingElectrodeSurface, not ElectrodeSurface)",
+        "verified_in": "6.4",
+        "primary_field": "phil",
+    },
+    "ElectrodepositionTertiaryNP": {
+        "description": "Electrodeposition, Tertiary Nernst-Planck (uses DepositingElectrodeSurface)",
+        "verified_in": "6.4",
+        "primary_field": "phil",
+    },
+    "PhaseField": {
+        "description": "Phase Field (diffuse interface tracking for deposition/dendrite morphology)",
+        "verified_in": "6.4",
+        "primary_field": "pf.Vf1",
+    },
     "LithiumIonBatteryMPH": {
-        "description": "Lithium-Ion Battery (electrochemistry)",
-        "verified_in": "6.3",
+        "description": "Lithium-Ion Battery (electrochemistry, porous electrode & Li plating)",
+        "verified_in": "6.4",
         "primary_field": "phil",
     },
     "LumpedBattery": {
@@ -159,7 +184,19 @@ PHYSICS_ALIASES: dict[str, str] = {
     "laminar": "LaminarFlow",
     "ec": "ConductiveMedia",
     "electriccurrents": "ConductiveMedia",
-    "mf": "MagneticFields",
+    "mf": "InductionCurrents",
+    "magneticfields": "InductionCurrents",
+    "magnetic_fields": "InductionCurrents",
+    "acdc_mf": "InductionCurrents",
+    "inductioncurrents": "InductionCurrents",
+    "induction_currents": "InductionCurrents",
+    "mfnc": "MagnetostaticsNoCurrents",
+    "magneticfieldsnocurrents": "MagnetostaticsNoCurrents",
+    "magnetostatics": "MagnetostaticsNoCurrents",
+    "emw": "ElectromagneticWaves",
+    "rf": "ElectromagneticWaves",
+    "electromagnetic_waves": "ElectromagneticWaves",
+    "electromagneticwaves": "ElectromagneticWaves",
     "ewfd": "ElectromagneticWavesFrequencyDomain",
     "wave_optics": "ElectromagneticWavesFrequencyDomain",
     "acoustics": "PressureAcoustics",
@@ -209,8 +246,17 @@ PHYSICS_ALIASES: dict[str, str] = {
     "coefficient_form_pde": "CoefficientFormPDE",
     "general_form_pde": "GeneralFormPDE",
     "weak_form_pde": "WeakFormPDE",
+    "edsec": "ElectrodepositionSecondary",
+    "electrodeposition": "ElectrodepositionSecondary",
+    "electrodeposition_secondary": "ElectrodepositionSecondary",
+    "edtnp": "ElectrodepositionTertiaryNP",
+    "electrodeposition_tertiary": "ElectrodepositionTertiaryNP",
+    "pf": "PhaseField",
+    "phase_field": "PhaseField",
+    "phasefield": "PhaseField",
     "battery": "LithiumIonBatteryMPH",
     "liion": "LithiumIonBatteryMPH",
+    "lithium_ion_battery": "LithiumIonBatteryMPH",
     "lumped_battery": "LumpedBattery",
 }
 
@@ -218,10 +264,10 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
     "HeatTransfer": {
         "TemperatureBoundary": "Fixed boundary temperature (property: T0)",
         "BoundaryHeatSource": "Surface / laser heat flux (property: Qb)",
-        "HeatFluxBoundary": "Surface heat flux boundary (property: q0)",
-        "ConvectiveHeatFlux": "Convective cooling boundary (properties: h, Text)",
+        "HeatFluxBoundary": "Surface heat flux or convective cooling boundary (HeatFluxType='ConvectiveHeatFlux', h, Text; or 'GeneralInwardHeatFlux', q0)",
         "HeatSource": "Volumetric heat source (dim=3, property: Q0)",
         "ThermalInsulation": "Default insulating boundary",
+        "ConvectiveHeatFlux": "Alias routed to HeatFluxBoundary with HeatFluxType='ConvectiveHeatFlux' (note: direct ConvectiveHeatFlux tag throws Unknown feature ID in COMSOL 6.4)",
         "HeatFlux": "Convective/general boundary heat flux (check COMSOL 6.4 properties)",
     },
     "SolidMechanics": {
@@ -323,17 +369,75 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
     },
     "SecondaryCurrentDistribution": {
         "Electrolyte": "Ionic conductivity (sigmal_mat=userdef and sigmal)",
-        "ElectrodeSurface": "External electrode potential phisext0 and er1.* reaction properties",
-        "ElectrodeReaction": "Sub-feature of ElectrodeSurface (Eeq, ElectrodeKinetics, i0, alphaa, alphac)",
+        "ElectrodeSurface": "External electrode potential phisext0, er1.* reaction, and optional dissolving-depositing Species/Ms/rhos (String[])",
+        "ElectrodeReaction": "Sub-feature of ElectrodeSurface (Eeq, ElectrodeKinetics, i0, alphaa, alphac, nm, Vib, Species)",
         "PorousElectrode": "Porous electrode domain",
         "PorousElectrodeReaction": "Sub-feature of PorousElectrode",
         "ElectrolytePotential": "Fixed electrolyte potential boundary (property: philbnd)",
+        "ElectrolyteCurrent": "Applied average/total electrolyte current boundary (IonicCurrentType, Ial, Itl)",
         "ElectrolyteCurrentDensity": "Normal electrolyte current density boundary",
         "ElectricGround": "Electronic phase ground boundary",
         "ElectricPotential": "Electronic phase potential boundary",
         "ElectrodeCurrent": "Applied total electrode current",
         "Separator": "Porous separator domain",
         "Insulation": "Default insulating boundary",
+    },
+    "TertiaryCurrentDistributionNernstPlanck": {
+        "SpeciesProperties": "Ion species charge/activity properties (tag: sp1)",
+        "Electrolyte": "Nernst-Planck electrolyte domain (diffusivities, mobility model, initial concentrations)",
+        "ElectrodeSurface": "Electrode boundary with optional dissolving-depositing Species/Ms/rhos (String[])",
+        "ElectrodeReaction": "Sub-feature of ElectrodeSurface (nm, Vib, Species, ElectrodeKinetics, i0_ref, alphaa, alphac)",
+        "PorousElectrode": "Porous electrode domain",
+        "PorousElectrodeReaction": "Sub-feature of PorousElectrode",
+        "HighlyConductivePorousElectrode": "Highly conductive porous electrode domain",
+        "ElectrolytePotential": "Fixed electrolyte potential boundary (property: philbnd)",
+        "ElectrolyteCurrent": "Applied average/total electrolyte current boundary (IonicCurrentType, Ial, Itl)",
+        "Concentration": "Fixed ion concentration boundary (c0)",
+        "Inflow": "Convective/concentration inflow boundary",
+        "Outflow": "Convective outflow boundary",
+        "NoFlux": "Default zero-flux boundary",
+        "ElectricInsulation": "Default electric insulation boundary",
+        "Insulation": "Default insulating boundary",
+    },
+    "ElectrodepositionSecondary": {
+        "Electrolyte": "Ionic conductivity (sigmal_mat=userdef and sigmal)",
+        "FreeDeformation": "Default free deformation domain (tag: free1)",
+        "NonDepositingBoundary": "Default non-depositing boundary (tag: ndepb1)",
+        "DepositingElectrodeSurface": "Depositing electrode boundary (use instead of ElectrodeSurface in COMSOL 6.4)",
+        "DepositingElectrodeReaction": "Sub-feature of DepositingElectrodeSurface",
+        "ElectrolyteCurrent": "Applied average/total electrolyte current boundary (IonicCurrentType, Ial, Itl)",
+        "ElectrolytePotential": "Fixed electrolyte potential boundary (property: philbnd)",
+        "Insulation": "Default insulating boundary",
+    },
+    "ElectrodepositionTertiaryNP": {
+        "Electrolyte": "Nernst-Planck electrolyte domain",
+        "FreeDeformation": "Default free deformation domain (tag: free1)",
+        "NonDepositingBoundary": "Default non-depositing boundary (tag: ndepb1)",
+        "DepositingElectrodeSurface": "Depositing electrode boundary (use instead of ElectrodeSurface in COMSOL 6.4)",
+        "DepositingElectrodeReaction": "Sub-feature of DepositingElectrodeSurface",
+        "ElectrolyteCurrent": "Applied average/total electrolyte current boundary (IonicCurrentType, Ial, Itl)",
+        "ElectrolytePotential": "Fixed electrolyte potential boundary (property: philbnd)",
+        "Insulation": "Default insulating boundary",
+    },
+    "LithiumIonBatteryMPH": {
+        "SOCAndInitialChargeDistribution": "Initial SOC and charge balance node (default tag: socicd1)",
+        "Separator": "Porous separator domain",
+        "PorousElectrode": "Porous electrode domain",
+        "ParticleIntercalation": "Sub-feature of PorousElectrode for solid-state Li diffusion",
+        "PorousElectrodeReaction": "Sub-feature of PorousElectrode for intercalation/plating kinetics",
+        "ElectrodeSurface": "Lithium metal electrode boundary (Species='Li', Ms, rhos)",
+        "ElectrodeReaction": "Sub-feature of ElectrodeSurface (ElectrodeKinetics='LithiumMetal'|'ButlerVolmer')",
+        "ElectricGround": "Electronic phase ground boundary",
+        "LoadCycle": "Charge/discharge/pulse load cycle node",
+        "ChargeDischargeCycling": "Automated cycling boundary feature",
+        "Insulation": "Default insulating boundary",
+        "NoFlux": "Default zero-flux boundary",
+    },
+    "PhaseField": {
+        "PhaseFieldModel": "Diffuse-interface phase field model parameters (default tag: pfm1)",
+        "WettedWall": "Wetted wall contact angle boundary",
+        "InletBoundary": "Phase inlet boundary",
+        "OutletBoundary": "Phase outlet boundary",
     },
     "PrimaryCurrentDistribution": {
         "Electrolyte": "Default electrolyte domain (tag: ice1; sigmal_mat, sigmal)",
@@ -381,10 +485,33 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
         "NormalCurrentDensity": "Normal current density (property: Jn)",
         "ElectricInsulation": "Insulating boundary",
     },
-    "MagneticFields": {
-        "MagneticInsulation": "Default tangential magnetic insulation",
+    "InductionCurrents": {
+        "FreeSpace": "Default air/vacuum magnetic domain (tag: fsp1; ignores solid sigma/mur)",
+        "AmperesLawSolid": "Solid conducting/magnetic domain constitutive law (sigma_mat/sigma, mur_mat/mur)",
+        "Coil": "Single or homogenized multiturn coil domain (ConductorModel, CoilExcitation, ICoil)",
         "ExternalCurrentDensity": "Volumetric external current density (property: Je)",
+        "ForceCalculation": "Maxwell stress / Lorentz force on domain (ForceName -> mf.Forcex_<name>/Forcey_<name>)",
+        "MagneticInsulation": "Default tangential magnetic insulation",
         "MagneticField": "Prescribed tangential magnetic field (property: H0)",
+        "AxialSymmetry": "Default 2D axisymmetric symmetry axis (r=0)",
+        "ImpedanceBoundaryCondition": "Surface impedance boundary for thin skin-depth conductors",
+    },
+    "MagnetostaticsNoCurrents": {
+        "FreeSpace": "Default air/vacuum domain (tag: fsp1)",
+        "MagneticFluxConservationSolid": "Solid magnetic material constitutive law (mur_mat/mur)",
+        "Magnet": "Permanent magnet domain (remanent flux density, north/south sub-features)",
+        "SymmetryPlane": "Magnetic symmetry/antisymmetry plane",
+        "ForceCalculation": "Maxwell stress force on solid domain (ForceName)",
+        "MagneticInsulation": "Default magnetic insulation boundary",
+    },
+    "ElectromagneticWaves": {
+        "WaveEquationElectric": "Default RF frequency-domain wave equation domain (tag: wee1)",
+        "PerfectElectricConductor": "Default PEC metal wall boundary",
+        "PerfectMagneticConductor": "Magnetic symmetry boundary",
+        "Impedance": "Lossy metal wall impedance boundary (surfaceImpedanceDefinition, definedBy='conductivity', sigmaScalar)",
+        "Scattering": "Scattering / absorbing open boundary",
+        "Port": "Waveguide port boundary",
+        "LumpedPort": "Lumped RF excitation port boundary",
     },
 }
 
@@ -394,7 +521,8 @@ BOUNDARY_ALIASES: dict[str, dict[str, str]] = {
         "inwardheatflux": "BoundaryHeatSource",
         "boundaryheatflux": "BoundaryHeatSource",
         "heatfluxboundary": "HeatFluxBoundary",
-        "convection": "ConvectiveHeatFlux",
+        "convection": "HeatFluxBoundary",
+        "convectiveheatflux": "HeatFluxBoundary",
     },
     "SolidMechanics": {
         "fixedconstraint": "Fixed",
@@ -478,6 +606,50 @@ BOUNDARY_ALIASES: dict[str, dict[str, str]] = {
         "ground": "ElectricGround",
         "gnd": "ElectricGround",
         "potential": "ElectricPotential",
+        "electrolytecurrent": "ElectrolyteCurrent",
+        "electrolyte_current": "ElectrolyteCurrent",
+    },
+    "TertiaryCurrentDistributionNernstPlanck": {
+        "electrode": "ElectrodeSurface",
+        "reaction": "ElectrodeReaction",
+        "butler_volmer": "ElectrodeReaction",
+        "electrolytecurrent": "ElectrolyteCurrent",
+        "electrolyte_current": "ElectrolyteCurrent",
+        "conc": "Concentration",
+    },
+    "ElectrodepositionSecondary": {
+        "electrodesurface": "DepositingElectrodeSurface",
+        "electrode_surface": "DepositingElectrodeSurface",
+        "depositing_electrode": "DepositingElectrodeSurface",
+        "electrolytecurrent": "ElectrolyteCurrent",
+        "electrolyte_current": "ElectrolyteCurrent",
+    },
+    "ElectrodepositionTertiaryNP": {
+        "electrodesurface": "DepositingElectrodeSurface",
+        "electrode_surface": "DepositingElectrodeSurface",
+        "depositing_electrode": "DepositingElectrodeSurface",
+        "electrolytecurrent": "ElectrolyteCurrent",
+        "electrolyte_current": "ElectrolyteCurrent",
+    },
+    "InductionCurrents": {
+        "ampereslaw": "AmperesLawSolid",
+        "amperes_law": "AmperesLawSolid",
+        "solid": "AmperesLawSolid",
+        "coil": "Coil",
+        "winding": "Coil",
+        "force": "ForceCalculation",
+        "forcecalculation": "ForceCalculation",
+        "force_calculation": "ForceCalculation",
+        "lorentzforce": "ForceCalculation",
+        "maxwellforce": "ForceCalculation",
+        "currentdensity": "ExternalCurrentDensity",
+        "external_current_density": "ExternalCurrentDensity",
+    },
+    "ElectromagneticWaves": {
+        "pec": "PerfectElectricConductor",
+        "pmc": "PerfectMagneticConductor",
+        "impedanceboundary": "Impedance",
+        "impedance_boundary": "Impedance",
     },
     "PrimaryCurrentDistribution": {
         "electrode": "ElectrodeSurface",
@@ -503,12 +675,18 @@ VERIFIED_MULTIPHYSICS: dict[str, str] = {
     "NonIsothermalFlow": "Couples HeatTransferInFluids/HeatTransfer and LaminarFlow",
     "ReactingFlowH2GasPhase": "Couples WaterElectrolyzer H2 gas phase to porous/free flow",
     "ReactingFlowO2GasPhase": "Couples WaterElectrolyzer O2 gas phase to porous/free flow",
-    "ElectromagneticHeating": "Couples ElectricCurrents/MagneticFields Joule heating to HeatTransfer",
+    "ElectromagneticHeating": "Couples InductionCurrents/ConductiveMedia heating to HeatTransfer (alias: InductionHeating)",
+    "InductionHeating": "Alias of ElectromagneticHeating binding InductionCurrents + HeatTransfer",
     "AcousticStructureBoundary": "Couples PressureAcoustics and SolidMechanics",
     "ElectromechanicalForces": "Couples Electrostatics Maxwell stress tensor to SolidMechanics ('Electromechanics, Solid'; requires Solid_physics, Electrostatics_physics and DeformingDomain moving mesh)",
     "DeformingDomain": "Moving Mesh deforming air/dielectric domain (comp.common() with defineAllFrames(True); smoothingType='hyperelastic')",
     "MovingMeshSymmetry": "Moving Mesh Symmetry/Roller boundary (comp.common() type 'Symmetry')",
     "MovingMeshFixed": "Moving Mesh FixedBoundary constraint (comp.common() type 'FixedBoundary')",
+    "DeformingDomainDeformedGeometry": "Deformed Geometry domain for plating/dissolution (comp.common() with defineAllFrames(True))",
+    "PrescribedNormalMeshVelocity": "Deformed Geometry prescribed normal mesh velocity (comp.common() PrescribedNormalMeshVelocityDeformedGeometry)",
+    "PrescribedNormalMeshDisplacement": "Deformed Geometry prescribed normal mesh displacement (comp.common() PrescribedNormalMeshDisplacementDeformedGeometry)",
+    "DeformingElectrodeSurface": "Couples electrochemistry depositing boundary to Deformed Geometry (DeformingElectrodeSurfaceDeformedGeometry)",
+    "NonDeformingBoundary": "Constrains non-depositing boundaries in Deformed Geometry (NonDeformingBoundaryDeformedGeometry)",
     "ComponentCoupling": "Component nonlocal operator (comp.cpl(): Average, Integration, Maximum, Minimum)",
 }
 
@@ -517,6 +695,8 @@ STUDY_TYPES: dict[str, str] = {
     "Transient": "Time-dependent solver step (set tlist, rtol)",
     "Eigenfrequency": "Modal / eigenfrequency analysis",
     "FrequencyDomain": "Harmonic frequency-domain sweep",
+    "FrequencyStationary": "Frequency-domain electromagnetics coupled to stationary heat transfer",
+    "FrequencyTransient": "Frequency-domain electromagnetics coupled to transient heat transfer",
     "CurrentDistributionInitialization": "Primary/secondary initialization step before Stationary/Transient",
 }
 
@@ -758,6 +938,69 @@ MATERIAL_PRESETS: dict[str, dict[str, str]] = {
         "thermalexpansioncoefficient": "0.5e-6 [1/K]",
         "relativepermittivity": "3.9",
     },
+    "annealed_copper": {
+        "density": "8960 [kg/m^3]",
+        "youngsmodulus": "110e9 [Pa]",
+        "poissonsratio": "0.35",
+        "thermalconductivity": "400 [W/(m*K)]",
+        "heatcapacity": "385 [J/(kg*K)]",
+        "electricconductivity": "5.8e7 [S/m]",
+        "relativepermittivity": "1",
+        "relativepermeability": "1",
+    },
+    "soft_iron": {
+        "density": "7870 [kg/m^3]",
+        "youngsmodulus": "200e9 [Pa]",
+        "poissonsratio": "0.29",
+        "thermalconductivity": "80 [W/(m*K)]",
+        "heatcapacity": "449 [J/(kg*K)]",
+        "electricconductivity": "1.0e7 [S/m]",
+        "relativepermittivity": "1",
+        "relativepermeability": "4000",
+    },
+    "electrical_steel": {
+        "density": "7650 [kg/m^3]",
+        "youngsmodulus": "195e9 [Pa]",
+        "poissonsratio": "0.30",
+        "thermalconductivity": "28 [W/(m*K)]",
+        "heatcapacity": "460 [J/(kg*K)]",
+        "electricconductivity": "2.0e6 [S/m]",
+        "relativepermittivity": "1",
+        "relativepermeability": "1500",
+    },
+    "ndfeb_magnet": {
+        "density": "7500 [kg/m^3]",
+        "youngsmodulus": "160e9 [Pa]",
+        "poissonsratio": "0.24",
+        "thermalconductivity": "8.9 [W/(m*K)]",
+        "heatcapacity": "440 [J/(kg*K)]",
+        "electricconductivity": "6.7e5 [S/m]",
+        "relativepermittivity": "1",
+        "relativepermeability": "1.05",
+    },
+    "lithium_metal": {
+        "density": "534 [kg/m^3]",
+        "youngsmodulus": "4.9e9 [Pa]",
+        "poissonsratio": "0.38",
+        "thermalconductivity": "84.8 [W/(m*K)]",
+        "heatcapacity": "3582 [J/(kg*K)]",
+        "electricconductivity": "1.06e7 [S/m]",
+        "relativepermittivity": "1",
+    },
+    "li_pf6_ec_emc": {
+        "density": "1250 [kg/m^3]",
+        "thermalconductivity": "0.45 [W/(m*K)]",
+        "heatcapacity": "1500 [J/(kg*K)]",
+        "sigmal": "1.0 [S/m]",
+        "relativepermittivity": "30",
+    },
+    "nmc_cathode": {
+        "density": "4650 [kg/m^3]",
+        "thermalconductivity": "5.0 [W/(m*K)]",
+        "heatcapacity": "900 [J/(kg*K)]",
+        "electricconductivity": "5.0 [S/m]",
+        "relativepermittivity": "1",
+    },
 }
 
 ELECTROLYTE_CONDUCTIVITY_PROPS: frozenset[str] = frozenset(
@@ -996,10 +1239,89 @@ def normalize_feature_properties(
             warnings.append(
                 f"Wrapped GlobalEquations '{k_str}' as String[] to match COMSOL 6.4 Java API."
             )
+        elif (
+            physics_interface == "InductionCurrents"
+            and feature_type == "ForceCalculation"
+            and k_str in {"name", "force_name"}
+            and "ForceName" not in properties
+        ):
+            remapped["ForceName"] = str(val)
+            warnings.append(
+                f"Auto-corrected InductionCurrents.ForceCalculation property '{k_str}' to COMSOL 6.4 'ForceName'."
+            )
+        elif (
+            physics_interface == "InductionCurrents"
+            and feature_type == "Coil"
+            and k_str == "current"
+            and "ICoil" not in properties
+        ):
+            remapped["ICoil"] = val
+            warnings.append(
+                "Auto-corrected InductionCurrents.Coil property 'current' to COMSOL 6.4 'ICoil'."
+            )
+        elif (
+            physics_interface
+            in {
+                "SecondaryCurrentDistribution",
+                "TertiaryCurrentDistributionNernstPlanck",
+                "LithiumIonBatteryMPH",
+            }
+            and is_electrode_surface
+            and k_str in {"Species", "Ms", "rhos"}
+            and not isinstance(val, list)
+        ):
+            remapped[k_str] = [str(val)]
+            warnings.append(
+                f"Wrapped {feature_type} '{k_str}' as String[] to match COMSOL 6.4 Java API."
+            )
+        elif (
+            is_reaction
+            and k_str in {"Species", "Vib"}
+            and not isinstance(val, list)
+        ):
+            remapped[k_str] = [str(val)]
+            warnings.append(
+                f"Wrapped {feature_type} '{k_str}' as String[] to match COMSOL 6.4 Java API."
+            )
         else:
             remapped[k_str] = val
 
     ordered: dict[str, Any] = {}
+    if (
+        physics_interface == "HeatTransfer"
+        and feature_type == "HeatFluxBoundary"
+        and "HeatFluxType" not in remapped
+        and ("h" in remapped or "Text" in remapped)
+    ):
+        ordered["HeatFluxType"] = "ConvectiveHeatFlux"
+        warnings.append(
+            "Auto-set 'HeatFluxType=\"ConvectiveHeatFlux\"' on HeatTransfer.HeatFluxBoundary "
+            "because 'h' or 'Text' was provided."
+        )
+    if (
+        physics_interface == "InductionCurrents"
+        and feature_type == "AmperesLawSolid"
+    ):
+        if "sigma" in remapped and "sigma_mat" not in remapped:
+            ordered["sigma_mat"] = "userdef"
+            warnings.append(
+                "Auto-set 'sigma_mat=\"userdef\"' on InductionCurrents.AmperesLawSolid because explicit 'sigma' was provided."
+            )
+        if "mur" in remapped and "mur_mat" not in remapped:
+            ordered["mur_mat"] = "userdef"
+            warnings.append(
+                "Auto-set 'mur_mat=\"userdef\"' on InductionCurrents.AmperesLawSolid because explicit 'mur' was provided."
+            )
+    if (
+        physics_interface == "InductionCurrents"
+        and feature_type == "Coil"
+        and "ICoil" in remapped
+        and "CoilExcitation" not in remapped
+    ):
+        ordered["CoilExcitation"] = "Current"
+        warnings.append(
+            "Auto-set 'CoilExcitation=\"Current\"' on InductionCurrents.Coil because explicit 'ICoil' was provided."
+        )
     if (
         physics_interface == "Electrostatics"
         and feature_type in {"DomainTerminal", "Terminal"}
@@ -1143,7 +1465,12 @@ def validate_physics_tag(
 
 
 def material_property_groups(properties: dict[str, str]) -> dict[str, dict[str, str]]:
-    """Route optical constants to RefractiveIndex and electrolyte conductivity to ElectrolyteConductivity (+def)."""
+    """Route optical constants to RefractiveIndex and electrolyte conductivity to ElectrolyteConductivity (+def).
+
+    Also mirrors ``relativepermittivity``/``relativepermeability`` to ``relpermittivity``/
+    ``relpermeability`` in ``def`` because COMSOL 6.4 InductionCurrents/Coil and
+    ElectromagneticWaves read the short Java keys.
+    """
     groups: dict[str, dict[str, str]] = {}
     for key, value in properties.items():
         clean = str(key).strip()
@@ -1153,7 +1480,16 @@ def material_property_groups(properties: dict[str, str]) -> dict[str, dict[str, 
             groups.setdefault("def", {})["sigmal"] = str(value)
             groups.setdefault("ElectrolyteConductivity", {})["sigmal"] = str(value)
         else:
-            groups.setdefault("def", {})[clean] = str(value)
+            def_grp = groups.setdefault("def", {})
+            def_grp[clean] = str(value)
+            if clean == "relativepermittivity":
+                def_grp.setdefault("relpermittivity", str(value))
+            elif clean == "relativepermeability":
+                def_grp.setdefault("relpermeability", str(value))
+            elif clean == "relpermittivity":
+                def_grp.setdefault("relativepermittivity", str(value))
+            elif clean == "relpermeability":
+                def_grp.setdefault("relativepermeability", str(value))
     return groups
 
 
@@ -1248,6 +1584,15 @@ def export_verified_tags_doc() -> str:
             "Surface Maxwell stress integration on air-solid interfaces must use 'es.dnTz' (air-side); 'es.unTz', 'up(es.dnTz)', and 'down(es.dnTz)' silently evaluate to 0.0 N.",
             "DomainTerminal set to V0=0 yields es.C11=NaN (0/0); compute capacitance from a driven terminal (V0 != 0) or 2*es.intWe/V^2.",
             "COMSOL 6.4 Electrostatics defaults all domains to FreeSpace (eps_r=1), silently ignoring material relativepermittivity unless ChargeConservationSolid (epsilonr_mat='from_mat') is added on the dielectric domain.",
+            "In COMSOL 6.4, comp.physics().create('mf', 'MagneticFields', ...) throws an exception; use 'InductionCurrents' (mf), 'MagnetostaticsNoCurrents' (mfnc), or RF 'ElectromagneticWaves' (emw).",
+            "InductionCurrents defaults all domains to FreeSpace, silently ignoring solid electrical conductivity and relative permeability unless AmperesLawSolid is added on conducting/magnetic domains.",
+            "ElectrodepositionSecondary and ElectrodepositionTertiaryNP reject 'ElectrodeSurface' in COMSOL 6.4; use 'DepositingElectrodeSurface'. SecondaryCurrentDistribution / TertiaryCurrentDistributionNernstPlanck / LithiumIonBatteryMPH use 'ElectrodeSurface' with Species/Ms/rhos as String[].",
+            "Deformed Geometry nodes (DeformingDomainDeformedGeometry, PrescribedNormalMeshVelocityDeformedGeometry, PrescribedNormalMeshDisplacementDeformedGeometry) require comp.defineAllFrames(True) before 2-arg comp.common().create(tag, javaType).",
+            "2D axisymmetric dataset revolution for 3D native renders uses type 'Revolve2D' (not 'Revolution2D').",
+            "InductionCurrents.Coil and ElectromagneticWaves read 'relpermittivity'/'relpermeability' in propertyGroup('def'); material_define mirrors both long and short keys automatically.",
+            "In 2D axisymmetric models, IntSurface('mf.Qrh') and IntLine('ht.ntflux') do NOT auto-multiply by 2*pi*r; integrate '2*pi*r*expr' explicitly.",
+            "TertiaryCurrentDistributionNernstPlanck ElectrodeReaction defaults i0Type='MassActionLaw' (reading 'i0_ref', default 5e-3 A/m^2) and ignores 'i0' unless 'i0_ref' is set or i0Type='userdef'.",
+            "RF Impedance boundary materials require explicit dim=2 boundary selection via mat.selection().geom(geom_tag, 2) before selecting faces (with surfaceImpedanceDefinition='fromMaterial').",
             "max(), min(), and if() evaluate to 0 on boundaries via the client API.",
         ],
     }

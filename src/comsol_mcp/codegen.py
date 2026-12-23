@@ -46,6 +46,7 @@ class ScriptRecorder:
     lines: list[str] = field(default_factory=list)
     comsol_version: str | None = None
     cores: int | None = None
+    axisymmetric: bool = False
 
     def __post_init__(self) -> None:
         if not self.lines:
@@ -90,6 +91,8 @@ class ScriptRecorder:
                         f"geom = comp.geom().create({self.geom_tag!r}, {self.dim})",
                     ]
                 )
+                if self.axisymmetric and self.dim in (1, 2):
+                    header.append("geom.axisymmetric(True)")
             self.lines.extend(header)
 
     def record_params(self, params: dict[str, str]) -> None:
@@ -142,11 +145,15 @@ class ScriptRecorder:
         selection_mode: str,
         selection_name: str | None = None,
         entities: list[int] | None = None,
+        *,
+        entity_dim: int | None = None,
     ) -> None:
         mvar = safe_ident("mat", tag)
         gvar = safe_ident("grp", tag)
         self.lines.append(f"{mvar} = comp.material().create({tag!r}, 'Common')")
         self.lines.append(f"{mvar}.label({label!r})")
+        if entity_dim is not None:
+            self.lines.append(f"{mvar}.selection().geom({self.geom_tag!r}, {int(entity_dim)})")
         self._append_selection_lines(mvar, selection_mode, selection_name, entities)
         for group, values in material_property_groups(properties).items():
             if group != "def":

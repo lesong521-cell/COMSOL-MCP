@@ -11,6 +11,7 @@ _REQUIRED_MATERIAL_PROPS: dict[str, tuple[str, ...]] = {
     "Shell": ("youngsmodulus", "poissonsratio"),
     "LayeredShell": ("youngsmodulus", "poissonsratio"),
     "Electrostatics": ("relativepermittivity",),
+    "ElectromagneticWaves": ("relativepermittivity", "relativepermeability"),
     "ElectromagneticWavesFrequencyDomain": ("refractiveindex.n", "refractiveindex.ki"),
     "PressureAcoustics": ("density", "soundspeed"),
     "ConductiveMedia": ("electricconductivity",),
@@ -25,6 +26,8 @@ _ELECTROCHEM_INTERFACES: frozenset[str] = frozenset(
         "SecondaryCurrentDistribution",
         "PrimaryCurrentDistribution",
         "TertiaryCurrentDistributionNernstPlanck",
+        "ElectrodepositionSecondary",
+        "ElectrodepositionTertiaryNP",
     }
 )
 _MASS_TRANSPORT_INTERFACES: frozenset[str] = frozenset(
@@ -278,6 +281,96 @@ def _check_electromechanics_physics(
                 )
 
 
+def _check_electromagnetics_physics(
+    physics: list[dict[str, Any]],
+    multiphysics: list[dict[str, Any]],
+    mat_keys: set[str],
+    warnings: list[str],
+) -> None:
+    has_emh = any(
+        mp.get("coupling") in {"ElectromagneticHeating", "InductionHeating"}
+        and mp.get("active") is not False
+        for mp in multiphysics
+    )
+    source_types = {"Coil", "ExternalCurrentDensity", "MagneticField"}
+    for phys in physics:
+        if phys.get("interface") != "InductionCurrents":
+            continue
+        tag = phys.get("tag", "<unknown>")
+        bcs = phys.get("boundaries", [])
+        types = _collect_feature_types(phys)
+        for bc in bcs:
+            if bc.get("type") == "ForceCalculation":
+                sel = bc.get("selection") or {}
+                if sel.get("mode", "all") == "all":
+                    warnings.append(
+                        f"InductionCurrents '{tag}' ForceCalculation '{bc.get('tag', 'fcal1')}' "
+                        "selects all domains; restrict ForceCalculation to the target conductor/magnet domain(s)."
+                    )
+        has_solid_law = "AmperesLawSolid" in types
+        if not has_solid_law and (has_emh or "electricconductivity" in mat_keys):
+            warnings.append(
+                f"InductionCurrents '{tag}' has no AmperesLawSolid domain feature; "
+                "COMSOL 6.4 defaults all domains to FreeSpace and silently ignores solid "
+                "conductivity/permeability (producing zero eddy-current heating)."
+            )
+        if not any(t in source_types for t in types):
+            warnings.append(
+                f"InductionCurrents '{tag}' has no excitation source "
+                "(Coil, ExternalCurrentDensity, or MagneticField)."
+            )
+
+
+def _check_lithium_deposition_physics(
+    physics: list[dict[str, Any]],
+    multiphysics: list[dict[str, Any]],
+    common_features: list[dict[str, Any]],
+    warnings: list[str],
+) -> None:
+    has_dg_domain = any(
+        cf.get("type") == "DeformingDomainDeformedGeometry"
+        or cf.get("coupling") == "DeformingDomainDeformedGeometry"
+        for cf in common_features
+    )
+    has_dg_vel = any(
+        cf.get("type") == "PrescribedNormalMeshVelocityDeformedGeometry"
+        or cf.get("coupling") == "PrescribedNormalMeshVelocity"
+        for cf in common_features
+    )
+    dg_mps = [
+        mp
+        for mp in multiphysics
+        if mp.get("coupling")
+        in {"DeformingElectrodeSurface", "DeformingElectrodeSurfaceDeformedGeometry"}
+        and mp.get("active") is not False
+    ]
+    for mp in dg_mps:
+        opts = mp.get("options") or {}
+        if not has_dg_domain and not opts.get("deforming_domains"):
+            warnings.append(
+                f"DeformingElectrodeSurface '{mp.get('tag', '<unknown>')}' has no "
+                "DeformingDomainDeformedGeometry covering the electrolyte domain."
+            )
+    has_any_dg = bool(dg_mps) or has_dg_vel
+    for phys in physics:
+        if phys.get("interface") not in {
+            "SecondaryCurrentDistribution",
+            "TertiaryCurrentDistributionNernstPlanck",
+            "LithiumIonBatteryMPH",
+        }:
+            continue
+        for bc in phys.get("boundaries", []):
+            if bc.get("type") != "ElectrodeSurface":
+                continue
+            props = bc.get("properties") or {}
+            if any(k in props for k in ("Species", "Ms", "rhos")) and not has_any_dg:
+                warnings.append(
+                    f"ElectrodeSurface '{bc.get('tag', '<unknown>')}' in '{phys.get('tag', '<unknown>')}' "
+                    "defines depositing species properties without a Deformed Geometry coupling "
+                    "(DeformingElectrodeSurface or PrescribedNormalMeshVelocity); electrode morphology will stay static."
+                )
+
+
 def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Scan model structure and physics-material consistency before solving.
 
@@ -422,6 +515,18 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
         list(model_tree.get("common_features") or []),
         warnings,
         blocking,
+    )
+    _check_electromagnetics_physics(
+        physics,
+        multiphysics,
+        mat_keys,
+        warnings,
+    )
+    _check_lithium_deposition_physics(
+        physics,
+        multiphysics,
+        list(model_tree.get("common_features") or []),
+        warnings,
     )
 
     mesh = model_tree.get("mesh", {})

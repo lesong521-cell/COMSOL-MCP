@@ -188,7 +188,11 @@ def test_expanded_physics_boundaries_and_knowledge_docs() -> None:
     assert bat_tag == "LithiumIonBatteryMPH" and not bat_err
 
     ht_conv, ht_w = validate_boundary_tag("HeatTransfer", "convection")
-    assert ht_conv == "ConvectiveHeatFlux" and len(ht_w) == 1
+    assert ht_conv == "HeatFluxBoundary" and len(ht_w) == 1
+    hf_props, hf_warns = normalize_feature_properties(
+        "HeatTransfer", "HeatFluxBoundary", {"h": "50 [W/(m^2*K)]", "Text": "293.15 [K]"}
+    )
+    assert hf_props["HeatFluxType"] == "ConvectiveHeatFlux" and len(hf_warns) == 1
 
     ac_wall, ac_w = validate_boundary_tag("PressureAcoustics", "hardwall")
     assert ac_wall == "SoundHard" and len(ac_w) == 1

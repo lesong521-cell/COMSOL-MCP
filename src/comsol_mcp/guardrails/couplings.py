@@ -44,6 +44,13 @@ RECIPES = {
             ("heat_tag", "HeatTransfer", "Heat_physics"),
         ),
     ),
+    "ElectromagneticHeating": Recipe(
+        "ElectromagneticHeating",
+        (
+            ("em_tag", "InductionCurrents", "EMHeat_physics"),
+            ("heat_tag", "HeatTransfer", "Heat_physics"),
+        ),
+    ),
     "ElectromechanicalForces": Recipe(
         "ElectromechanicalForces",
         (
@@ -51,23 +58,41 @@ RECIPES = {
             ("es_tag", "Electrostatics", "Electrostatics_physics"),
         ),
     ),
+    "DeformingElectrodeSurface": Recipe(
+        "DeformingElectrodeSurfaceDeformedGeometry",
+        (
+            ("echem_tag", "SecondaryCurrentDistribution", "Echem_physics"),
+        ),
+    ),
+    "NonDeformingBoundary": Recipe(
+        "NonDeformingBoundaryDeformedGeometry",
+        (
+            ("echem_tag", "SecondaryCurrentDistribution", "Echem_physics"),
+        ),
+    ),
 }
 ALIASES = {
     "NonisothermalFlow": "NonIsothermalFlow",
     "AcousticStructure": "AcousticStructureBoundary",
     "ElectrochemicalHeat": "ElectrochemicalHeating",
+    "InductionHeating": "ElectromagneticHeating",
     "Electromechanics": "ElectromechanicalForces",
     "ElectromechanicalInterface": "ElectromechanicalForces",
     "ElectrostaticForce": "ElectromechanicalForces",
     "MovingMeshDeformingDomain": "DeformingDomain",
     "MovingMeshSymmetry": "MovingMeshSymmetry",
     "MovingMeshFixed": "MovingMeshFixed",
+    "DeformingElectrodeSurfaceDeformedGeometry": "DeformingElectrodeSurface",
+    "NonDeformingBoundaryDeformedGeometry": "NonDeformingBoundary",
 }
 
 COMMON_FEATURE_TYPES: dict[str, str] = {
     "DeformingDomain": "DeformingDomain",
     "MovingMeshSymmetry": "Symmetry",
     "MovingMeshFixed": "FixedBoundary",
+    "DeformingDomainDeformedGeometry": "DeformingDomainDeformedGeometry",
+    "PrescribedNormalMeshVelocity": "PrescribedNormalMeshVelocityDeformedGeometry",
+    "PrescribedNormalMeshDisplacement": "PrescribedNormalMeshDisplacementDeformedGeometry",
 }
 _VALID_SMOOTHING_TYPES: frozenset[str] = frozenset({"hyperelastic", "yeoh", "winslow", "laplace"})
 _VALID_CPL_KINDS: frozenset[str] = frozenset({"Average", "Integration", "Maximum", "Minimum"})
@@ -166,6 +191,18 @@ def resolve_coupling(
                 }
             elif name == "ElectrochemicalHeating" and key == "Heat_physics":
                 compatible.add("HeatTransferInFluids")
+            elif name == "ElectromagneticHeating" and key == "EMHeat_physics":
+                compatible = {"InductionCurrents", "ConductiveMedia"}
+            elif name == "ElectromagneticHeating" and key == "Heat_physics":
+                compatible.add("HeatTransferInFluids")
+            elif name in {"DeformingElectrodeSurface", "NonDeformingBoundary"} and key == "Echem_physics":
+                compatible = {
+                    "SecondaryCurrentDistribution",
+                    "TertiaryCurrentDistributionNernstPlanck",
+                    "LithiumIonBatteryMPH",
+                    "ElectrodepositionSecondary",
+                    "ElectrodepositionTertiaryNP",
+                }
             candidates = [
                 t
                 for t, p in physics.items()
@@ -211,6 +248,23 @@ def resolve_coupling(
                 "ElectromechanicalForces added without deforming_domains; ensure a Moving Mesh "
                 "DeformingDomain covers the air/dielectric gap."
             )
+    if name in {"DeformingElectrodeSurface", "NonDeformingBoundary"}:
+        for list_key in ("deforming_domains", "non_deforming_boundaries", "entities"):
+            if list_key in props and props[list_key] is not None:
+                props[list_key] = _validate_positive_int_list(props[list_key], f"{name}.{list_key}")
+        if "smoothing_type" in props and props["smoothing_type"] is not None:
+            st = str(props["smoothing_type"]).strip().lower()
+            if st not in _VALID_SMOOTHING_TYPES:
+                raise ValueError(
+                    f"Unsupported smoothing_type '{props['smoothing_type']}'. "
+                    f"Use one of {sorted(_VALID_SMOOTHING_TYPES)}."
+                )
+            props["smoothing_type"] = st
+        if name == "DeformingElectrodeSurface" and not props.get("deforming_domains"):
+            warnings.append(
+                "DeformingElectrodeSurface added without deforming_domains; ensure a "
+                "DeformingDomainDeformedGeometry covers the electrolyte domain."
+            )
     return name, recipe.java_type, props, warnings
 
 
@@ -225,6 +279,12 @@ def read_coupling(node: Any, expected: tuple[str, ...] = ()) -> dict[str, Any]:
             keys.update(("Fluid_physics", "Structure_physics", "CouplingType"))
         elif entry["coupling"] == "ElectromechanicalForces":
             keys.update(("Solid_physics", "Electrostatics_physics", "ElectromagneticStressTensor"))
+        elif entry["coupling"] == "ElectromagneticHeating":
+            keys.update(("EMHeat_physics", "Heat_physics"))
+        elif entry["coupling"] == "DeformingElectrodeSurfaceDeformedGeometry":
+            keys.update(("Echem_physics",))
+        elif entry["coupling"] == "NonDeformingBoundaryDeformedGeometry":
+            keys.update(("Echem_physics", "BoundaryCondition"))
         keys.update(str(k) for k in node.properties() if str(k).endswith("_physics"))
     except Exception:
         entry.setdefault("coupling", "loaded")

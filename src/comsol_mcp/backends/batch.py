@@ -288,12 +288,16 @@ class BatchBackend:
         dim: int = 3,
         component_tag: str = "comp1",
         geom_tag: str = "geom1",
+        axisymmetric: bool = False,
     ) -> dict[str, Any]:
         try:
             component_tag = validate_tag(component_tag, "component_tag")
             geom_tag = validate_tag(geom_tag, "geom_tag")
         except ValueError as exc:
             return err_response(str(exc))
+
+        if axisymmetric and dim not in (1, 2):
+            return err_response("axisymmetric=True is only supported for 1D or 2D geometries.")
 
         model_id = f"batch_{uuid.uuid4().hex[:8]}"
         recorder = ScriptRecorder(
@@ -304,6 +308,7 @@ class BatchBackend:
             session_mode=self.config.session,
             cores=self.config.cores,
             comsol_version=self.config.comsol_version,
+            axisymmetric=axisymmetric,
         )
         with self._lock:
             self._models[model_id] = _BatchModelState(
@@ -313,6 +318,7 @@ class BatchBackend:
                 component_tag=component_tag,
                 geom_tag=geom_tag,
                 recorder=recorder,
+                axisymmetric=axisymmetric,
                 dirty_since_save=True,
             )
         return ok_response(
@@ -772,6 +778,7 @@ class BatchBackend:
                     name,
                     model_name=state.name,
                     dim=state.dim,
+                    axisymmetric=state.axisymmetric,
                     component_tag=state.component_tag,
                     geom_tag=state.geom_tag,
                     loaded_from=state.source_path,
@@ -899,6 +906,42 @@ class BatchBackend:
             if state is None:
                 raise KeyError(f"Unknown model_id '{model_id}'")
             state.electrostatic_force_meta = dict(meta)
+
+    def get_electromagnetics_meta(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            return (
+                dict(state.electromagnetics_meta)
+                if state.electromagnetics_meta is not None
+                else None
+            )
+
+    def set_electromagnetics_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            state.electromagnetics_meta = dict(meta)
+
+    def get_lithium_plating_meta(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            return (
+                dict(state.lithium_plating_meta)
+                if state.lithium_plating_meta is not None
+                else None
+            )
+
+    def set_lithium_plating_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            state.lithium_plating_meta = dict(meta)
 
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         try:
@@ -1212,6 +1255,7 @@ class BatchBackend:
         selection_mode: str = "all",
         selection_name: str | None = None,
         entities: list[int] | None = None,
+        entity_dim: int | None = None,
     ) -> dict[str, Any]:
         try:
             tag = validate_tag(tag, "tag")
@@ -1237,31 +1281,39 @@ class BatchBackend:
             state = self._models.get(model_id)
             if state is None:
                 return self._missing_model(model_id)
-            entry = {
+            entry: dict[str, Any] = {
                 "tag": tag,
                 "label": label,
                 "properties": merged,
                 "selection": selection.model_dump(),
             }
+            if entity_dim is not None:
+                entry["entity_dim"] = int(entity_dim)
             state.materials = [m for m in state.materials if m.get("tag") != tag]
             state.materials.append(entry)
-            self._record_op(
-                state,
-                {
-                    "op": "material_define",
-                    "tag": tag,
-                    "label": label,
-                    "properties": dict(merged),
-                    "selection_mode": selection.mode,
-                    "selection_name": selection.name,
-                    "entities": selection.entities,
-                },
-            )
+            op: dict[str, Any] = {
+                "op": "material_define",
+                "tag": tag,
+                "label": label,
+                "properties": dict(merged),
+                "selection_mode": selection.mode,
+                "selection_name": selection.name,
+                "entities": selection.entities,
+            }
+            if entity_dim is not None:
+                op["entity_dim"] = int(entity_dim)
+            self._record_op(state, op)
             state.solved = False
             state.dirty_since_solve = True
             state.dirty_since_save = True
             state.recorder.record_material(
-                tag, label, merged, selection.mode, selection.name, selection.entities
+                tag,
+                label,
+                merged,
+                selection.mode,
+                selection.name,
+                selection.entities,
+                entity_dim=entity_dim,
             )
         return ok_response({"model_id": model_id, "material": entry}, warnings=mat_warnings)
 
@@ -1575,7 +1627,14 @@ class BatchBackend:
                     )
                 except ValueError as exc:
                     return err_response(str(exc))
-                if recipe_name in {"DeformingDomain", "MovingMeshSymmetry", "MovingMeshFixed"}:
+                if recipe_name in {
+                    "DeformingDomain",
+                    "MovingMeshSymmetry",
+                    "MovingMeshFixed",
+                    "DeformingDomainDeformedGeometry",
+                    "PrescribedNormalMeshVelocity",
+                    "PrescribedNormalMeshDisplacement",
+                }:
                     sel_ents = properties.get("entities")
                     sel_name = properties.get("selection_name")
                     sel_mode = "entities" if sel_ents else ("named" if sel_name else "all")
@@ -1663,11 +1722,74 @@ class BatchBackend:
                     "deforming_domains",
                     "mesh_symmetry_boundaries",
                     "mesh_fixed_boundaries",
+                    "non_deforming_boundaries",
                     "smoothing_type",
                     "entities",
                 }
                 java_props = {k: v for k, v in properties.items() if k not in helper_keys}
                 mp_entities = properties.get("entities")
+                if recipe_name == "DeformingElectrodeSurface":
+                    deforming_domains = properties.get("deforming_domains")
+                    non_deform_bnds = properties.get("non_deforming_boundaries")
+                    smoothing_type = properties.get("smoothing_type")
+                    if deforming_domains:
+                        cf_props = {"smoothingType": str(smoothing_type)} if smoothing_type else {}
+                        state.common_features.append(
+                            {
+                                "tag": "free_dg1",
+                                "coupling": "DeformingDomainDeformedGeometry",
+                                "type": "DeformingDomainDeformedGeometry",
+                                "entities": list(deforming_domains),
+                                "selected_entities": len(deforming_domains),
+                                "properties": cf_props,
+                            }
+                        )
+                        self._record_op(
+                            state,
+                            {
+                                "op": "common_feature",
+                                "tag": "free_dg1",
+                                "java_type": "DeformingDomainDeformedGeometry",
+                                "selection_mode": "entities",
+                                "entities": list(deforming_domains),
+                                "properties": cf_props,
+                            },
+                        )
+                        state.recorder.record_common_feature(
+                            "free_dg1",
+                            "DeformingDomainDeformedGeometry",
+                            selection_mode="entities",
+                            entities=list(deforming_domains),
+                            properties=cf_props,
+                        )
+                    if non_deform_bnds:
+                        state.multiphysics.append(
+                            {
+                                "tag": "ndbdg1",
+                                "coupling": "NonDeformingBoundary",
+                                "java_type": "NonDeformingBoundaryDeformedGeometry",
+                                "options": {"Echem_physics": java_props.get("Echem_physics")},
+                                "active": True,
+                                "selected_entities": len(non_deform_bnds),
+                            }
+                        )
+                        self._record_op(
+                            state,
+                            {
+                                "op": "multiphysics_add",
+                                "tag": "ndbdg1",
+                                "coupling": "NonDeformingBoundary",
+                                "java_type": "NonDeformingBoundaryDeformedGeometry",
+                                "properties": {"Echem_physics": java_props.get("Echem_physics"), "BoundaryCondition": "ZeroNormalDisplacement"},
+                                "entities": list(non_deform_bnds),
+                            },
+                        )
+                        state.recorder.record_coupling(
+                            "ndbdg1",
+                            "NonDeformingBoundaryDeformedGeometry",
+                            {"Echem_physics": java_props.get("Echem_physics"), "BoundaryCondition": "ZeroNormalDisplacement"},
+                            entities=list(non_deform_bnds),
+                        )
                 if recipe_name == "ElectromechanicalForces":
                     deforming_domains = properties.get("deforming_domains")
                     mesh_sym_bnds = properties.get("mesh_symmetry_boundaries")
@@ -2562,10 +2684,26 @@ class BatchBackend:
         slice_value: float | None = None,
         dataset_tag: str | None = None,
         solution_index: int | None = None,
+        plot_group: str | None = None,
+        colormap: str | None = None,
+        title: str | None = None,
+        revolve_2d: bool = False,
+        contour_expr: str | None = None,
+        streamline_expr: list[str] | None = None,
+        deform_expr: list[str] | None = None,
+        mesh_overlay: bool = False,
+        domain_selection: list[int] | None = None,
+        width: int = 1800,
+        height: int = 1350,
     ) -> dict[str, Any]:
         fmt_lower = fmt.strip().lower()
+        if fmt_lower == "native_png":
+            return err_response(
+                "Native COMSOL raw PNG export ('native_png') requires the live COMSOL backend.",
+                next_steps=["Use format='png' in batch mode, or connect --backend live for native renders."],
+            )
         if fmt_lower not in {"png", "csv"}:
-            return err_response(f"Unsupported export format '{fmt}'. Use 'png' or 'csv'.")
+            return err_response(f"Unsupported export format '{fmt}'. Use 'png', 'csv', or 'native_png'.")
 
         try:
             validated_out = validate_file_path(

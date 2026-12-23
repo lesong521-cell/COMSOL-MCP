@@ -5,7 +5,16 @@ All notable changes to `comsol-mcp` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.9.0] - 2026-12-24
+
+### Added
+- **Electromagnetics & Lithium Crystallization / Dendrite Growth + Native COMSOL Raw PNG Export (COMSOL 6.4 Verified)**:
+  - New `src/comsol_mcp/native_plot.py` enabling `result_export(..., format="native_png")` across `LiveBackend` (with honest rejection on `MockBackend` and `BatchBackend`), supporting existing `plot_group`, 2D axisymmetric `Revolve2D` 3D cutaway renders, `contour_expr`, `streamline_expr`, `deform_expr`, `mesh_overlay`, `domain_selection`, and guaranteed node cleanup.
+  - New `src/comsol_mcp/electromagnetics.py` (`electromagnetics_build`, `electromagnetics_analyze`, `electromagnetics_workflow`) covering `em_parallel_wires_2d` (`0.283%` Ampere force error, `0.042%` Newton 3rd law), `em_induction_heating_2daxi` (`6.06e-12` explicit `2*pi*r` energy balance + `0 W` omitted-`AmperesLawSolid` control), and `em_cavity_resonator_3d` (`9.2727 GHz`, `0.0058%` error; `Q = 7769.73`, `0.0030%` error), plus `examples/21_electromagnetics.py` (`official_helmholtz` included).
+  - New `src/comsol_mcp/lithium_plating.py` (`lithium_plating_build`, `lithium_plating_analyze`, `lithium_plating_workflow`) covering `li_dendrite_growth_2d` (`dc` protrusion growth `+0.149 µm` vs `pulse_reverse` leveling `-0.311 µm`, static negative control `dy = 0`), `li_dendrite_tertiary_2d` (binary LiPF₆ `12.74%` Li⁺ depletion + deformed dendrite tip), and `li_plating_1d_onset` (`1.15%` max error vs Sand's analytic equation), plus `examples/22_lithium_plating.py` (`official_pulse_reverse` included). Now **32 MCP tools and 8 prompts**.
+  - Verified COMSOL 6.4 guardrails across `registry.py`, `couplings.py`, `preflight.py`, `backends/`, `codegen.py`, and `java_codegen.py`: `InductionCurrents`/`MagnetostaticsNoCurrents`/`ElectromagneticWaves`/`ElectrodepositionSecondary`/`ElectrodepositionTertiaryNP`/`PhaseField`, `HeatFluxBoundary` alias and auto `HeatFluxType="ConvectiveHeatFlux"`, `relpermittivity`/`relpermeability` mirroring, `axisymmetric` on `model_create`, `entity_dim` on `material_define`, `FrequencyStationary`/`FrequencyTransient`, 2-arg Deformed Geometry common features, and 7 material presets (`annealed_copper`, `soft_iron`, `electrical_steel`, `ndfeb_magnet`, `lithium_metal`, `li_pf6_ec_emc`, `nmc_cathode`).
+  - Added 10 real-machine COMSOL 6.4.0.293 native raw PNGs in `docs/images/`, 7 live CSVs and bilingual reports (`docs/verification/electromagnetics.md`, `docs/verification/lithium-plating.md`), unit tests (`test_electromagnetics.py`, `test_lithium_plating.py`, `test_native_plot.py`), and 2 live tests in `tests/integration_live/test_comsol64_live.py`.
+  - Bumped package version (`pyproject.toml`, `src/comsol_mcp/__init__.py`), MCP registry metadata (`server.json`), citation metadata (`CITATION.cff`), PyPI overview (`docs/pypi.md`), and release notes (`docs/release/v0.9.0.md`) to `0.9.0` for tagged GitHub, PyPI, GHCR, and Official MCP Registry publishing.
 
 ## [0.8.6] - 2026-12-19
 

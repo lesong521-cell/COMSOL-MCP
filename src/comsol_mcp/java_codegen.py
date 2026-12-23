@@ -163,6 +163,10 @@ def _render_ops_lines(
                 f": comp.material().create({java_string(tag)}, \"Common\");"
             )
             lines.append(f"{indent}{mvar}.label({java_string(label)});")
+            if op.get("entity_dim") is not None:
+                lines.append(
+                    f"{indent}{mvar}.selection().geom({java_string(geom_tag)}, {int(op['entity_dim'])});"
+                )
             lines.extend(
                 _selection_lines(
                     mvar,
@@ -287,12 +291,20 @@ def _render_ops_lines(
                 for k, v in (op.get("properties") or {}).items():
                     lines.append(f"{indent}{mvar}.set({java_string(str(k))}, {java_value(v)});")
                 mp_entities = op.get("entities")
-                if str(op.get("coupling")) != "ElectromechanicalForces":
+                if str(op.get("coupling")) not in {
+                    "ElectromechanicalForces",
+                    "DeformingElectrodeSurface",
+                    "NonDeformingBoundary",
+                }:
                     if isinstance(mp_entities, list) and mp_entities:
                         ints = ", ".join(str(int(x)) for x in mp_entities)
                         lines.append(f"{indent}{mvar}.selection().set(new int[]{{{ints}}});")
                     else:
                         lines.append(f"{indent}{mvar}.selection().all();")
+                elif str(op.get("coupling")) in {"DeformingElectrodeSurface", "NonDeformingBoundary"}:
+                    if isinstance(mp_entities, list) and mp_entities:
+                        ints = ", ".join(str(int(x)) for x in mp_entities)
+                        lines.append(f"{indent}{mvar}.selection().set(new int[]{{{ints}}});")
         elif kind == "common_feature":
             tag = str(op["tag"])
             java_type = str(op["java_type"])
@@ -675,6 +687,7 @@ def render_standalone_java(
     *,
     model_name: str = "Model",
     dim: int = 3,
+    axisymmetric: bool = False,
     component_tag: str = "comp1",
     geom_tag: str = "geom1",
     loaded_from: str | None = None,
@@ -747,6 +760,8 @@ def render_standalone_java(
                 f"        comp.geom().create({java_string(geom_tag)}, {dim});",
             ]
         )
+        if axisymmetric and dim in (1, 2):
+            lines.append(f"        comp.geom({java_string(geom_tag)}).axisymmetric(true);")
     lines.extend(op_lines)
     if output_mph:
         lines.append(f"        model.save({java_string(output_mph)});")
@@ -770,6 +785,7 @@ def render_batch_job_java(
     mode: str,
     model_name: str = "Model",
     dim: int = 3,
+    axisymmetric: bool = False,
     component_tag: str = "comp1",
     geom_tag: str = "geom1",
     loaded_from: str | None = None,
@@ -834,6 +850,8 @@ def render_batch_job_java(
                     f"            comp.geom().create({java_string(geom_tag)}, {dim});",
                 ]
             )
+            if axisymmetric and dim in (1, 2):
+                body.append(f"            comp.geom({java_string(geom_tag)}).axisymmetric(true);")
 
         body.extend(
             _render_ops_lines(

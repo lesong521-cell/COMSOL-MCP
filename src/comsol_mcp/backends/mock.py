@@ -97,12 +97,15 @@ class MockBackend:
         dim: int = 3,
         component_tag: str = "comp1",
         geom_tag: str = "geom1",
+        axisymmetric: bool = False,
     ) -> dict[str, Any]:
         try:
             component_tag = validate_tag(component_tag, "component_tag")
             geom_tag = validate_tag(geom_tag, "geom_tag")
         except ValueError as exc:
             return err_response(str(exc))
+        if axisymmetric and dim not in (1, 2):
+            return err_response("axisymmetric=True is only supported for 1D or 2D geometries.")
 
         model_id = f"mock_{uuid.uuid4().hex[:8]}"
         recorder = ScriptRecorder(
@@ -113,6 +116,7 @@ class MockBackend:
             session_mode=self.config.session,
             cores=self.config.cores,
             comsol_version=self.config.comsol_version,
+            axisymmetric=axisymmetric,
         )
         self._models[model_id] = _MockModelState(
             model_id=model_id,
@@ -121,6 +125,7 @@ class MockBackend:
             component_tag=component_tag,
             geom_tag=geom_tag,
             recorder=recorder,
+            axisymmetric=axisymmetric,
             bounds=(
                 [0.0, 0.1]
                 if dim == 1
@@ -132,6 +137,7 @@ class MockBackend:
                 "model_id": model_id,
                 "name": name,
                 "dim": dim,
+                "axisymmetric": axisymmetric,
                 "component_tag": component_tag,
                 "geom_tag": geom_tag,
                 "backend": "mock",
@@ -339,6 +345,38 @@ class MockBackend:
             raise KeyError(f"Unknown model_id '{model_id}'")
         state.electrostatic_force_meta = dict(meta)
 
+    def get_electromagnetics_meta(self, model_id: str) -> dict[str, Any] | None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        return (
+            dict(state.electromagnetics_meta)
+            if state.electromagnetics_meta is not None
+            else None
+        )
+
+    def set_electromagnetics_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        state.electromagnetics_meta = dict(meta)
+
+    def get_lithium_plating_meta(self, model_id: str) -> dict[str, Any] | None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        return (
+            dict(state.lithium_plating_meta)
+            if state.lithium_plating_meta is not None
+            else None
+        )
+
+    def set_lithium_plating_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        state.lithium_plating_meta = dict(meta)
+
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         if model_id not in self._models:
             return self._missing_model(model_id)
@@ -442,6 +480,32 @@ class MockBackend:
                         s_val = float(sz[d_idx])  # type: ignore[arg-type]
                         box.extend([p_val, p_val + s_val])
                     layer_boxes.append(box)
+            elif shape == "Circle" and state.dim == 2:
+                r_val = cls._eval_expr_scalar(props.get("r"), state.params)
+                pos_raw = props.get("pos") if isinstance(props.get("pos"), list) else ["0", "0"]
+                cx = cls._eval_expr_scalar(pos_raw[0], state.params) or 0.0
+                cy = cls._eval_expr_scalar(pos_raw[1], state.params) or 0.0 if len(pos_raw) > 1 else 0.0
+                if r_val is not None and r_val > 0:
+                    layer_boxes.append([cx - r_val, cx + r_val, cy - r_val, cy + r_val])
+            elif shape == "Polygon" and state.dim == 2:
+                raw_x = props.get("x")
+                raw_y = props.get("y")
+                xs_toks = (
+                    raw_x
+                    if isinstance(raw_x, list)
+                    else (str(raw_x).split() if raw_x is not None else [])
+                )
+                ys_toks = (
+                    raw_y
+                    if isinstance(raw_y, list)
+                    else (str(raw_y).split() if raw_y is not None else [])
+                )
+                xs_vals = [cls._eval_expr_scalar(v, state.params) for v in xs_toks]
+                ys_vals = [cls._eval_expr_scalar(v, state.params) for v in ys_toks]
+                valid_x = [float(v) for v in xs_vals if v is not None]
+                valid_y = [float(v) for v in ys_vals if v is not None]
+                if valid_x and valid_y:
+                    layer_boxes.append([min(valid_x), max(valid_x), min(valid_y), max(valid_y)])
 
         if layer_boxes:
             global_bounds: list[float] = []
@@ -635,6 +699,7 @@ class MockBackend:
         selection_mode: str = "all",
         selection_name: str | None = None,
         entities: list[int] | None = None,
+        entity_dim: int | None = None,
     ) -> dict[str, Any]:
         try:
             tag = validate_tag(tag, "tag")
@@ -662,16 +727,24 @@ class MockBackend:
         _, _, mat_warnings = normalize_material_properties(merged)
         warnings.extend(mat_warnings)
 
-        entry = {
+        entry: dict[str, Any] = {
             "tag": tag,
             "label": label,
             "properties": merged,
             "selection": selection.model_dump(),
         }
+        if entity_dim is not None:
+            entry["entity_dim"] = int(entity_dim)
         state.materials.append(entry)
         state.solved = False
         state.recorder.record_material(
-            tag, label, merged, selection.mode, selection.name, selection.entities
+            tag,
+            label,
+            merged,
+            selection.mode,
+            selection.name,
+            selection.entities,
+            entity_dim=entity_dim,
         )
         return ok_response({"model_id": model_id, "material": entry}, warnings=warnings)
 
@@ -1050,11 +1123,52 @@ class MockBackend:
                 "deforming_domains",
                 "mesh_symmetry_boundaries",
                 "mesh_fixed_boundaries",
+                "non_deforming_boundaries",
                 "smoothing_type",
                 "entities",
             }
             java_opts = {k: v for k, v in opts.items() if k not in helper_keys}
             mp_entities = opts.get("entities")
+            if coupling == "DeformingElectrodeSurface":
+                deforming_domains = opts.get("deforming_domains")
+                non_deform_bnds = opts.get("non_deforming_boundaries")
+                smoothing_type = opts.get("smoothing_type")
+                if deforming_domains:
+                    cf_props = {"smoothingType": str(smoothing_type)} if smoothing_type else {}
+                    state.common_features.append(
+                        {
+                            "tag": "free_dg1",
+                            "coupling": "DeformingDomainDeformedGeometry",
+                            "type": "DeformingDomainDeformedGeometry",
+                            "entities": list(deforming_domains),
+                            "selected_entities": len(deforming_domains),
+                            "properties": cf_props,
+                        }
+                    )
+                    state.recorder.record_common_feature(
+                        "free_dg1",
+                        "DeformingDomainDeformedGeometry",
+                        selection_mode="entities",
+                        entities=list(deforming_domains),
+                        properties=cf_props,
+                    )
+                if non_deform_bnds:
+                    state.multiphysics.append(
+                        {
+                            "tag": "ndbdg1",
+                            "coupling": "NonDeformingBoundary",
+                            "java_type": "NonDeformingBoundaryDeformedGeometry",
+                            "options": {"Echem_physics": java_opts.get("Echem_physics")},
+                            "active": True,
+                            "selected_entities": len(non_deform_bnds),
+                        }
+                    )
+                    state.recorder.record_coupling(
+                        "ndbdg1",
+                        "NonDeformingBoundaryDeformedGeometry",
+                        {"Echem_physics": java_opts.get("Echem_physics"), "BoundaryCondition": "ZeroNormalDisplacement"},
+                        entities=list(non_deform_bnds),
+                    )
             if coupling == "ElectromechanicalForces":
                 deforming_domains = opts.get("deforming_domains")
                 mesh_sym_bnds = opts.get("mesh_symmetry_boundaries")
@@ -1605,6 +1719,8 @@ class MockBackend:
         )
         is_pv = state.pv_module_meta is not None
         is_es = state.electrostatic_force_meta is not None
+        is_em = state.electromagnetics_meta is not None
+        is_li = state.lithium_plating_meta is not None
         if state.dim == 1:
             x0, x1 = float(state.bounds[0]), float(state.bounds[1])
             xs = np.linspace(x0, x1, 41)
@@ -1650,6 +1766,68 @@ class MockBackend:
         params = dict(state.params)
         if params_override:
             params.update(params_override)
+
+        if is_em and (
+            key
+            in {
+                "mf.normb",
+                "mf.fltzx",
+                "mf.qrh",
+                "t",
+                "ht.ntflux",
+                "emw.norme",
+                "emw.qfactor",
+                "freq",
+                "mf.qsh",
+                "emw.qsh",
+            }
+            or key.startswith("mf.force")
+        ):
+            em_m = self._resolve_electromagnetics_metrics(state, params_override=params_override)
+            if key == "mf.normb":
+                vals = np.full(coords.shape[0], em_m.get("b_peak_T", 1e-3), dtype=float)
+            elif key.startswith("mf.force") or key == "mf.fltzx":
+                vals = np.full(coords.shape[0], em_m.get("force_per_m_N_m", 0.0), dtype=float)
+            elif key == "mf.qrh":
+                vals = np.full(coords.shape[0], em_m.get("q_vol_W_m3", 0.0), dtype=float)
+            elif key == "t":
+                vals = np.full(coords.shape[0], em_m.get("t_max_K", 293.15), dtype=float)
+            elif key == "ht.ntflux":
+                vals = np.full(coords.shape[0], em_m.get("cool_flux_W_m2", 0.0), dtype=float)
+            elif key == "emw.norme":
+                vals = np.sin(np.pi * np.clip(t_norm, 0.0, 1.0)) * 100.0
+            elif key == "emw.qfactor":
+                vals = np.full(coords.shape[0], em_m.get("q_factor", 1000.0), dtype=float)
+            elif key == "freq":
+                vals = np.full(coords.shape[0], em_m.get("freq_Hz", 1e10), dtype=float)
+            else:
+                vals = np.full(coords.shape[0], 1.0, dtype=float)
+            return coords, vals
+
+        if is_li and key in {
+            "phil",
+            "cd.normil",
+            "sqrt(cd.ilx^2+cd.ily^2)",
+            "sqrt(tcd.ilx^2+tcd.ily^2)",
+            "tcd.normil",
+            "cli",
+            "y",
+            "li_h_prot",
+        }:
+            li_m = self._resolve_lithium_plating_metrics(state, params_override=params_override)
+            if key == "phil":
+                vals = -0.05 - 0.04 * (1.0 - np.clip(t_norm, 0.0, 1.0))
+            elif key in {"cd.normil", "sqrt(cd.ilx^2+cd.ily^2)", "sqrt(tcd.ilx^2+tcd.ily^2)", "tcd.normil"}:
+                vals = np.full(coords.shape[0], li_m.get("j_avg_A_m2", 40.0), dtype=float)
+            elif key == "cli":
+                vals = li_m.get("c_cat_mol_m3", 800.0) + (
+                    li_m.get("c0_mol_m3", 1000.0) - li_m.get("c_cat_mol_m3", 800.0)
+                ) * np.clip(t_norm, 0.0, 1.0)
+            elif key == "y":
+                vals = coords[:, 1] if coords.shape[1] >= 2 else coords[:, 0]
+            else:
+                vals = np.full(coords.shape[0], li_m.get("h_prot_m", 4e-6), dtype=float)
+            return coords, vals
 
         if is_es and (
             key
@@ -1961,6 +2139,35 @@ class MockBackend:
         est["rfz_density_Pa"] = est["applied_quarter_force_N"] / support_area
         return est
 
+    def _resolve_electromagnetics_metrics(
+        self,
+        state: _MockModelState,
+        params_override: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        from comsol_mcp.electromagnetics import estimate_electromagnetics_response
+
+        meta = state.electromagnetics_meta or {}
+        params = dict(state.params)
+        if params_override:
+            params.update(params_override)
+        sweep_param = meta.get("sweep_param")
+        sval = self._eval_expr_scalar(params.get(str(sweep_param)), params) if sweep_param else None
+        return estimate_electromagnetics_response(meta, sweep_value=sval)
+
+    def _resolve_lithium_plating_metrics(
+        self,
+        state: _MockModelState,
+        params_override: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        from comsol_mcp.lithium_plating import estimate_lithium_plating_response
+
+        meta = state.lithium_plating_meta or {}
+        params = dict(state.params)
+        if params_override:
+            params.update(params_override)
+        t_val = self._eval_expr_scalar(params.get("t_eval"), params)
+        return estimate_lithium_plating_response(meta, time_s=t_val)
+
     def _resolve_electrostatic_force_metrics(
         self,
         state: _MockModelState,
@@ -2143,6 +2350,123 @@ class MockBackend:
                 }
             )
 
+        sweep = self._latest_sweep(state)
+        if state.electromagnetics_meta is not None:
+            k_expr = expr.strip().lower()
+            if sweep and sweep.get("values") and k_expr in {"mf.forcex_wire1", "mf.forcex_wire2", "mf.normb"}:
+                vals_out: list[float] = []
+                idx_list = [solution_index - 1] if solution_index is not None else range(len(sweep["values"]))
+                for idx_s in idx_list:
+                    em_m = self._resolve_electromagnetics_metrics(
+                        state, {str(sweep["param"]): f"{float(sweep['values'][idx_s]):g}"}
+                    )
+                    if k_expr == "mf.forcex_wire1":
+                        vals_out.append(float(em_m["force_wire1_x_N_m"]))
+                    elif k_expr == "mf.forcex_wire2":
+                        vals_out.append(float(em_m["force_wire2_x_N_m"]))
+                    else:
+                        vals_out.append(float(em_m["b_peak_T"]))
+                return ok_response(
+                    {
+                        **self._dataset(state),
+                        "solution_index": solution_index or len(vals_out),
+                        "model_id": model_id,
+                        "expr": expr,
+                        "operation": op,
+                        "entity_dim": edim,
+                        "num_type": num_type,
+                        "unit": unit,
+                        "value": vals_out[-1],
+                        "values": vals_out,
+                        "backend": "mock",
+                        "model_fingerprint": model_tree_fingerprint(state.to_tree()),
+                    }
+                )
+            em_m = self._resolve_electromagnetics_metrics(state)
+            em_val: float | None = None
+            if k_expr in {"2*pi*r*mf.qrh", "2*pi*r*ht.ntflux"}:
+                em_val = float(em_m["q_total_W"])
+            elif k_expr == "real(freq)":
+                em_val = float(em_m["freq_Hz"])
+            elif k_expr == "imag(freq)":
+                qf = float(em_m["q_factor"])
+                em_val = float(em_m["freq_Hz"]) / (2.0 * qf) if qf > 0 and np.isfinite(qf) else 0.0
+            elif k_expr == "emw.qfactor":
+                em_val = float(em_m["q_factor"])
+            elif k_expr == "t":
+                em_val = float(em_m["t_max_K"])
+            elif k_expr == "mf.normb":
+                em_val = float(em_m["b_peak_T"])
+            if em_val is not None:
+                return ok_response(
+                    {
+                        **self._dataset(state),
+                        "solution_index": solution_index or 1,
+                        "model_id": model_id,
+                        "expr": expr,
+                        "operation": op,
+                        "entity_dim": edim,
+                        "num_type": num_type,
+                        "unit": unit,
+                        "value": em_val,
+                        "values": [em_val],
+                        "backend": "mock",
+                        "model_fingerprint": model_tree_fingerprint(state.to_tree()),
+                    }
+                )
+
+        if state.lithium_plating_meta is not None:
+            k_expr = expr.strip().lower()
+            t_list_str = ""
+            if state.studies:
+                last_std = state.studies[-1]
+                for st in last_std.get("steps") or []:
+                    if st.get("type") == "Transient":
+                        t_list_str = str((st.get("params") or {}).get("tlist", ""))
+            m_rng = re.match(r"range\(\s*([^,]+),\s*([^,]+),\s*([^)]+)\)", t_list_str)
+            if m_rng:
+                t0_s, dt_s, t1_s = float(m_rng.group(1)), float(m_rng.group(2)), float(m_rng.group(3))
+                n_pts = max(int(round((t1_s - t0_s) / max(dt_s, 1e-12))) + 1, 2)
+                t_vals = [t0_s + i * dt_s for i in range(n_pts)]
+            else:
+                t_vals = [float(state.lithium_plating_meta.get("spec", {}).get("plating_time_s", 1200.0))]
+            idx_list = [solution_index - 1] if solution_index is not None else range(len(t_vals))
+            li_vals: list[float] = []
+            handled = True
+            for idx_t in idx_list:
+                t_cur = t_vals[min(max(idx_t, 0), len(t_vals) - 1)]
+                li_m = self._resolve_lithium_plating_metrics(state, {"t_eval": f"{t_cur:g}"})
+                if k_expr == "y" and op == "max":
+                    li_vals.append(float(li_m["y_tip_m"]))
+                elif k_expr == "y" and op == "min":
+                    li_vals.append(float(li_m["y_flat_m"]))
+                elif k_expr == "c1" and op in {"min", "point"}:
+                    li_vals.append(float(li_m["c_cat_mol_m3"]))
+                elif k_expr == "c1" and op == "average":
+                    li_vals.append(float(li_m["c0_mol_m3"]))
+                elif k_expr in {"abs(cd.iloc_er1)", "abs(tcd.iloc_er1)"}:
+                    li_vals.append(float(li_m["j_avg_A_m2"]))
+                else:
+                    handled = False
+                    break
+            if handled and li_vals:
+                return ok_response(
+                    {
+                        **self._dataset(state),
+                        "solution_index": solution_index or len(li_vals),
+                        "model_id": model_id,
+                        "expr": expr,
+                        "operation": op,
+                        "entity_dim": edim,
+                        "num_type": num_type,
+                        "unit": unit,
+                        "value": li_vals[-1],
+                        "values": li_vals,
+                        "backend": "mock",
+                        "model_fingerprint": model_tree_fingerprint(state.to_tree()),
+                    }
+                )
+
         _, vals = self._synthesize_field(state, expr, solution_index=solution_index)
         measure = 1.0
         if op == "integral":
@@ -2163,7 +2487,6 @@ class MockBackend:
 
         frames = [vals] if vals.ndim == 1 else [vals[idx] for idx in range(vals.shape[0])]
         flat_vals: list[float] = []
-        sweep = self._latest_sweep(state)
         is_air_c_cat = (
             state.air_cathode_meta is not None
             and expr.strip().lower() == "c"
@@ -2264,6 +2587,17 @@ class MockBackend:
         slice_value: float | None = None,
         dataset_tag: str | None = None,
         solution_index: int | None = None,
+        plot_group: str | None = None,
+        colormap: str | None = None,
+        title: str | None = None,
+        revolve_2d: bool = False,
+        contour_expr: str | None = None,
+        streamline_expr: list[str] | None = None,
+        deform_expr: list[str] | None = None,
+        mesh_overlay: bool = False,
+        domain_selection: list[int] | None = None,
+        width: int = 1800,
+        height: int = 1350,
     ) -> dict[str, Any]:
         state = self._get(model_id)
         if state is None:
@@ -2271,8 +2605,13 @@ class MockBackend:
         if not state.solved:
             return err_response("Model has not been solved yet (call study_solve first).")
         fmt_lower = fmt.strip().lower()
+        if fmt_lower == "native_png":
+            return err_response(
+                "Native COMSOL raw PNG export ('native_png') requires the live COMSOL backend.",
+                next_steps=["Use format='png' for matplotlib preview in Mock mode, or connect --backend live."],
+            )
         if fmt_lower not in {"png", "csv"}:
-            return err_response(f"Unsupported export format '{fmt}'. Use 'png' or 'csv'.")
+            return err_response(f"Unsupported export format '{fmt}'. Use 'png', 'csv', or 'native_png'.")
 
         try:
             self._check_source(state, dataset_tag, solution_index)

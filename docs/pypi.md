@@ -12,6 +12,10 @@ codex mcp add comsol-mock -- uvx comsol-mcp serve --backend mock
 
 On a workstation with a licensed COMSOL installation, install `comsol-mcp[comsol]` and run `comsol-mcp doctor --check-live`.
 
+## What changed in 0.9.0
+
+Added COMSOL 6.4-verified electromagnetics (`electromagnetics_build`, `electromagnetics_analyze`, `electromagnetics_workflow`), lithium crystallization/plating & dendrite growth (`lithium_plating_build`, `lithium_plating_analyze`, `lithium_plating_workflow`), and native COMSOL raw PNG export (`result_export(..., format="native_png")`) — now **32 MCP tools, 8 prompts, and 34 material presets**. Live COMSOL 6.4.0.293 benchmarks cover 2D parallel wires (`0.283%` Ampere force error), 2D axisymmetric induction heating (`6.06e-12` explicit `2*pi*r` energy balance, `0 W` omitted-`AmperesLawSolid` control), 3D WR-90 RF cavity (`9.272657 GHz`, `0.0058%` err; `Q = 7769.73`, `0.0030%` err), 2D DC vs pulse-reverse Li dendrite growth (`+0.149 µm` vs `-0.311 µm` leveling, static `dy = 0`), 2D binary LiPF₆ tertiary current distribution (`12.74%` Li⁺ depletion), and 1D Sand's depletion onset (`1.15%` max err), archived with 10 unmodified native COMSOL PNGs. See [Electromagnetics](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.9.0/docs/verification/electromagnetics.md) and [Lithium plating](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.9.0/docs/verification/lithium-plating.md).
+
 ## What changed in 0.8.6
 
 Published pure-white native COMSOL 6.4.0.293 electrostatic/MEMS showcase renders (`es-cantilever-slices-native.png`, `es-rf-switch-native.png`, `es-cap-pressure-native.png`) alongside the full electrostatic force, Moving Mesh, and MEMS pull-in workflow introduced in `0.8.4` (`electrostatic_force_build`, `electrostatic_force_analyze`, `electrostatic_force_workflow`; 28 tools, 6 prompts, 8 guarded COMSOL 6.4 API traps). See [Example 20 and live COMSOL 6.4 results](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.8.6/docs/verification/electrostatic-force.md).

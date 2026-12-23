@@ -66,6 +66,7 @@ class BaseModelState:
     component_tag: str
     geom_tag: str
     recorder: ScriptRecorder
+    axisymmetric: bool = False
     params: dict[str, str] = field(default_factory=dict)
     primitives: list[dict[str, Any]] = field(default_factory=list)
     operations: list[dict[str, Any]] = field(default_factory=list)
@@ -87,6 +88,8 @@ class BaseModelState:
     air_cathode_meta: dict[str, Any] | None = None
     pv_module_meta: dict[str, Any] | None = None
     electrostatic_force_meta: dict[str, Any] | None = None
+    electromagnetics_meta: dict[str, Any] | None = None
+    lithium_plating_meta: dict[str, Any] | None = None
 
     def invalidate_mesh(self) -> None:
         self.mesh = {"built": False}
@@ -115,6 +118,7 @@ class BaseModelState:
             "model_id": self.model_id,
             "name": self.name,
             "dim": self.dim,
+            "axisymmetric": self.axisymmetric,
             "component_tag": self.component_tag,
             "geom_tag": self.geom_tag,
             "params": dict(self.params),
@@ -144,4 +148,8 @@ class BaseModelState:
             tree["pv_module_meta"] = dict(self.pv_module_meta)
         if self.electrostatic_force_meta is not None:
             tree["electrostatic_force_meta"] = dict(self.electrostatic_force_meta)
+        if self.electromagnetics_meta is not None:
+            tree["electromagnetics_meta"] = dict(self.electromagnetics_meta)
+        if self.lithium_plating_meta is not None:
+            tree["lithium_plating_meta"] = dict(self.lithium_plating_meta)
         return tree

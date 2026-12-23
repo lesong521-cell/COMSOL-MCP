@@ -23,6 +23,7 @@ from comsol_mcp.backends.postprocess import model_tree_fingerprint
 from comsol_mcp.backends.protocol import ComsolBackend
 from comsol_mcp.config import ComsolMcpConfig
 from comsol_mcp.electrolyzer import analyze_electrolyzer, build_electrolyzer
+from comsol_mcp.electromagnetics import analyze_electromagnetics, build_electromagnetics
 from comsol_mcp.electrostatic_force import analyze_electrostatic_force, build_electrostatic_force
 from comsol_mcp.guardrails.couplings import RECIPES
 from comsol_mcp.guardrails.preflight import run_preflight
@@ -33,6 +34,7 @@ from comsol_mcp.knowledge import (
     get_physics_guides_markdown,
     get_troubleshooting_markdown,
 )
+from comsol_mcp.lithium_plating import analyze_lithium_plating, build_lithium_plating
 from comsol_mcp.models import (
     AirCathodeSpec,
     AirCathodeTopology,
@@ -40,8 +42,12 @@ from comsol_mcp.models import (
     BoundarySelection,
     ElectrolyzerSpec,
     ElectrolyzerTopology,
+    ElectromagneticsSpec,
+    ElectromagneticsTopology,
     ElectrostaticForceSpec,
     ElectrostaticForceTopology,
+    LithiumPlatingSpec,
+    LithiumPlatingTopology,
     LocalSizeSpec,
     PvModuleSpec,
     PvModuleTopology,
@@ -159,9 +165,14 @@ def create_server(
         dim: Literal[1, 2, 3] = 3,
         component_tag: str = "comp1",
         geom_tag: str = "geom1",
+        axisymmetric: bool = False,
     ) -> dict[str, Any]:
         return active_backend.model_create(
-            name=name, dim=dim, component_tag=component_tag, geom_tag=geom_tag
+            name=name,
+            dim=dim,
+            component_tag=component_tag,
+            geom_tag=geom_tag,
+            axisymmetric=axisymmetric,
         )
 
     @mcp.tool(
@@ -340,6 +351,7 @@ def create_server(
         properties: dict[str, str] | None = None,
         preset: str | None = None,
         selection: SelectionRef | None = None,
+        entity_dim: Literal[0, 1, 2, 3] | None = None,
     ) -> dict[str, Any]:
         sel = selection or SelectionRef()
         return active_backend.material_define(
@@ -351,6 +363,7 @@ def create_server(
             selection_mode=sel.mode,
             selection_name=sel.name,
             entities=sel.entities,
+            entity_dim=entity_dim,
         )
 
     @mcp.tool(
@@ -549,6 +562,8 @@ def create_server(
             "Transient",
             "Eigenfrequency",
             "FrequencyDomain",
+            "FrequencyStationary",
+            "FrequencyTransient",
             "CurrentDistributionInitialization",
         ] = "Stationary",
         step_params: dict[str, Any] | None = None,
@@ -665,20 +680,33 @@ def create_server(
 
     @mcp.tool(
         description=(
-            "Export a real nodal field to PNG or CSV. Use model_manage inspect for dataset_tag. "
-            "solution_index selects a 1-based time/frequency sample (default last)."
+            "Export a real nodal field to PNG/CSV, or export a real-machine COMSOL native plot "
+            "render using `format='native_png'` (live COMSOL backend only; supports existing "
+            "`plot_group`, 2D axisymmetric `revolve_2d`, `contour_expr`, `streamline_expr`, "
+            "`deform_expr`, `mesh_overlay`, `domain_selection`, and custom `colormap`/`title`)."
         )
     )
     def result_export(
         model_id: str,
         expr: str,
         output_path: str,
-        format: Literal["png", "csv"] = "png",
+        format: Literal["png", "csv", "native_png"] = "png",
         unit: str | None = None,
         slice_axis: Literal["x", "y", "z"] | None = None,
         slice_value: float | None = None,
         dataset_tag: str | None = None,
         solution_index: SolutionIndex | None = None,
+        plot_group: str | None = None,
+        colormap: str | None = None,
+        title: str | None = None,
+        revolve_2d: bool = False,
+        contour_expr: str | None = None,
+        streamline_expr: list[str] | None = None,
+        deform_expr: list[str] | None = None,
+        mesh_overlay: bool = False,
+        domain_selection: list[int] | None = None,
+        width: int = 1800,
+        height: int = 1350,
     ) -> dict[str, Any]:
         return active_backend.result_export(
             model_id=model_id,
@@ -690,6 +718,17 @@ def create_server(
             slice_value=slice_value,
             dataset_tag=dataset_tag,
             solution_index=solution_index,
+            plot_group=plot_group,
+            colormap=colormap,
+            title=title,
+            revolve_2d=revolve_2d,
+            contour_expr=contour_expr,
+            streamline_expr=streamline_expr,
+            deform_expr=deform_expr,
+            mesh_overlay=mesh_overlay,
+            domain_selection=domain_selection,
+            width=width,
+            height=height,
         )
 
     @mcp.tool(
@@ -881,6 +920,94 @@ def create_server(
             workspace_dir=cfg.workspace_dir,
         )
 
+    @mcp.tool(
+        description=(
+            "Build and mesh a COMSOL 6.4-verified electromagnetics model in one call: "
+            "`em_parallel_wires_2d` (InductionCurrents Lorentz/Maxwell force), "
+            "`em_induction_heating_2daxi` (2D axisymmetric InductionCurrents + Coil + "
+            "HeatTransfer + ElectromagneticHeating), or `em_cavity_resonator_3d` "
+            "(3D WR-90 ElectromagneticWaves RF cavity with lossy copper Impedance walls)."
+        )
+    )
+    def electromagnetics_build(
+        topology: ElectromagneticsTopology = "em_parallel_wires_2d",
+        name: str | None = None,
+        params: ElectromagneticsSpec | None = None,
+    ) -> dict[str, Any]:
+        return build_electromagnetics(
+            active_backend,
+            topology=topology,
+            name=name,
+            spec=params,
+        )
+
+    @mcp.tool(
+        description=(
+            "Solve an electromagnetics benchmark (Stationary current sweep, FrequencyStationary "
+            "induction heating with exact `2*pi*r` first-law balance, or Eigenfrequency RF cavity "
+            "TE101 & Q factor), and export CSV, replay script, and real-machine COMSOL native PNGs."
+        )
+    )
+    def electromagnetics_analyze(
+        model_id: str,
+        sweep_values: list[float] | None = None,
+        study_tag: str = "std1",
+        output_dir: str | None = None,
+    ) -> dict[str, Any]:
+        return analyze_electromagnetics(
+            active_backend,
+            model_id=model_id,
+            sweep_values=sweep_values,
+            study_tag=study_tag,
+            output_dir=output_dir,
+            workspace_dir=cfg.workspace_dir,
+        )
+
+    @mcp.tool(
+        description=(
+            "Build and mesh a COMSOL 6.4-verified lithium crystallization / plating & dendrite "
+            "growth model: `li_dendrite_growth_2d` (SecondaryCurrentDistribution DC or dual-physics "
+            "pulse-reverse with Deformed Geometry), `li_dendrite_tertiary_2d` (binary LiPF6 "
+            "Nernst-Planck concentration polarization + deformed dendrite), or `li_plating_1d_onset` "
+            "(1D Li+ depletion vs analytical Sand's time)."
+        )
+    )
+    def lithium_plating_build(
+        topology: LithiumPlatingTopology = "li_dendrite_growth_2d",
+        name: str | None = None,
+        params: LithiumPlatingSpec | None = None,
+    ) -> dict[str, Any]:
+        return build_lithium_plating(
+            active_backend,
+            topology=topology,
+            name=name,
+            spec=params,
+        )
+
+    @mcp.tool(
+        description=(
+            "Solve a transient lithium plating / dendrite growth study (`CurrentDistributionInitialization` "
+            "+ `Transient`), check Faraday thickness, pulse-reverse protrusion leveling, or Sand's "
+            "time Li+ depletion, and export CSV, replay script, and real-machine COMSOL native PNGs."
+        )
+    )
+    def lithium_plating_analyze(
+        model_id: str,
+        plating_time_s: float | None = None,
+        num_time_steps: int | None = None,
+        study_tag: str = "std1",
+        output_dir: str | None = None,
+    ) -> dict[str, Any]:
+        return analyze_lithium_plating(
+            active_backend,
+            model_id=model_id,
+            plating_time_s=plating_time_s,
+            num_time_steps=num_time_steps,
+            study_tag=study_tag,
+            output_dir=output_dir,
+            workspace_dir=cfg.workspace_dir,
+        )
+
     @mcp.resource("comsol://api/capabilities", mime_type="application/json")
     def capabilities_resource() -> str:
         """Static project evidence. Use doctor to check local installations and licenses."""
@@ -925,6 +1052,18 @@ def create_server(
                             "es_parallel_plate_3d 4-way check (analytical vs ForceCalculation vs es.dnTz vs solid.RFz) + es.unTz=0 silent-trap check",
                             "es_cantilever_3d vs official electrostatically_actuated_cantilever.mph + no-moving-mesh negative control",
                             "es_pull_in_2d GlobalEquations fold-bifurcation pull-in tracking vs official biased_resonator_2d_pull_in.mph",
+                        ],
+                        "electromagnetics_benchmarks": [
+                            "InductionCurrents (mf) 2D parallel wires Ampere/Maxwell stress force vs exact analytic + Newton's 3rd law",
+                            "2D axisymmetric InductionCurrents + AmperesLawSolid + Coil + HeatTransfer + ElectromagneticHeating + FrequencyStationary with exact 2*pi*r energy balance & 3D Revolve2D cutaway native renders",
+                            "3D WR-90 RF cavity ElectromagneticWaves (emw) + lossy copper Impedance boundary material TE101 eigenfrequency & Q factor",
+                            "Real-machine COMSOL native PNG export (format='native_png') including official helmholtz_coil.mph",
+                        ],
+                        "lithium_plating_benchmarks": [
+                            "2D DC lithium plating on Gaussian seed with SecondaryCurrentDistribution + Deformed Geometry vs Faraday's law",
+                            "2D dual-physics pulse-reverse plating suppressing protrusion amplification (matching pulse_reverse_plating.mph)",
+                            "2D binary LiPF6 Nernst-Planck tertiary current distribution concentration polarization + deformed dendrite",
+                            "1D Li+ depletion onset vs analytical Sand's equation + real-machine COMSOL native PNG exports",
                         ],
                         "flow_control_comparison": ["NonIsothermalFlow"],
                         "imported_transient_models": ["FluidStructureInteractionBC (MEMS, ALE)"],
@@ -1133,6 +1272,41 @@ def create_server(
             "3. Call `electrostatic_force_analyze(model_id=..., sweep_values=[...], output_dir=...)` "
             "to solve the coupled sweep, verify `es.Forcez_*` / `es.dnTz` / `solid.RFz` / `es.intWe` "
             "(or capture exact pull-in `V_pi` via `GlobalEquations`), and export CSV/PNG/dashboard/script."
+        )
+
+    @mcp.prompt(
+        description="Fast 2-step workflow for COMSOL 6.4 electromagnetics (parallel wires, 2D axi induction heating, 3D RF cavity) with native raw PNG export."
+    )
+    def electromagnetics_workflow(
+        topology: str = "em_induction_heating_2daxi",
+        goal: str = "Solve electromagnetic fields, heating or RF resonance, and export native COMSOL raw PNGs",
+    ) -> str:
+        return (
+            f"Run the electromagnetics simulation workflow for goal: {goal}\n"
+            "1. Call `comsol_doctor` to verify AC/DC / RF / Heat Transfer licenses and client-server session.\n"
+            f"2. Call `electromagnetics_build(topology='{topology}', params={{...}})` "
+            "(`em_parallel_wires_2d`, `em_induction_heating_2daxi`, or `em_cavity_resonator_3d`). "
+            "COMSOL 6.4 uses `InductionCurrents` (not `MagneticFields`), mirrors `relpermittivity`/`relpermeability`, "
+            "and uses `HeatFluxBoundary(HeatFluxType='ConvectiveHeatFlux')`.\n"
+            "3. Call `electromagnetics_analyze(model_id=..., output_dir=...)` to solve, verify Ampere force, "
+            "exact `2*pi*r` energy balance, or TE101 frequency/Q factor, and export native COMSOL PNGs."
+        )
+
+    @mcp.prompt(
+        description="Fast 2-step workflow for COMSOL 6.4 lithium plating, dendrite growth, pulse-reverse leveling, and Sand's time depletion."
+    )
+    def lithium_plating_workflow(
+        topology: str = "li_dendrite_growth_2d",
+        goal: str = "Simulate lithium dendrite growth or pulse-reverse suppression and export native COMSOL raw PNGs",
+    ) -> str:
+        return (
+            f"Run the lithium plating / dendrite simulation workflow for goal: {goal}\n"
+            "1. Call `comsol_doctor` to verify Electrochemistry / Electrodeposition / Battery Design licenses.\n"
+            f"2. Call `lithium_plating_build(topology='{topology}', params={{...}})` "
+            "(`li_dendrite_growth_2d` with `plating_mode='dc'|'pulse_reverse'`, `li_dendrite_tertiary_2d`, "
+            "or `li_plating_1d_onset`).\n"
+            "3. Call `lithium_plating_analyze(model_id=..., output_dir=...)` to solve transient plating with "
+            "Deformed Geometry, verify Faraday thickness / leveling / Sand's time, and export native COMSOL PNGs."
         )
 
     mcp._comsol_config = replace(cfg)
