@@ -1767,6 +1767,8 @@ class MockBackend:
         if params_override:
             params.update(params_override)
 
+        vals: np.ndarray
+
         if is_em and (
             key
             in {
