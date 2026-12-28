@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -91,3 +92,73 @@ def test_mock_electromagnetics_build_analyze_and_replay(
     if topology == "em_induction_heating_2daxi":
         assert "geom.axisymmetric(True)" in script
     backend.model_close(mid)
+
+
+@pytest.mark.parametrize(
+    ("include_feature", "q_em", "q_conv", "delta_t", "expected_pass"),
+    [
+        pytest.param(True, 17.043924000011472, 17.04392399990817, 48.526415, True, id="archived-nominal"),
+        pytest.param(False, 2.37e-31, 0.0, 0.0, True, id="near-zero-control"),
+        pytest.param(True, 1e-12, 1.0, 0.0, False, id="tiny-input-unbalanced"),
+        pytest.param(False, 17.0, 17.0, 48.5, False, id="control-heats"),
+        pytest.param(False, 0.0, 1.0, 0.0, False, id="control-unbalanced"),
+        pytest.param(False, 0.0, 0.0, 1.0, False, id="control-temperature-rise"),
+        pytest.param(True, 1e-12, 1e-12, 0.0, True, id="tiny-balanced-parametric"),
+        pytest.param(True, 0.0, 0.0, 0.0, False, id="nominal-no-heating"),
+        pytest.param(False, 0.9e-6, -0.9e-6, 0.0, False, id="opposing-near-zero-flux"),
+        pytest.param(False, 0.0, 0.0, 0.0005, True, id="control-small-temperature-residual"),
+        pytest.param(True, float("nan"), 0.0, 0.0, False, id="nonfinite-power"),
+        pytest.param(False, 0.0, 0.0, float("inf"), False, id="nonfinite-temperature"),
+    ],
+)
+def test_induction_verification_distinguishes_nominal_and_control(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    include_feature: bool,
+    q_em: float,
+    q_conv: float,
+    delta_t: float,
+    expected_pass: bool,
+) -> None:
+    # Inject scalar results into the actual analysis path; this tests verification,
+    # not COMSOL's physics or the live solver.
+    backend = MockBackend(ComsolMcpConfig(backend="mock", workspace_dir=tmp_path))
+    built = build_electromagnetics(
+        backend,
+        topology="em_induction_heating_2daxi",
+        spec={
+            "include_solid_amperes_law": include_feature,
+            "coil_current_A": 0.0001 if include_feature and 0.0 < q_em <= 1e-9 else 800.0,
+        },
+    )
+    assert built["ok"], built
+    mid = built["data"]["model_id"]
+    original = backend.field_integrate
+    values = {"2*pi*r*mf.Qrh": q_em, "2*pi*r*ht.ntflux": q_conv, "T": 293.15 + delta_t}
+
+    def integrate(model_id: str, expr: str, **kwargs: Any) -> dict[str, Any]:
+        result = original(model_id, expr, **kwargs)
+        if expr in values and result["ok"]:
+            result["data"]["value"] = values[expr]
+        return result
+
+    monkeypatch.setattr(backend, "field_integrate", integrate)
+    try:
+        analyzed = analyze_electromagnetics(backend, model_id=mid)
+        if not all(math.isfinite(v) for v in (q_em, q_conv, delta_t)):
+            assert not analyzed["ok"], analyzed
+            assert "Non-finite induction heating" in analyzed["errors"][0]
+        else:
+            assert analyzed["ok"], analyzed
+            checks = analyzed["data"]["verification_checks"]
+            row = analyzed["data"]["rows"][0]
+            assert checks["passed"] is expected_pass, checks
+            assert checks["energy_balance_abs_error_W"] == pytest.approx(abs(q_em - q_conv))
+            assert row["energy_balance_abs_error_W"] == checks["energy_balance_abs_error_W"]
+            if abs(q_em) <= 1e-9:
+                assert checks["energy_balance_rel_error"] is None
+                assert row["energy_balance_rel_error"] is None
+            else:
+                assert checks["energy_balance_rel_error"] == pytest.approx(abs(q_em - q_conv) / abs(q_em))
+    finally:
+        backend.model_close(mid)

@@ -38,6 +38,25 @@ python examples/21_electromagnetics.py --backend mock --mode parallel_wires_2d -
 | `cavity_resonator_3d` | 3D WR-90 `emw` + lossy Cu `Impedance` (`Eigenfrequency`) | **`f = 9.272657 GHz`**, **`Q = 7769.73`** | Exact TE₁₀₁ `9.273197 GHz` (**`0.0058%`** err), `Q = 7769.97` (**`0.0030%`** err) | PASS |
 | `official_helmholtz` | Official `helmholtz_coil.mph` (`std1`, `dset1`, `pg1`) | Native 3D `|B|` render exported (`err=[]`) | Visual audit passed | PASS |
 
+## Induction verification semantics
+
+The nominal check requires positive deposited power and an absolute imbalance
+below 1% of that power, rather than accepting an arbitrary tiny denominator.
+This is a stationary energy-closure check, not a calibrated bound on the expected
+heating magnitude. For the omitted-feature negative control, the deposited
+power, outgoing power, and absolute imbalance must each have magnitude below
+1 µW; maximum temperature must differ from ambient by less than 1 mK. These
+are numerical acceptance tolerances for the modeled no-source control, not
+experimental instrument accuracy. The legacy `silent_freespace_trap_detected`
+flag only identifies near-zero deposited power with the feature omitted; it
+does not by itself guarantee `passed`.
+
+New analysis responses and generated summary CSVs include
+`energy_balance_abs_error_W`. For |Q_em| ≤ 1e-9 W the relative error is undefined
+for reporting purposes (`null` in JSON, empty CSV field), not zero. Archived
+live results above and their original CSV are unchanged; the stricter control
+check has not been rerun with licensed COMSOL.
+
 ## COMSOL 6.4 electromagnetics API traps discovered & guarded
 
 1. **`MagneticFields` fails**: COMSOL 6.4 uses `InductionCurrents` (`mf`), `MagnetostaticsNoCurrents` (`mfnc`), and RF `ElectromagneticWaves` (`emw`).
