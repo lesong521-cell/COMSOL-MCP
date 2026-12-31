@@ -4,6 +4,8 @@
 
 Build, solve, and inspect COMSOL Multiphysics models from Codex, Claude Code, Claude Desktop, Cursor, or OpenCode. Try the complete workflow without COMSOL using the Mock backend (`uvx comsol-mcp serve --backend mock` or Docker `ghcr.io/lesong521-cell/comsol-mcp`), inspect `.mph` archives offline (`comsol-mcp inspect model.mph`), or attach to a live COMSOL Desktop session (`--comsol-port 2036`).
 
+Want to see a result before setting up an AI client? [Run the standalone Mock heat demo](https://github.com/lesong521-cell/COMSOL-MCP#quick-start) ([中文步骤](https://github.com/lesong521-cell/COMSOL-MCP/blob/main/README_ZH.md#快速开始)). It exports a temperature PNG and CSV from synthetic data without Codex or a COMSOL installation. The commands below install, check, or register the server; they do not run the demo.
+
 ```bash
 python -m pip install comsol-mcp
 comsol-mcp doctor --backend mock
