@@ -17,6 +17,7 @@ from mcp.server.stdio import stdio_server
 from pydantic import AnyHttpUrl, Field
 from starlette.applications import Starlette
 
+from comsol_mcp import __version__
 from comsol_mcp.air_battery import analyze_air_cathode, build_air_cathode
 from comsol_mcp.backends import create_backend
 from comsol_mcp.backends.postprocess import model_tree_fingerprint
@@ -53,12 +54,15 @@ from comsol_mcp.models import (
     PvModuleTopology,
     SelectionRef,
     StudyStepSpec,
+    UltrasonicNdtSpec,
+    UltrasonicNdtTopology,
     err_response,
     ok_response,
 )
 from comsol_mcp.mph_inspector import inspect_mph_file
 from comsol_mcp.pv_module import analyze_pv_module, build_pv_module
 from comsol_mcp.security import StaticBearerTokenVerifier, validate_http_security
+from comsol_mcp.ultrasonic_ndt import analyze_ultrasonic_ndt, build_ultrasonic_ndt
 from comsol_mcp.versions import COMSOL_VERSIONS
 
 SolutionIndex = Annotated[int, Field(strict=True, gt=0)]
@@ -143,6 +147,7 @@ def create_server(
         auth=auth_settings,
         token_verifier=token_verifier,
     )
+    mcp._mcp_server.version = __version__
 
     @mcp.tool(
         description=(
@@ -348,7 +353,7 @@ def create_server(
         model_id: str,
         tag: str,
         label: str = "Material",
-        properties: dict[str, str] | None = None,
+        properties: dict[str, Any] | None = None,
         preset: str | None = None,
         selection: SelectionRef | None = None,
         entity_dim: Literal[0, 1, 2, 3] | None = None,
@@ -1008,11 +1013,56 @@ def create_server(
             workspace_dir=cfg.workspace_dir,
         )
 
+    @mcp.tool(
+        description=(
+            "Build and mesh a COMSOL 6.4-verified ultrasonic NDT model: "
+            "`ut_pulse_echo_2d` (ElasticWavesTimeExplicit pulse-echo with zero-thickness Fracture "
+            "flaw and optional PZT-5H PiezoelectricEffectTimeExplicit transducer), "
+            "`ut_angle_beam_2d` (PMMA 28 deg wedge mode conversion to 45 deg shear wave with vertical crack), "
+            "`ut_immersion_2d` (PressureAcousticsTimeExplicit water + ElasticWavesTimeExplicit solid "
+            "coupled via AcousticStructureBoundaryTimeExplicit), or `ut_lamb_dispersion_2d` "
+            "(2D plate cross-section SAFE ModeAnalysis vs Rayleigh-Lamb analytical curves)."
+        )
+    )
+    def ultrasonic_ndt_build(
+        topology: UltrasonicNdtTopology = "ut_pulse_echo_2d",
+        name: str | None = None,
+        params: UltrasonicNdtSpec | None = None,
+    ) -> dict[str, Any]:
+        return build_ultrasonic_ndt(
+            active_backend,
+            topology=topology,
+            name=name,
+            spec=params,
+        )
+
+    @mcp.tool(
+        description=(
+            "Solve a COMSOL 6.4 ultrasonic NDT study (Transient explicit dG-FEM or ModeAnalysis SAFE "
+            "dispersion sweep), verify wave speeds, ToF/flaw depth, Snell refraction, fluid-solid "
+            "transmission, or Rayleigh-Lamb phase velocities, and export CSV, replay script, and "
+            "real-machine COMSOL native PNGs."
+        )
+    )
+    def ultrasonic_ndt_analyze(
+        model_id: str,
+        study_tag: str = "std1",
+        output_dir: str | None = None,
+    ) -> dict[str, Any]:
+        return analyze_ultrasonic_ndt(
+            active_backend,
+            model_id=model_id,
+            study_tag=study_tag,
+            output_dir=output_dir,
+            workspace_dir=cfg.workspace_dir,
+        )
+
     @mcp.resource("comsol://api/capabilities", mime_type="application/json")
     def capabilities_resource() -> str:
         """Static project evidence. Use doctor to check local installations and licenses."""
         return json.dumps(
             {
+                "server_version": __version__,
                 "backend": cfg.backend,
                 "supported_backends": ["live", "mock", "batch"],
                 "batch_transports": ["local", "ssh"],
@@ -1065,9 +1115,15 @@ def create_server(
                             "2D binary LiPF6 Nernst-Planck tertiary current distribution concentration polarization + deformed dendrite",
                             "1D Li+ depletion onset vs analytical Sand's equation + real-machine COMSOL native PNG exports",
                         ],
+                        "ultrasonic_ndt_benchmarks": [
+                            "2D ElasticWavesTimeExplicit pulse-echo with zero-thickness Fracture flaw & PZT-5H PiezoelectricEffectTimeExplicit transducer",
+                            "2D PMMA 28 deg angle-beam wedge mode conversion to refracted shear wave with vertical backwall crack",
+                            "2D immersion UT coupling PressureAcousticsTimeExplicit (water) + ElasticWavesTimeExplicit (solid) via AcousticStructureBoundaryTimeExplicit (+ uncoupled negative control)",
+                            "2D plate cross-section SAFE ModeAnalysis dispersion sweep vs exact Rayleigh-Lamb analytical curves",
+                        ],
                         "flow_control_comparison": ["NonIsothermalFlow"],
                         "imported_transient_models": ["FluidStructureInteractionBC (MEMS, ALE)"],
-                        "node_creation_only": ["AcousticStructureBoundary"],
+                        "node_creation_only": ["AcousticStructureBoundary (frequency-domain; transient AcousticStructureBoundaryTimeExplicit verified live)"],
                     }
                 },
                 "scope": "Comparisons cover specific examples. No live evidence for 6.1-6.3. "
@@ -1307,6 +1363,23 @@ def create_server(
             "or `li_plating_1d_onset`).\n"
             "3. Call `lithium_plating_analyze(model_id=..., output_dir=...)` to solve transient plating with "
             "Deformed Geometry, verify Faraday thickness / leveling / Sand's time, and export native COMSOL PNGs."
+        )
+
+    @mcp.prompt(
+        description="Fast 2-step workflow for COMSOL 6.4 ultrasonic NDT (pulse-echo, PZT-5H transducer, angle-beam wedge, immersion UT, Lamb-wave SAFE dispersion)."
+    )
+    def ultrasonic_ndt_workflow(
+        topology: str = "ut_pulse_echo_2d",
+        goal: str = "Simulate ultrasonic pulse-echo flaw detection, angle-beam shear refraction, immersion coupling, or Lamb-wave dispersion",
+    ) -> str:
+        return (
+            f"Run the ultrasonic NDT simulation workflow for goal: {goal}\n"
+            "1. Call `comsol_doctor` to verify Acoustics / MEMS / Structural Mechanics licenses and client-server session.\n"
+            f"2. Call `ultrasonic_ndt_build(topology='{topology}', params={{...}})` "
+            "(`ut_pulse_echo_2d`, `ut_angle_beam_2d`, `ut_immersion_2d`, or `ut_lamb_dispersion_2d`).\n"
+            "3. Call `ultrasonic_ndt_analyze(model_id=..., output_dir=...)` to solve, verify wave speeds / "
+            "flaw ToF / Snell mode conversion / fluid-solid transmission / Rayleigh-Lamb phase velocities, "
+            "and export CSV, replay script, and native COMSOL PNGs."
         )
 
     mcp._comsol_config = replace(cfg)

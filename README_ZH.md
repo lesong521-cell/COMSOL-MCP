@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>用 AI 助手构建并求解 COMSOL 模型。</strong><br>
-  无需许可证即可试用 32 个工具。连接已授权的工作站后，可导出场数据与模型源码。
+  无需许可证即可试用 34 个工具。连接已授权的工作站后，可导出场数据与模型源码。
 </p>
 
 <p align="center">
@@ -34,11 +34,11 @@
 
 脚本会自行启动本地 MCP 服务，用**合成数据**演示边长 100 mm 的立方体导热流程。整个过程不会调用 COMSOL 求解器。
 
-1. 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，打开 [v0.9.0 的 00_mock_mcp_demo.py](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.9.0/examples/00_mock_mcp_demo.py)，点击 **Download raw file**，把脚本保存到空文件夹。
+1. 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，打开 [v1.0.0 的 00_mock_mcp_demo.py](https://github.com/lesong521-cell/COMSOL-MCP/blob/v1.0.0/examples/00_mock_mcp_demo.py)，点击 **Download raw file**，把脚本保存到空文件夹。
 2. 在该文件夹中打开终端，运行下面的命令。首次运行时，uv 可能会下载 Python 3.12 和依赖包。
 
 ```bash
-uv run --no-project --isolated --python 3.12 --with comsol-mcp==0.9.0 ./00_mock_mcp_demo.py --output-dir ./mock-run
+uv run --no-project --isolated --python 3.12 --with comsol-mcp==1.0.0 ./00_mock_mcp_demo.py --output-dir ./mock-run
 ```
 
 终端应显示 `backend=mock` 和 `midpoint: 350.0 K`。打开 `mock-run/`，检查三个导出文件。
@@ -254,6 +254,7 @@ comsol-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000 --core
 | [20 · 静电力、动网格与 MEMS 吸合电压仿真](examples/20_electrostatic_force.py) | [Mock / 真机 6.4](docs/verification/electrostatic-force.md#中文说明) |
 | [21 · 电磁仿真（平行导线、感应加热、RF 谐振腔、亥姆霍兹线圈）](examples/21_electromagnetics.py) | [Mock / 真机 6.4](docs/verification/electromagnetics.md#中文说明) |
 | [22 · 锂结晶/锂析出、枝晶生长、脉冲反镀与 Sand 时间](examples/22_lithium_plating.py) | [Mock / 真机 6.4](docs/verification/lithium-plating.md#中文说明) |
+| [23 · 超声无损检测（脉冲回波、PZT-5H、45° 斜探头、水浸耦合、Lamb 波色散）](examples/23_ultrasonic_ndt.py) | [Mock / 真机 6.4](docs/verification/ultrasonic-ndt.md#中文说明) |
 | [Java · 独立复算焦耳热](examples/java/README.md#中文说明) | 真机 6.4 |
 
 ## 真机验证结果
@@ -294,6 +295,24 @@ COMSOL 6.4.0.293 瞬态变形网格实测对比：**DC 直流锂枝晶**（尖�
 </p>
 
 [复现示例 22 与 API 防护](docs/verification/lithium-plating.md#中文说明) · [直流 CSV](docs/verification/li-dendrite-dc-2d.csv) · [脉冲反镀 CSV](docs/verification/li-dendrite-pulse-2d.csv) · [三次分布 CSV](docs/verification/li-dendrite-tertiary-2d.csv) · [1D Sand CSV](docs/verification/li-plating-1d-onset.csv)
+
+### 超声无损检测仿真（COMSOL 6.4 原生实机原图）
+
+COMSOL 6.4.0.293 实测覆盖：**2D 脉冲回波探伤**（`500 kHz` 碳钢、`10 mm` 零厚度 `Fracture` 裂纹、差分 A 扫反演深度 **`15.71 mm`** vs `15.00 mm`，`cp`/`cs` 误差 `8.39e-7`/`7.41e-7`）、**2D PZT-5H 压电换能器耦合**（`VectorBase` + `outofplane="1"` + 列主序 `StressCharge.eES`，`cp`/`cs` 误差达机器精度 `5.87e-16`/`1.46e-16`，底面到时 `7.06 µs` vs `7.03 µs`）、**45° 斜探头横波折射**（`28°` PMMA 楔块，纯横波 `44.80°`，声束指向性 `2.69×`）、**水—铝水浸声固耦合**（`AcousticStructureBoundaryTimeExplicit`，含 `0 m/s` 无耦合负对照）、**Lamb 波 `ModeAnalysis`**（`100–400 kHz`，**A0 `0.0042%`**、**S0 `0.00015%`**）以及官方 `piezoacoustic_transducer.mph`（`pg3`）。
+
+<p align="center">
+  <a href="docs/images/ut-pulse-echo-defect-native.png"><img src="docs/images/ut-pulse-echo-defect-native.png" width="32%" alt="COMSOL 6.4 原生 2D 脉冲回波裂纹散射速度场"></a>
+  <a href="docs/images/ut-pulse-echo-pzt5h-native.png"><img src="docs/images/ut-pulse-echo-pzt5h-native.png" width="32%" alt="COMSOL 6.4 原生 2D PZT-5H 压电换能器辐射声场"></a>
+  <a href="docs/images/ut-angle-beam-45deg-native.png"><img src="docs/images/ut-angle-beam-45deg-native.png" width="32%" alt="COMSOL 6.4 原生 2D 45 度斜探头横波直击底部裂纹"></a>
+</p>
+
+<p align="center">
+  <a href="docs/images/ut-immersion-water-p-native.png"><img src="docs/images/ut-immersion-water-p-native.png" width="32%" alt="COMSOL 6.4 原生 2D 水浸超声水中声压波包"></a>
+  <a href="docs/images/ut-lamb-mode-native.png"><img src="docs/images/ut-lamb-mode-native.png" width="32%" alt="COMSOL 6.4 原生 2D 400 kHz Lamb 波 A0 模态截面"></a>
+  <a href="docs/images/ut-official-piezoacoustic-3d-native.png"><img src="docs/images/ut-official-piezoacoustic-3d-native.png" width="32%" alt="COMSOL 6.4 原生 3D 官方 piezoacoustic_transducer.mph 剖视声压图"></a>
+</p>
+
+[复现示例 23 与 API 防护](docs/verification/ultrasonic-ndt.md#中文说明) · [脉冲回波 CSV](docs/verification/ut-pulse-echo-defect.csv) · [PZT-5H CSV](docs/verification/ut-pulse-echo-pzt5h.csv) · [斜探头 CSV](docs/verification/ut-angle-beam-45deg.csv) · [水浸 CSV](docs/verification/ut-immersion-water-al.csv) · [Lamb 色散 CSV](docs/verification/ut-lamb-dispersion-2d.csv)
 
 ### 静电力与 MEMS 吸合电压仿真
 
@@ -493,21 +512,21 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 ## 工具与资源
 
 <details>
-<summary>32 个 MCP 工具，按建模步骤排列</summary>
+<summary>34 个 MCP 工具，按建模步骤排列</summary>
 
 | 分类 | 工具列表 |
 | :--- | :--- |
 | **环境与模型** | `comsol_doctor` · `model_create` · `model_manage`（支持 `open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java` / `upload_mph` / `download_mph`） |
-| **行业快车道** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` · `electrostatic_force_build` · `electrostatic_force_analyze` · `electromagnetics_build` · `electromagnetics_analyze` · `lithium_plating_build` · `lithium_plating_analyze` |
+| **行业快车道** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` · `electrostatic_force_build` · `electrostatic_force_analyze` · `electromagnetics_build` · `electromagnetics_analyze` · `lithium_plating_build` · `lithium_plating_analyze` · `ultrasonic_ndt_build` · `ultrasonic_ndt_analyze` |
 | **参数与几何** | `param_set` · `geom_add_primitive`（支持一维 `Interval`） · `geom_operation` · `geom_build`（返回域目录与边界目录） |
-| **选择集、材料与物理场** | `selection_create` · `material_define`（内置 34 种材料模板，含 `annealed_copper`/`soft_iron`/`electrical_steel`/`ndfeb_magnet`/`lithium_metal`/`li_pf6_ec_emc`/`nmc_cathode`/`polysilicon`/`silicon_nitride`/`silicon_dioxide`/`solar_glass`/`eva`/`poe`/`tedlar_backsheet`/`aluminum_6063`/`silicone_adhesive`/`nafion_117`/`koh_30wt`） · `physics_add`（含 `Shell`/`LayeredShell`/`InductionCurrents`/`ElectromagneticWaves`/`ElectrodepositionSecondary`/`ElectrodepositionTertiaryNP`） · `boundary_inspect` · `boundary_add`（支持 `parent_feature` 子特征与按维度结构/静电别名纠偏） · `multiphysics_add`（含动网格与 `ElectromechanicalForces`） |
-| **网格、预检与求解** | `mesh_build`（支持 `FreeTet`/`FreeTri`/`Edge`、三维薄层 `swept` 扫掠、二维 `mapped` 映射） · `model_preflight_check` · `study_solve`（同步/异步 `job_id`、多步骤 `steps`、`auxiliary_sweep`、`geometric_nonlinearity`） · `job_status` |
+| **选择集、材料与物理场** | `selection_create` · `material_define`（内置 39 种材料模板，含 `pzt_5h`/`acrylic_pmma`/`carbon_steel`/`alumina_epoxy`/`tungsten_epoxy`/`annealed_copper`/`soft_iron`/`electrical_steel`/`ndfeb_magnet`/`lithium_metal`/`li_pf6_ec_emc`/`nmc_cathode`/`polysilicon`/`silicon_nitride`/`silicon_dioxide`/`solar_glass`/`eva`/`poe`/`tedlar_backsheet`/`aluminum_6063`/`silicone_adhesive`/`nafion_117`/`koh_30wt`） · `physics_add`（含 `Shell`/`LayeredShell`/`InductionCurrents`/`ElectromagneticWaves`/`ElectrodepositionSecondary`/`ElectrodepositionTertiaryNP`/`ElasticWavesTimeExplicit`/`PressureAcousticsTimeExplicit`/`TransientPressureAcoustics`） · `boundary_inspect` · `boundary_add`（支持 `parent_feature` 子特征与按维度结构/静电/波动别名纠偏） · `multiphysics_add`（含动网格、`ElectromechanicalForces`、`PiezoelectricEffectTimeExplicit`、`AcousticStructureBoundaryTimeExplicit`、`VectorBase`、`AbsorbingLayer`、`PML`） |
+| **网格、预检与求解** | `mesh_build`（支持 `FreeTet`/`FreeTri`/`Edge`、三维薄层 `swept` 扫掠、二维 `mapped` 映射） · `model_preflight_check` · `study_solve`（同步/异步 `job_id`、多步骤 `steps`、`auxiliary_sweep`、`geometric_nonlinearity`、`ModeAnalysis`） · `job_status` |
 | **后处理与导出** | `field_evaluate`（节点统计与最近节点探针）、`field_integrate`（线/面/体积分、平均值、域/边界 `max`/`min` 极值、点值与全局量）、`result_export`（一维曲线 / PNG 切片 / COMSOL 原生 `native_png` / CSV）— 均支持 `dataset_tag` 与从 1 开始的 `solution_index` |
 
 </details>
 
 <details>
-<summary>7 个资源、2 个模型 URI 模板和 8 个提示词</summary>
+<summary>7 个资源、2 个模型 URI 模板和 9 个提示词</summary>
 
 | 资源地址或模板 | 用途 |
 | --- | --- |
@@ -515,13 +534,13 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 | `comsol://api/verified-tags/6.4` | 旧版 API 标签注册表，附版本备注 |
 | `comsol://guides/remote-hpc-slurm` | SSH / Slurm |
 | `comsol://guides/live-gui-session` | 共享实时 COMSOL Desktop GUI 会话操作指南（`--comsol-port`） |
-| `comsol://knowledge/physics-guides` | 内置物理场快速配置指南（传热、力学、壳与光伏层压件、热膨胀、静电、电磁、层流、声学、波动光学、SOFC、电解槽、锂结晶/枝晶、PDE） |
+| `comsol://knowledge/physics-guides` | 内置物理场快速配置指南（传热、力学、壳与光伏层压件、热膨胀、静电、电磁、层流、声学、超声检测、波动光学、SOFC、电解槽、锂结晶/枝晶、PDE） |
 | `comsol://knowledge/troubleshooting` | COMSOL 6.4 / MPh / JPype 高频报错与精准排查库 |
 | `comsol://knowledge/best-practices` | 校验优先的仿真工程规范清单 |
 | `comsol://model/{model_id}/tree` | 实时结构化模型树 JSON |
 | `comsol://model/{model_id}/script` | 实时可独立运行的 `mph` Python 脚本 |
 
-**提示词**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow` · `electrostatic_force_workflow` · `electromagnetics_workflow` · `lithium_plating_workflow`
+**提示词**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow` · `electrostatic_force_workflow` · `electromagnetics_workflow` · `lithium_plating_workflow` · `ultrasonic_ndt_workflow`
 
 </details>
 
@@ -531,7 +550,7 @@ python examples/04_coupled_thermal_expansion_3d.py --live --output-dir outputs/b
 
 [更新日志](CHANGELOG.md) · [边界选择迁移指南](docs/verification/field-results.md#boundary-inspection)
 
-**COMSOL 6.4.0.293（Windows）** 有真机数值记录。6.1–6.3 已完成离线选版、错版拦截和 Mock 流程测试。声固耦合仅核对了节点创建和接口绑定，尚无声固求解结果。
+**COMSOL 6.4.0.293（Windows）** 有真机数值记录。6.1–6.3 已完成离线选版、错版拦截和 Mock 流程测试。时域显式声固耦合 `AcousticStructureBoundaryTimeExplicit` 与压电耦合 `PiezoelectricEffectTimeExplicit` 已完成 COMSOL 6.4 真机验证（频域 `AcousticStructureBoundary` 通过 `piezoacoustic_transducer.mph` 实测，详见[超声检测验证报告](docs/verification/ultrasonic-ndt.md#中文说明)）。
 
 <details>
 <summary>指定 COMSOL 版本与运行测试</summary>
@@ -546,10 +565,10 @@ comsol-mcp serve --comsol-version 6.4 --session client-server
 
 <a name="测试"></a>
 
-加入示例 11 后，源码的 155 项离线单元与 Mock 集成测试全部通过。另有 10 项由 Windows 工作站完成的 COMSOL 6.4 真机测试通过。以下命令可在源码目录按需单独运行。
+`v1.0.0` 通过 238 项离线单元与 Mock 集成测试（`1 skipped`）、`ruff` 与 `mypy` 检查，并在 Windows 授权工作站上覆盖 24 项 COMSOL 6.4 真机集成测试。以下命令可在源码目录按需单独运行。
 
 ```bash
-# 离线单元测试 + 18 工具端到端 Mock 集成测试（GitHub Actions CI 默认运行）
+# 离线单元测试 + 34 工具端到端 Mock 集成测试（GitHub Actions CI 默认覆盖 Python 3.10-3.14）
 pytest tests/unit tests/integration_mock -v
 
 # 本机 COMSOL 6.4 真机端到端求解测试（传热、固体、静电、热力耦合、非等温流、多研究选解）
@@ -593,6 +612,6 @@ python examples/05_live_verification_matrix.py --output-dir outputs/live-verific
 
 <a href="https://mcprush.com/lesong521-cell/comsol-mcp"><img width="380" height="200" src="https://mcprush.com/badge/comsol-mcp/card.svg" alt="COMSOL MCP server" loading="lazy" /></a>
 
-[mcpcost 独立探测](https://mcpcost.ulehla.dev/s/io.github.lesong521-cell/comsol-mcp)在 PyPI v0.4.0 中通过 stdio 识别到 18 个工具。
+[mcpcost 独立探测](https://mcpcost.ulehla.dev/s/io.github.lesong521-cell/comsol-mcp)在 PyPI v0.9.0 中通过 stdio 识别到 32 个工具（Claude Opus 5.5 约 23,647 tokens，2026-12-25 实测在线）。
 
 如需在论文中引用，请使用 GitHub 的 **Cite this repository** 或查看 [CITATION.cff](CITATION.cff)。本项目采用 [MIT 许可证](LICENSE)。

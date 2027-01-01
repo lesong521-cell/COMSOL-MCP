@@ -40,6 +40,12 @@ def java_string(value: str) -> str:
 def java_value(value: Any) -> str:
     """Format a Python value into a typed COMSOL Java API literal."""
     if isinstance(value, list):
+        if value and all(isinstance(v, list) for v in value):
+            row_lits = [
+                "{" + ", ".join(java_string(str(item)) for item in row) + "}"
+                for row in value
+            ]
+            return f"new String[][]{{{', '.join(row_lits)}}}"
         if value and all(isinstance(v, bool) for v in value):
             items = ", ".join("true" if v else "false" for v in value)
             return f"new boolean[]{{{items}}}"
@@ -189,7 +195,7 @@ def _render_ops_lines(
                 gvar = safe_ident("grp", tag, group, str(idx))
                 lines.append(f"{indent}MaterialModel {gvar} = {mvar}.propertyGroup({java_string(group)});")
                 for k, v in values.items():
-                    lines.append(f"{indent}{gvar}.set({java_string(str(k))}, {java_string(str(v))});")
+                    lines.append(f"{indent}{gvar}.set({java_string(str(k))}, {java_value(v)});")
         elif kind == "physics_add":
             tag = str(op["tag"])
             iface = str(op["interface"])
@@ -293,6 +299,8 @@ def _render_ops_lines(
                 mp_entities = op.get("entities")
                 if str(op.get("coupling")) not in {
                     "ElectromechanicalForces",
+                    "PiezoelectricEffect",
+                    "PiezoelectricEffectTimeExplicit",
                     "DeformingElectrodeSurface",
                     "NonDeformingBoundary",
                 }:
@@ -305,6 +313,28 @@ def _render_ops_lines(
                     if isinstance(mp_entities, list) and mp_entities:
                         ints = ", ".join(str(int(x)) for x in mp_entities)
                         lines.append(f"{indent}{mvar}.selection().set(new int[]{{{ints}}});")
+        elif kind == "coord_system":
+            tag = str(op["tag"])
+            java_type = str(op["java_type"])
+            csvar = safe_ident("cs", tag, str(idx))
+            lines.append(
+                f"{indent}Coordsys {csvar} = Arrays.asList(comp.coordSystem().tags()).contains({java_string(tag)}) "
+                f"? comp.coordSystem({java_string(tag)}) "
+                f": comp.coordSystem().create({java_string(tag)}, {java_string(geom_tag)}, {java_string(java_type)});"
+            )
+            sel_mode = op.get("selection_mode", "all")
+            if sel_mode != "all" or op.get("selection_name") or op.get("entities"):
+                lines.extend(
+                    _selection_lines(
+                        csvar,
+                        sel_mode,
+                        op.get("selection_name"),
+                        op.get("entities"),
+                        indent=indent,
+                    )
+                )
+            for k, v in (op.get("properties") or {}).items():
+                lines.append(f"{indent}{csvar}.set({java_string(str(k))}, {java_value(v)});")
         elif kind == "common_feature":
             tag = str(op["tag"])
             java_type = str(op["java_type"])

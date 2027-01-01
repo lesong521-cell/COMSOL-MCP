@@ -61,6 +61,10 @@ class ComsolBackend(Protocol):
 
     def set_lithium_plating_meta(self, model_id: str, meta: dict[str, Any]) -> None: ...
 
+    def get_ultrasonic_ndt_meta(self, model_id: str) -> dict[str, Any] | None: ...
+
+    def set_ultrasonic_ndt_meta(self, model_id: str, meta: dict[str, Any]) -> None: ...
+
     def param_set(self, model_id: str, params: dict[str, str]) -> dict[str, Any]: ...
 
     def geom_add_primitive(
@@ -99,7 +103,7 @@ class ComsolBackend(Protocol):
         model_id: str,
         tag: str,
         label: str,
-        properties: dict[str, str],
+        properties: dict[str, Any],
         preset: str | None = None,
         selection_mode: str = "all",
         selection_name: str | None = None,

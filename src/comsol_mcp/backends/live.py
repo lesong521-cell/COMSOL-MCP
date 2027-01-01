@@ -193,7 +193,10 @@ class LiveBackend:
     @staticmethod
     def _set_java_prop(target_obj: Any, key: str, value: Any, jpype: Any) -> None:
         if isinstance(value, list):
-            if value and all(isinstance(v, bool) for v in value):
+            if value and all(isinstance(v, list) for v in value):
+                rows = [[str(item) for item in row] for row in value]
+                target_obj.set(key, jpype.JArray(jpype.JString, 2)(rows))
+            elif value and all(isinstance(v, bool) for v in value):
                 target_obj.set(key, jpype.JArray(jpype.JBoolean, 1)(value))
             elif value and all(isinstance(v, int) for v in value):
                 target_obj.set(key, jpype.JArray(jpype.JInt, 1)(value))
@@ -456,6 +459,24 @@ class LiveBackend:
                                 )
                     except Exception:
                         warnings.append("Could not fully enumerate native common (moving mesh) nodes.")
+                    coord_systems: list[dict[str, Any]] = []
+                    try:
+                        for cst in comp.coordSystem().tags():
+                            csnode = comp.coordSystem(str(cst))
+                            cstype = str(csnode.getType())
+                            if cstype in {"AbsorbingLayer", "PML", "VectorBase"}:
+                                cs_ents = None
+                                with suppress(Exception):
+                                    cs_ents = len(csnode.selection().entities())
+                                coord_systems.append(
+                                    {
+                                        "tag": str(cst),
+                                        "type": cstype,
+                                        "selected_entities": cs_ents,
+                                    }
+                                )
+                    except Exception:
+                        pass
                     mesh_tags = [str(t) for t in comp.mesh().tags()]
                     if mesh_tags:
                         m0 = comp.mesh(mesh_tags[0])
@@ -501,6 +522,7 @@ class LiveBackend:
                     physics=physics_map,
                     multiphysics=couplings,
                     common_features=common_features,
+                    coord_systems=coord_systems,
                     mesh=mesh_info,
                     studies=studies,
                     solved=solved,
@@ -793,6 +815,24 @@ class LiveBackend:
             if state is None:
                 raise KeyError(f"Unknown model_id '{model_id}'")
             state.lithium_plating_meta = dict(meta)
+
+    def get_ultrasonic_ndt_meta(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            return (
+                dict(state.ultrasonic_ndt_meta)
+                if state.ultrasonic_ndt_meta is not None
+                else None
+            )
+
+    def set_ultrasonic_ndt_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            state.ultrasonic_ndt_meta = dict(meta)
 
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         try:
@@ -1099,7 +1139,7 @@ class LiveBackend:
         model_id: str,
         tag: str,
         label: str,
-        properties: dict[str, str],
+        properties: dict[str, Any],
         preset: str | None = None,
         selection_mode: str = "all",
         selection_name: str | None = None,
@@ -1112,7 +1152,7 @@ class LiveBackend:
         except ValueError as exc:
             return err_response(str(exc))
 
-        merged: dict[str, str] = {}
+        merged: dict[str, Any] = {}
         if preset:
             preset_vals = get_material_preset(preset)
             if preset_vals is None:
@@ -1153,7 +1193,7 @@ class LiveBackend:
                                 )
                         grp = mat.propertyGroup(group)
                         for key, val in values.items():
-                            grp.set(key, str(val))
+                            self._set_java_prop(grp, key, val, jpype)
                 except Exception:
                     if created:
                         self._safe_remove(comp.material(), tag)
@@ -1596,6 +1636,61 @@ class LiveBackend:
                         warnings=warnings,
                     )
 
+                if coupling in {"AbsorbingLayer", "PML", "VectorBase"}:
+                    if any(cs["tag"] == tag for cs in state.coord_systems):
+                        return err_response(f"Duplicate coordinate system tag '{tag}'.")
+                    sel_mode = (
+                        "entities"
+                        if opts.get("entities")
+                        else ("named" if opts.get("selection_name") else "all")
+                    )
+                    sel_name = opts.get("selection_name")
+                    sel_ents = opts.get("entities")
+                    cs_props = {
+                        k: v
+                        for k, v in opts.items()
+                        if k not in {"entities", "selection_name", "selection_mode"}
+                    }
+                    existing_cs = {str(t) for t in comp.coordSystem().tags()}
+                    created_cs = False
+                    try:
+                        cs_node = comp.coordSystem().create(tag, state.geom_tag, java_type)
+                        created_cs = tag not in existing_cs
+                        if sel_mode != "all" or sel_name is not None or sel_ents is not None:
+                            self._apply_selection(cs_node, sel_mode, sel_name, sel_ents, jpype)
+                        for key, val in cs_props.items():
+                            self._set_java_prop(cs_node, key, val, jpype)
+                        obs_ents = None
+                        with suppress(Exception):
+                            obs_ents = len(cs_node.selection().entities())
+                    except Exception:
+                        if created_cs:
+                            self._safe_remove(comp.coordSystem(), tag)
+                        raise
+                    cs_entry: dict[str, Any] = {
+                        "tag": tag,
+                        "coupling": coupling,
+                        "type": java_type,
+                        "selection_mode": sel_mode,
+                        "entities": sel_ents,
+                        "selected_entities": obs_ents,
+                        "properties": cs_props,
+                    }
+                    state.coord_systems.append(cs_entry)
+                    state.recorder.record_coord_system(
+                        tag,
+                        java_type,
+                        selection_mode=sel_mode,
+                        selection_name=sel_name,
+                        entities=sel_ents,
+                        properties=cs_props,
+                    )
+                    state.solved = False
+                    return ok_response(
+                        {"model_id": model_id, "coord_system": cs_entry},
+                        warnings=warnings,
+                    )
+
                 if coupling == "ComponentCoupling":
                     if any(cp["tag"] == tag for cp in state.component_couplings):
                         return err_response(f"Duplicate component coupling tag '{tag}'.")
@@ -1842,14 +1937,28 @@ class LiveBackend:
                         created = tag not in existing
                         for key, val in java_opts.items():
                             self._set_java_prop(mp, key, val, jpype)
-                        if mp_entities and coupling != "ElectromechanicalForces":
+                        if mp_entities and coupling not in {
+                            "ElectromechanicalForces",
+                            "PiezoelectricEffect",
+                            "PiezoelectricEffectTimeExplicit",
+                        }:
                             mp.selection().set(
                                 jpype.JArray(jpype.JInt, 1)([int(x) for x in mp_entities])
                             )
-                        elif mp_entities and coupling == "ElectromechanicalForces":
+                        elif not mp_entities and coupling in {
+                            "AcousticStructureBoundaryTimeExplicit",
+                            "AcousticStructureBoundary",
+                        }:
+                            # COMSOL 6.4 initializes AcousticStructureBoundaryTimeExplicit with []
+                            mp.selection().all()
+                        elif mp_entities and coupling in {
+                            "ElectromechanicalForces",
+                            "PiezoelectricEffect",
+                            "PiezoelectricEffectTimeExplicit",
+                        }:
                             warnings.append(
-                                "ElectromechanicalForces automatically derives its domain selection "
-                                "from the intersection of Solid_physics and Electrostatics_physics; "
+                                f"{coupling} automatically derives its domain selection "
+                                "from the intersection of its bound physics interfaces; "
                                 "skipping manual mp.selection().set()."
                             )
                         keys = tuple(k for k in java_opts if k.endswith("_physics"))
@@ -1881,7 +1990,20 @@ class LiveBackend:
                             self._safe_remove(comp.multiphysics(), mhtag)
                         raise
 
-                    state.recorder.record_coupling(tag, java_type, java_opts, entities=mp_entities)
+                    state.recorder.record_coupling(
+                        tag,
+                        java_type,
+                        java_opts,
+                        entities=mp_entities,
+                        selection_all=(
+                            not mp_entities
+                            and coupling
+                            in {
+                                "AcousticStructureBoundaryTimeExplicit",
+                                "AcousticStructureBoundary",
+                            }
+                        ),
+                    )
 
                 state.multiphysics.append(entry)
                 state.solved = False

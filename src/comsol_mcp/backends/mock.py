@@ -377,6 +377,22 @@ class MockBackend:
             raise KeyError(f"Unknown model_id '{model_id}'")
         state.lithium_plating_meta = dict(meta)
 
+    def get_ultrasonic_ndt_meta(self, model_id: str) -> dict[str, Any] | None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        return (
+            dict(state.ultrasonic_ndt_meta)
+            if state.ultrasonic_ndt_meta is not None
+            else None
+        )
+
+    def set_ultrasonic_ndt_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        state = self._get(model_id)
+        if state is None:
+            raise KeyError(f"Unknown model_id '{model_id}'")
+        state.ultrasonic_ndt_meta = dict(meta)
+
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         if model_id not in self._models:
             return self._missing_model(model_id)
@@ -694,7 +710,7 @@ class MockBackend:
         model_id: str,
         tag: str,
         label: str,
-        properties: dict[str, str],
+        properties: dict[str, Any],
         preset: str | None = None,
         selection_mode: str = "all",
         selection_name: str | None = None,
@@ -710,7 +726,7 @@ class MockBackend:
         state = self._get(model_id)
         if state is None:
             return self._missing_model(model_id)
-        merged: dict[str, str] = {}
+        merged: dict[str, Any] = {}
         warnings: list[str] = []
         if preset:
             preset_vals = get_material_preset(preset)
@@ -765,6 +781,11 @@ class MockBackend:
             "LayeredShell": ["lemm1", "free1", "init1"],
             "Electrostatics": ["ccn1", "zc1", "init1"],
             "LaminarFlow": ["fp1", "init1", "wallbc1"],
+            "ElasticWavesTimeExplicit": ["eltem1", "free1", "init1", "dcont1"],
+            "PressureAcousticsTimeExplicit": ["patem1", "shb1", "tfc1", "init1", "dcont1"],
+            "TransientPressureAcoustics": ["tpam1", "shb1", "init1", "dcont1"],
+            "ConvectedWaveEquation": ["cwem1", "shw1", "init1"],
+            "ElasticWaves": ["lemm1", "shb1", "free1", "cont1", "init1", "dcont1"],
         }
         return list(defaults.get(interface, ["init1"]))
 
@@ -1040,6 +1061,40 @@ class MockBackend:
             )
         except ValueError as exc:
             return err_response(str(exc))
+        if coupling in {"AbsorbingLayer", "PML", "VectorBase"}:
+            if any(cs["tag"] == tag for cs in state.coord_systems):
+                return err_response(f"Duplicate coordinate system tag '{tag}'.")
+            sel_ents = opts.get("entities")
+            sel_name = opts.get("selection_name")
+            sel_mode = "entities" if sel_ents else ("named" if sel_name else "all")
+            cs_props = {
+                k: v
+                for k, v in opts.items()
+                if k not in {"entities", "selection_name", "selection_mode"}
+            }
+            cs_entry: dict[str, Any] = {
+                "tag": tag,
+                "coupling": coupling,
+                "type": java_type,
+                "selection_mode": sel_mode,
+                "entities": sel_ents,
+                "selected_entities": len(sel_ents) if sel_ents else None,
+                "properties": cs_props,
+            }
+            state.coord_systems.append(cs_entry)
+            state.recorder.record_coord_system(
+                tag,
+                java_type,
+                selection_mode=sel_mode,
+                selection_name=sel_name,
+                entities=sel_ents,
+                properties=cs_props,
+            )
+            state.solved = False
+            return ok_response(
+                {"model_id": model_id, "coord_system": cs_entry},
+                warnings=warnings,
+            )
         if coupling in {"DeformingDomain", "MovingMeshSymmetry", "MovingMeshFixed"}:
             if any(cf["tag"] == tag for cf in state.common_features):
                 return err_response(f"Duplicate common feature tag '{tag}'.")
@@ -1225,7 +1280,20 @@ class MockBackend:
                         selection_mode="entities",
                         entities=list(mesh_fix_bnds),
                     )
-            state.recorder.record_coupling(tag, java_type, java_opts, entities=mp_entities)
+            state.recorder.record_coupling(
+                tag,
+                java_type,
+                java_opts,
+                entities=mp_entities,
+                selection_all=(
+                    not mp_entities
+                    and coupling
+                    in {
+                        "AcousticStructureBoundaryTimeExplicit",
+                        "AcousticStructureBoundary",
+                    }
+                ),
+            )
         entry = {"tag": tag, "coupling": coupling, "options": opts}
         if coupling != "ThermalExpansion":
             entry["java_type"] = java_type
@@ -2080,6 +2148,20 @@ class MockBackend:
         expr: str,
         solution_index: int | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
+        if state.ultrasonic_ndt_meta is not None:
+            from comsol_mcp.ultrasonic_ndt import synthesize_mock_ut_field
+
+            t_list_str = ""
+            if state.studies:
+                last_std = state.studies[-1]
+                t_list_str = str((last_std.get("step_params") or {}).get("tlist", ""))
+            return synthesize_mock_ut_field(
+                state.ultrasonic_ndt_meta,
+                expr,
+                bounds=state.bounds,
+                tlist=t_list_str,
+                solution_index=solution_index,
+            )
         sweep = self._latest_sweep(state)
         if not sweep or not sweep.get("values"):
             return self._synthesize_single_frame(state, expr)
@@ -2317,6 +2399,43 @@ class MockBackend:
             selection = SelectionRef.from_parts(selection_mode, selection_name, entities)
         except ValueError as exc:
             return err_response(str(exc))
+
+        if (
+            op == "global"
+            and state.ultrasonic_ndt_meta is not None
+            and state.studies
+            and state.studies[-1].get("study_type") == "ModeAnalysis"
+        ):
+            from comsol_mcp.ultrasonic_ndt import synthesize_mock_ut_mode_global
+
+            mode_freq_raw = (state.studies[-1].get("step_params") or {}).get("modeFreq", "200e3 [Hz]")
+            mode_freq = self._eval_expr_scalar(mode_freq_raw, state.params) or 200e3
+            neigs = int((state.studies[-1].get("step_params") or {}).get("neigs", 12))
+            mode_vals = synthesize_mock_ut_mode_global(
+                state.ultrasonic_ndt_meta,
+                expr=expr,
+                freq_Hz=float(mode_freq),
+                neigs=neigs,
+            )
+            if mode_vals is not None:
+                if solution_index is not None:
+                    mode_vals = [mode_vals[min(solution_index - 1, len(mode_vals) - 1)]]
+                return ok_response(
+                    {
+                        **self._dataset(state),
+                        "solution_index": solution_index or len(mode_vals),
+                        "model_id": model_id,
+                        "expr": expr,
+                        "operation": op,
+                        "entity_dim": edim,
+                        "num_type": num_type,
+                        "unit": unit,
+                        "value": mode_vals[-1],
+                        "values": mode_vals,
+                        "backend": "mock",
+                        "model_fingerprint": model_tree_fingerprint(state.to_tree()),
+                    }
+                )
 
         if (
             op == "global"

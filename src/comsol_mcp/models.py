@@ -407,6 +407,88 @@ class ElectrostaticForceSpec(BaseModel):
         return self
 
 
+UltrasonicNdtTopology = Literal[
+    "ut_pulse_echo_2d",
+    "ut_angle_beam_2d",
+    "ut_immersion_2d",
+    "ut_lamb_dispersion_2d",
+]
+UltrasonicExcitationMode = Literal["traction", "piezo_pzt5h"]
+
+
+class UltrasonicNdtSpec(BaseModel):
+    """Typed parameter specification for COMSOL 6.4 ultrasonic NDT simulations."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Specimen geometry & material
+    specimen_material: Literal["carbon_steel", "aluminum"] = "carbon_steel"
+    specimen_width_m: float = Field(default=0.06, gt=0.01, le=2.0, allow_inf_nan=False)
+    specimen_height_m: float = Field(default=0.03, gt=0.005, le=1.0, allow_inf_nan=False)
+
+    # Excitation transducer
+    center_frequency_Hz: float = Field(default=500e3, gt=1e3, le=50e6, allow_inf_nan=False)
+    num_cycles: int = Field(default=3, ge=1, le=15)
+    excitation_mode: UltrasonicExcitationMode = "traction"
+    aperture_width_m: float = Field(default=0.012, gt=0.001, le=0.5, allow_inf_nan=False)
+    excitation_pressure_Pa: float = Field(default=1e6, gt=1.0, le=1e10, allow_inf_nan=False)
+    piezo_voltage_V: float = Field(default=100.0, gt=0.1, le=5e4, allow_inf_nan=False)
+    piezo_thickness_m: float = Field(default=0.002, gt=0.0002, le=0.05, allow_inf_nan=False)
+
+    # Internal flaw / crack
+    include_defect: bool = True
+    defect_depth_m: float = Field(default=0.015, gt=0.001, le=0.9, allow_inf_nan=False)
+    defect_length_m: float = Field(default=0.010, gt=0.0005, le=0.5, allow_inf_nan=False)
+    defect_x_m: float | None = Field(default=None, gt=0.0, allow_inf_nan=False)
+
+    # Angle-beam wedge & vertical backwall crack (ut_angle_beam_2d)
+    wedge_angle_deg: float = Field(default=28.0, gt=0.0, lt=75.0, allow_inf_nan=False)
+    wedge_width_m: float = Field(default=0.022, gt=0.004, le=0.5, allow_inf_nan=False)
+    wedge_height_m: float = Field(default=0.014, gt=0.003, le=0.5, allow_inf_nan=False)
+    crack_height_m: float = Field(default=0.006, gt=0.0005, le=0.5, allow_inf_nan=False)
+    crack_x_m: float = Field(default=0.056, gt=0.005, le=2.0, allow_inf_nan=False)
+
+    # Immersion coupling (ut_immersion_2d)
+    water_depth_m: float = Field(default=0.015, gt=0.002, le=1.0, allow_inf_nan=False)
+    include_fluid_solid_coupling: bool = True
+
+    # Lamb-wave SAFE dispersion (ut_lamb_dispersion_2d)
+    plate_thickness_m: float = Field(default=0.004, gt=0.0002, le=0.2, allow_inf_nan=False)
+    plate_width_m: float = Field(default=0.020, gt=0.002, le=1.0, allow_inf_nan=False)
+    lamb_frequencies_Hz: list[float] = Field(
+        default_factory=lambda: [100e3, 200e3, 300e3, 400e3], min_length=1, max_length=20
+    )
+    num_modes: int = Field(default=12, ge=4, le=40)
+
+    # Time stepping & mesh
+    t_end_s: float | None = Field(default=None, gt=1e-8, le=1.0, allow_inf_nan=False)
+    num_time_steps: int = Field(default=70, ge=5, le=400)
+    mesh_preset: Literal["coarse", "normal", "fine", "finer"] = "normal"
+
+    @model_validator(mode="after")
+    def check_ut_geometry(self) -> UltrasonicNdtSpec:
+        if self.defect_depth_m >= self.specimen_height_m - 0.001:
+            raise ValueError(
+                "defect_depth_m must lie strictly inside specimen_height_m with >= 1 mm margin."
+            )
+        if self.defect_length_m >= 0.85 * self.specimen_width_m:
+            raise ValueError(
+                "defect_length_m must be strictly smaller than 85% of specimen_width_m."
+            )
+        if self.defect_x_m is not None and not (
+            0.5 * self.defect_length_m < self.defect_x_m < self.specimen_width_m - 0.5 * self.defect_length_m
+        ):
+            raise ValueError("defect_x_m places the defect outside specimen_width_m.")
+        if self.crack_height_m >= 0.85 * self.specimen_height_m:
+            raise ValueError("crack_height_m must be smaller than 85% of specimen_height_m.")
+        if self.plate_thickness_m >= self.plate_width_m:
+            raise ValueError("plate_thickness_m must be strictly smaller than plate_width_m.")
+        for f in self.lamb_frequencies_Hz:
+            if not math.isfinite(f) or f <= 0.0:
+                raise ValueError(f"lamb_frequencies_Hz entries must be positive finite numbers (got {f!r}).")
+        return self
+
+
 @dataclass(slots=True)
 class ModelSummary:
     """Lightweight summary metadata for an open COMSOL model."""

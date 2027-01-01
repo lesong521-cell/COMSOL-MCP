@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from mcp.server.fastmcp.exceptions import ToolError
 
+from comsol_mcp import __version__
 from comsol_mcp.cli import main as cli_main
 from comsol_mcp.config import ComsolMcpConfig
 from comsol_mcp.server import create_server
@@ -33,6 +34,9 @@ def _decode_tool_result(result: Any) -> dict[str, Any]:
 
 def test_mcp_surface_registration() -> None:
     mcp = create_server(ComsolMcpConfig(backend="mock"))
+    assert mcp._mcp_server.create_initialization_options().server_version == __version__
+    cap_raw = list(asyncio.run(mcp.read_resource("comsol://api/capabilities")))[0].content
+    assert json.loads(cap_raw)["server_version"] == __version__
     tools = asyncio.run(mcp.list_tools())
     tool_names = {t.name for t in tools}
     expected_tools = {
@@ -68,6 +72,8 @@ def test_mcp_surface_registration() -> None:
         "electromagnetics_analyze",
         "lithium_plating_build",
         "lithium_plating_analyze",
+        "ultrasonic_ndt_build",
+        "ultrasonic_ndt_analyze",
     }
     assert tool_names == expected_tools
 
@@ -96,6 +102,7 @@ def test_mcp_surface_registration() -> None:
         "electrostatic_force_workflow",
         "electromagnetics_workflow",
         "lithium_plating_workflow",
+        "ultrasonic_ndt_workflow",
     }
 
 

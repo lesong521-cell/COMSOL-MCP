@@ -4,8 +4,9 @@
 
 | Version | Supported |
 | :--- | :--- |
-| `0.3.x` | Yes |
-| `< 0.3.0` | No (upgrade to `0.3.x` for path sandboxing and HTTP bearer auth) |
+| `1.0.x` | Yes |
+| `0.9.x` | Security fixes only (upgrade to `1.0.x` recommended) |
+| `< 0.9.0` | No |
 
 ## Deployment boundary
 

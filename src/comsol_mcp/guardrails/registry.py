@@ -71,6 +71,31 @@ VERIFIED_PHYSICS: dict[str, dict[str, str]] = {
         "verified_in": "6.2, 6.4",
         "primary_field": "acpr.p_t",
     },
+    "ElasticWavesTimeExplicit": {
+        "description": "Elastic Waves, Time Explicit (dG-FEM transient elastic/ultrasonic wave propagation)",
+        "verified_in": "6.4",
+        "primary_field": "elte.vel",
+    },
+    "PressureAcousticsTimeExplicit": {
+        "description": "Pressure Acoustics, Time Explicit (dG-FEM transient acoustic wave propagation)",
+        "verified_in": "6.4",
+        "primary_field": "p",
+    },
+    "TransientPressureAcoustics": {
+        "description": "Pressure Acoustics, Transient (FEM time-dependent; replaces 'PressureAcousticsTransient' in COMSOL 6.4)",
+        "verified_in": "6.4",
+        "primary_field": "p",
+    },
+    "ConvectedWaveEquation": {
+        "description": "Convected Wave Equation, Time Explicit (flow-coupled ultrasonic wave propagation)",
+        "verified_in": "6.4",
+        "primary_field": "p",
+    },
+    "ElasticWaves": {
+        "description": "Elastic Waves, Frequency Domain",
+        "verified_in": "6.4",
+        "primary_field": "elw.disp",
+    },
     "WaterElectrolyzer": {
         "description": "Water Electrolyzer (PEMWE, Alkaline, AEMWE, SOEC)",
         "verified_in": "6.4",
@@ -201,6 +226,24 @@ PHYSICS_ALIASES: dict[str, str] = {
     "wave_optics": "ElectromagneticWavesFrequencyDomain",
     "acoustics": "PressureAcoustics",
     "pressure_acoustics": "PressureAcoustics",
+    "elte": "ElasticWavesTimeExplicit",
+    "elastic_waves_time_explicit": "ElasticWavesTimeExplicit",
+    "elasticwavestimeexplicit": "ElasticWavesTimeExplicit",
+    "ultrasonic": "ElasticWavesTimeExplicit",
+    "pate": "PressureAcousticsTimeExplicit",
+    "pressure_acoustics_time_explicit": "PressureAcousticsTimeExplicit",
+    "pressureacousticstimeexplicit": "PressureAcousticsTimeExplicit",
+    "actd": "TransientPressureAcoustics",
+    "pressureacousticstransient": "TransientPressureAcoustics",
+    "pressure_acoustics_transient": "TransientPressureAcoustics",
+    "transient_pressure_acoustics": "TransientPressureAcoustics",
+    "pressureacousticstimedomain": "TransientPressureAcoustics",
+    "cwe": "ConvectedWaveEquation",
+    "convected_wave_equation": "ConvectedWaveEquation",
+    "convectedwaveequation": "ConvectedWaveEquation",
+    "elw": "ElasticWaves",
+    "elastic_waves": "ElasticWaves",
+    "elasticwaves": "ElasticWaves",
     "electrolyzer": "WaterElectrolyzer",
     "water_electrolyzer": "WaterElectrolyzer",
     "waterelectrolyzer": "WaterElectrolyzer",
@@ -282,6 +325,7 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
         "SpringFoundation3": "Elastic foundation on domain (dim=3; SpringType='kPerVolume', kPerVolume)",
         "SpringFoundation1": "Elastic foundation on edge (dim=1; SpringType='kPerLine', kPerLine)",
         "ThinElasticLayer": "Thin elastic adhesive/silicone interface layer (dim=2; kPerArea, Es, ds)",
+        "PiezoelectricMaterialModel": "Piezoelectric material domain constitutive model (for PiezoelectricEffect coupling)",
         "RigidConnector": "Rigid mounting clamp/pad connector boundary (dim=2)",
         "Gravity": "Volumetric gravity body load (dim=3; g=['0','0','-g_const'])",
         "BodyLoad": "Volumetric body force (dim=3; forceType='ForceVolume', forceReferenceVolume)",
@@ -309,6 +353,7 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
         "Terminal": "Boundary electrode terminal for capacitance es.C11 & energy es.intWe (dim=1/2; TerminalName, TerminalType='Voltage'|'Charge', V0)",
         "ForceCalculation": "Maxwell stress tensor electrostatic force on solid domain (dim=2/3; ForceName -> es.Forcex_<name>/Forcey_<name>/Forcez_<name>)",
         "ChargeConservationSolid": "Solid dielectric charge conservation domain (dim=2/3; epsilonr_mat, epsilonr)",
+        "ChargeConservationPiezo": "Piezoelectric charge conservation domain (dim=2/3; coordinateSystem)",
         "FreeSpace": "Default air/vacuum electrostatic domain (tag: fsp1)",
         "SymmetryPlane": "Zero normal electric displacement symmetry boundary",
         "GlobalEquations": "Global ODE/DAE state equation (dim=0; name, equation, initialValueU) for pull-in voltage tracking",
@@ -327,6 +372,38 @@ VERIFIED_BOUNDARY_FEATURES: dict[str, dict[str, str]] = {
         "PerfectMagneticConductor": "Magnetic symmetry plane",
     },
     "PressureAcoustics": {
+        "SoundHard": "Rigid reflective wall boundary",
+        "SoundSoft": "Zero-pressure acoustic soft boundary",
+        "Pressure": "Prescribed acoustic pressure (property: p0)",
+        "Impedance": "Acoustic boundary impedance (property: Zn)",
+        "NormalVelocity": "Normal acoustic velocity (property: nvel)",
+        "NormalAcceleration": "Normal acoustic acceleration (property: nacc)",
+        "PlaneWaveRadiation": "Plane-wave non-reflecting radiation boundary",
+        "SphericalWaveRadiation": "Spherical-wave radiation boundary",
+    },
+    "ElasticWavesTimeExplicit": {
+        "ElasticWavesTimeExplicitModel": "Default linear elastic wave domain model (tag: eltem1; IsotropicOption='Enu'|'CpCs')",
+        "Damping": "Sub-feature under eltem1 for Rayleigh/attenuation damping",
+        "PiezoelectricMaterialModel": "Piezoelectric transducer domain (coordinateSystem, StressCharge/StrainCharge)",
+        "MechanicalDamping": "Sub-feature under PiezoelectricMaterialModel for mechanical damping",
+        "PrescribedVelocity": "Prescribed particle velocity boundary (property: v, length-3 vector)",
+        "BoundaryLoad": "Surface traction/pressure boundary (forceType='FollowerPressure'|'ForceArea', length-3 forceReferenceArea)",
+        "LowReflectingBoundary": "Absorbing wave boundary (DampingType='PSwaves')",
+        "Fracture": "Zero-thickness interior crack/flaw boundary (StiffnessType='kPerArea', kPerArea 9-elem)",
+        "Symmetry": "Symmetry plane boundary (note: tag is Symmetry, NOT SymmetrySolid in elte)",
+        "Roller": "Zero normal velocity roller support boundary",
+        "BodyLoad": "Volumetric body force domain",
+        "Free": "Default free stress boundary (auto-created)",
+    },
+    "PressureAcousticsTimeExplicit": {
+        "NormalVelocity": "Normal acoustic particle velocity boundary (property: nvel)",
+        "Pressure": "Prescribed acoustic pressure boundary (property: p0)",
+        "Impedance": "Acoustic impedance / absorbing boundary (property: Zn)",
+        "SoundHard": "Default rigid reflective wall boundary (tag: shb1)",
+        "SoundSoft": "Zero-pressure acoustic soft boundary",
+        "Symmetry": "Acoustic symmetry boundary",
+    },
+    "TransientPressureAcoustics": {
         "SoundHard": "Rigid reflective wall boundary",
         "SoundSoft": "Zero-pressure acoustic soft boundary",
         "Pressure": "Prescribed acoustic pressure (property: p0)",
@@ -589,6 +666,30 @@ BOUNDARY_ALIASES: dict[str, dict[str, str]] = {
         "softwall": "SoundSoft",
         "radiation": "PlaneWaveRadiation",
     },
+    "ElasticWavesTimeExplicit": {
+        "velocity": "PrescribedVelocity",
+        "prescribed_velocity": "PrescribedVelocity",
+        "symmetrysolid": "Symmetry",
+        "symmetry_solid": "Symmetry",
+        "crack": "Fracture",
+        "flaw": "Fracture",
+        "absorbingboundary": "LowReflectingBoundary",
+        "absorbing_boundary": "LowReflectingBoundary",
+        "piezoelectric": "PiezoelectricMaterialModel",
+        "piezo": "PiezoelectricMaterialModel",
+        "load": "BoundaryLoad",
+        "pressure": "BoundaryLoad",
+    },
+    "PressureAcousticsTimeExplicit": {
+        "hardwall": "SoundHard",
+        "softwall": "SoundSoft",
+        "velocity": "NormalVelocity",
+    },
+    "TransientPressureAcoustics": {
+        "hardwall": "SoundHard",
+        "softwall": "SoundSoft",
+        "radiation": "PlaneWaveRadiation",
+    },
     "WaterElectrolyzer": {
         "cathode": "H2ElectrodeSurface",
         "her": "H2ElectrodeSurface",
@@ -677,7 +778,14 @@ VERIFIED_MULTIPHYSICS: dict[str, str] = {
     "ReactingFlowO2GasPhase": "Couples WaterElectrolyzer O2 gas phase to porous/free flow",
     "ElectromagneticHeating": "Couples InductionCurrents/ConductiveMedia heating to HeatTransfer (alias: InductionHeating)",
     "InductionHeating": "Alias of ElectromagneticHeating binding InductionCurrents + HeatTransfer",
-    "AcousticStructureBoundary": "Couples PressureAcoustics and SolidMechanics",
+    "AcousticStructureBoundary": "Couples PressureAcoustics/TransientPressureAcoustics and SolidMechanics",
+    "AcousticStructureBoundaryTimeExplicit": "Couples PressureAcousticsTimeExplicit and ElasticWavesTimeExplicit (requires .selection().all() in COMSOL 6.4)",
+    "PairAcousticStructureBoundaryTimeExplicit": "Pair coupling between PressureAcousticsTimeExplicit and ElasticWavesTimeExplicit on assembly meshes",
+    "PiezoelectricEffect": "Couples SolidMechanics (PiezoelectricMaterialModel) and Electrostatics (ChargeConservationPiezo)",
+    "PiezoelectricEffectTimeExplicit": "Couples ElasticWavesTimeExplicit (PiezoelectricMaterialModel) and Electrostatics (ChargeConservationPiezo)",
+    "AbsorbingLayer": "Coordinate system absorbing layer for time-explicit wave truncation (comp.coordSystem)",
+    "PML": "Perfectly matched layer coordinate system for frequency-domain wave truncation (comp.coordSystem)",
+    "VectorBase": "Orthonormal base vector coordinate system (comp.coordSystem; required with outofplane='1' for 2D PZT poling)",
     "ElectromechanicalForces": "Couples Electrostatics Maxwell stress tensor to SolidMechanics ('Electromechanics, Solid'; requires Solid_physics, Electrostatics_physics and DeformingDomain moving mesh)",
     "DeformingDomain": "Moving Mesh deforming air/dielectric domain (comp.common() with defineAllFrames(True); smoothingType='hyperelastic')",
     "MovingMeshSymmetry": "Moving Mesh Symmetry/Roller boundary (comp.common() type 'Symmetry')",
@@ -697,10 +805,11 @@ STUDY_TYPES: dict[str, str] = {
     "FrequencyDomain": "Harmonic frequency-domain sweep",
     "FrequencyStationary": "Frequency-domain electromagnetics coupled to stationary heat transfer",
     "FrequencyTransient": "Frequency-domain electromagnetics coupled to transient heat transfer",
+    "ModeAnalysis": "Waveguide / Lamb-wave cross-section mode analysis (SAFE; extracts solid.kn)",
     "CurrentDistributionInitialization": "Primary/secondary initialization step before Stationary/Transient",
 }
 
-MATERIAL_PRESETS: dict[str, dict[str, str]] = {
+MATERIAL_PRESETS: dict[str, dict[str, str | list[str]]] = {
     "aluminum": {
         "density": "2700 [kg/m^3]",
         "youngsmodulus": "70e9 [Pa]",
@@ -739,6 +848,7 @@ MATERIAL_PRESETS: dict[str, dict[str, str]] = {
     },
     "water": {
         "density": "998 [kg/m^3]",
+        "soundspeed": "1480 [m/s]",
         "thermalconductivity": "0.6 [W/(m*K)]",
         "heatcapacity": "4182 [J/(kg*K)]",
         "dynamicviscosity": "1.002e-3 [Pa*s]",
@@ -746,6 +856,7 @@ MATERIAL_PRESETS: dict[str, dict[str, str]] = {
     },
     "air": {
         "density": "1.204 [kg/m^3]",
+        "soundspeed": "343 [m/s]",
         "thermalconductivity": "0.0257 [W/(m*K)]",
         "heatcapacity": "1005 [J/(kg*K)]",
         "dynamicviscosity": "1.82e-5 [Pa*s]",
@@ -1001,6 +1112,62 @@ MATERIAL_PRESETS: dict[str, dict[str, str]] = {
         "electricconductivity": "5.0 [S/m]",
         "relativepermittivity": "1",
     },
+    "pzt_5h": {
+        "density": "7500 [kg/m^3]",
+        "relpermittivity": ["1704.4", "1704.4", "1433.6"],
+        "StressCharge.cE": [
+            "1.27205e11[Pa]", "8.02122e10[Pa]", "8.46702e10[Pa]", "0[Pa]", "0[Pa]", "0[Pa]",
+            "8.02122e10[Pa]", "1.27205e11[Pa]", "8.46702e10[Pa]", "0[Pa]", "0[Pa]", "0[Pa]",
+            "8.46702e10[Pa]", "8.46702e10[Pa]", "1.17436e11[Pa]", "0[Pa]", "0[Pa]", "0[Pa]",
+            "0[Pa]", "0[Pa]", "0[Pa]", "2.29885e10[Pa]", "0[Pa]", "0[Pa]",
+            "0[Pa]", "0[Pa]", "0[Pa]", "0[Pa]", "2.29885e10[Pa]", "0[Pa]",
+            "0[Pa]", "0[Pa]", "0[Pa]", "0[Pa]", "0[Pa]", "2.34742e10[Pa]",
+        ],
+        "StressCharge.eES": [
+            "0[C/m^2]", "0[C/m^2]", "-6.62281[C/m^2]",
+            "0[C/m^2]", "0[C/m^2]", "-6.62281[C/m^2]",
+            "0[C/m^2]", "0[C/m^2]", "23.2403[C/m^2]",
+            "0[C/m^2]", "17.0345[C/m^2]", "0[C/m^2]",
+            "17.0345[C/m^2]", "0[C/m^2]", "0[C/m^2]",
+            "0[C/m^2]", "0[C/m^2]", "0[C/m^2]",
+        ],
+        "StressCharge.epsilonrS": ["1704.4", "1704.4", "1433.6"],
+        "thermalconductivity": "1.3 [W/(m*K)]",
+        "heatcapacity": "440 [J/(kg*K)]",
+    },
+    "acrylic_pmma": {
+        "density": "1190 [kg/m^3]",
+        "youngsmodulus": "3.212255e9 [Pa]",
+        "poissonsratio": "0.349687",
+        "soundspeed": "2080 [m/s]",
+        "CpCs.cp": "2080 [m/s]",
+        "CpCs.cs": "1000 [m/s]",
+        "thermalconductivity": "0.18 [W/(m*K)]",
+        "heatcapacity": "1470 [J/(kg*K)]",
+    },
+    "carbon_steel": {
+        "density": "7850 [kg/m^3]",
+        "youngsmodulus": "205e9 [Pa]",
+        "poissonsratio": "0.29",
+        "CpCs.cp": "5849.94 [m/s]",
+        "CpCs.cs": "3181.50 [m/s]",
+        "thermalconductivity": "44.5 [W/(m*K)]",
+        "heatcapacity": "475 [J/(kg*K)]",
+    },
+    "alumina_epoxy": {
+        "density": "2280 [kg/m^3]",
+        "youngsmodulus": "2.12867e10 [Pa]",
+        "poissonsratio": "0.26593",
+        "CpCs.cp": "3400 [m/s]",
+        "CpCs.cs": "1920 [m/s]",
+    },
+    "tungsten_epoxy": {
+        "density": "6580 [kg/m^3]",
+        "youngsmodulus": "1.04199e10 [Pa]",
+        "poissonsratio": "0.31796",
+        "CpCs.cp": "1500 [m/s]",
+        "CpCs.cs": "775 [m/s]",
+    },
 }
 
 ELECTROLYTE_CONDUCTIVITY_PROPS: frozenset[str] = frozenset(
@@ -1010,37 +1177,56 @@ ELECTROLYTE_CONDUCTIVITY_PROPS: frozenset[str] = frozenset(
 MATERIAL_PROPERTY_GROUP_LABELS: dict[str, str] = {
     "RefractiveIndex": "Refractive index",
     "ElectrolyteConductivity": "Electrolyte conductivity",
+    "StressCharge": "Stress-charge form",
+    "StrainCharge": "Strain-charge form",
+    "CpCs": "Pressure-wave and shear-wave speeds",
 }
+
+_GROUPED_MATERIAL_PREFIXES: tuple[str, ...] = (
+    "RefractiveIndex.",
+    "ElectrolyteConductivity.",
+    "StressCharge.",
+    "StrainCharge.",
+    "CpCs.",
+)
+
+
+def _normalize_mat_value(val: Any) -> str | list[str]:
+    if isinstance(val, list):
+        return [str(v) for v in val]
+    return str(val)
 
 
 def normalize_material_properties(
-    properties: dict[str, str],
-) -> tuple[dict[str, str], dict[str, str], list[str]]:
+    properties: dict[str, Any],
+) -> tuple[dict[str, str | list[str]], dict[str, str | list[str]], list[str]]:
     """Split Common material properties into 'def' and 'ElectrolyteConductivity' groups.
 
     For SOFC/userdef expression compatibility (e.g. ``oxide.def.sigmal``) AND native
     ``WaterElectrolyzer`` / ``SecondaryCurrentDistribution`` ``from_mat`` lookup,
     electrolyte conductivity is written into both groups when ``sigmal`` is supplied.
+    Preserves tensor/vector ``list[str]`` values and omits dotted group keys from ``def``.
     """
-    def_props: dict[str, str] = {}
-    electrolyte_props: dict[str, str] = {}
+    def_props: dict[str, str | list[str]] = {}
+    electrolyte_props: dict[str, str | list[str]] = {}
     warnings: list[str] = []
     for key, val in properties.items():
         clean_key = str(key).strip()
         low = clean_key.lower()
+        norm_val = _normalize_mat_value(val)
         if low in ELECTROLYTE_CONDUCTIVITY_PROPS:
-            electrolyte_props["sigmal"] = str(val)
-            def_props["sigmal"] = str(val)
+            electrolyte_props["sigmal"] = norm_val
+            def_props["sigmal"] = norm_val
             if clean_key != "sigmal":
                 warnings.append(
                     f"Mapped material property '{clean_key}' to "
                     "ElectrolyteConductivity.sigmal."
                 )
-        elif clean_key in {"RefractiveIndex.n", "RefractiveIndex.ki"}:
+        elif clean_key.startswith(_GROUPED_MATERIAL_PREFIXES):
             # Handled via material_property_groups; omit from 'def'.
             continue
         else:
-            def_props[clean_key] = str(val)
+            def_props[clean_key] = norm_val
     return def_props, electrolyte_props, warnings
 
 
@@ -1146,7 +1332,7 @@ def normalize_feature_properties(
                 f"Wrapped scalar DilutedSpecies '{k_str}' as a 1-element String array."
             )
         elif (
-            physics_interface in {"SolidMechanics", "Shell"}
+            physics_interface in {"SolidMechanics", "Shell", "ElasticWavesTimeExplicit"}
             and feature_type in {"BoundaryLoad", "FaceLoad"}
             and k_str == "LoadType"
             and "forceType" not in properties
@@ -1159,7 +1345,7 @@ def normalize_feature_properties(
                 f"Auto-corrected {feature_type} property 'LoadType' to COMSOL 6.4 'forceType={mapped_lt!r}'."
             )
         elif (
-            physics_interface in {"SolidMechanics", "Shell"}
+            physics_interface in {"SolidMechanics", "Shell", "ElasticWavesTimeExplicit"}
             and feature_type in {"BoundaryLoad", "FaceLoad"}
             and k_str == "forceType"
             and str(val) in {"Pressure", "ForcePerUnitArea"}
@@ -1170,7 +1356,7 @@ def normalize_feature_properties(
                 f"Auto-corrected {feature_type} forceType={val!r} to COMSOL 6.4 {mapped_ft!r}."
             )
         elif (
-            physics_interface in {"SolidMechanics", "Shell"}
+            physics_interface in {"SolidMechanics", "Shell", "ElasticWavesTimeExplicit"}
             and feature_type in {"BoundaryLoad", "FaceLoad"}
             and k_str == "FperArea"
             and "forceReferenceArea" not in properties
@@ -1178,6 +1364,41 @@ def normalize_feature_properties(
             remapped["forceReferenceArea"] = val
             warnings.append(
                 f"Auto-corrected {feature_type} property 'FperArea' to COMSOL 6.4 'forceReferenceArea'."
+            )
+        elif (
+            physics_interface == "ElasticWavesTimeExplicit"
+            and feature_type == "BoundaryLoad"
+            and k_str in {"forceReferenceArea", "force"}
+            and isinstance(val, list)
+            and len(val) == 2
+        ):
+            remapped[k_str] = [str(val[0]), str(val[1]), "0"]
+            warnings.append(
+                f"Padded 2-element ElasticWavesTimeExplicit.BoundaryLoad '{k_str}' to length 3 "
+                "(COMSOL 6.4 requires a 3-component vector even in 2D)."
+            )
+        elif (
+            physics_interface == "ElasticWavesTimeExplicit"
+            and feature_type == "PrescribedVelocity"
+            and k_str == "v"
+            and isinstance(val, list)
+            and len(val) == 2
+        ):
+            remapped["v"] = [str(val[0]), str(val[1]), "0"]
+            warnings.append(
+                "Padded 2-element ElasticWavesTimeExplicit.PrescribedVelocity 'v' to length 3 "
+                "(COMSOL 6.4 requires a 3-component vector even in 2D)."
+            )
+        elif (
+            physics_interface == "ElasticWavesTimeExplicit"
+            and feature_type == "Fracture"
+            and k_str == "kPerArea"
+            and not isinstance(val, list)
+        ):
+            sv = str(val)
+            remapped["kPerArea"] = [sv] * 9
+            warnings.append(
+                "Expanded scalar ElasticWavesTimeExplicit.Fracture 'kPerArea' to a 9-element String array."
             )
         elif (
             physics_interface in {"SolidMechanics", "Shell"}
@@ -1334,7 +1555,7 @@ def normalize_feature_properties(
             "because explicit 'V0' was provided."
         )
     if (
-        physics_interface in {"SolidMechanics", "Shell"}
+        physics_interface in {"SolidMechanics", "Shell", "ElasticWavesTimeExplicit"}
         and feature_type in {"BoundaryLoad", "FaceLoad"}
         and "forceType" not in remapped
     ):
@@ -1411,10 +1632,12 @@ def normalize_physics_properties(
     return props, warnings
 
 
-def get_material_preset(name: str) -> dict[str, str] | None:
+def get_material_preset(name: str) -> dict[str, str | list[str]] | None:
     """Return a copy of built-in COMSOL property values for a known preset name."""
     preset = MATERIAL_PRESETS.get(name.strip().lower())
-    return dict(preset) if preset is not None else None
+    if preset is None:
+        return None
+    return {k: (list(v) if isinstance(v, list) else v) for k, v in preset.items()}
 
 
 def validate_physics_tag(
@@ -1464,32 +1687,36 @@ def validate_physics_tag(
     return resolved, warnings, errors
 
 
-def material_property_groups(properties: dict[str, str]) -> dict[str, dict[str, str]]:
-    """Route optical constants to RefractiveIndex and electrolyte conductivity to ElectrolyteConductivity (+def).
+def material_property_groups(
+    properties: dict[str, Any],
+) -> dict[str, dict[str, str | list[str]]]:
+    """Route grouped material keys (RefractiveIndex, ElectrolyteConductivity, StressCharge, StrainCharge, CpCs).
 
-    Also mirrors ``relativepermittivity``/``relativepermeability`` to ``relpermittivity``/
-    ``relpermeability`` in ``def`` because COMSOL 6.4 InductionCurrents/Coil and
-    ElectromagneticWaves read the short Java keys.
+    Preserves tensor/vector ``list[str]`` values and mirrors ``relativepermittivity`` /
+    ``relativepermeability`` to ``relpermittivity`` / ``relpermeability`` in ``def``.
     """
-    groups: dict[str, dict[str, str]] = {}
+    groups: dict[str, dict[str, str | list[str]]] = {}
     for key, value in properties.items():
         clean = str(key).strip()
-        if clean in {"RefractiveIndex.n", "RefractiveIndex.ki"}:
-            groups.setdefault("RefractiveIndex", {})[clean.split(".")[1]] = str(value)
+        norm_val = _normalize_mat_value(value)
+        if clean.startswith(_GROUPED_MATERIAL_PREFIXES):
+            grp_name, prop_name = clean.split(".", 1)
+            groups.setdefault(grp_name, {})[prop_name] = norm_val
         elif clean.lower() in ELECTROLYTE_CONDUCTIVITY_PROPS:
-            groups.setdefault("def", {})["sigmal"] = str(value)
-            groups.setdefault("ElectrolyteConductivity", {})["sigmal"] = str(value)
+            groups.setdefault("def", {})["sigmal"] = norm_val
+            groups.setdefault("ElectrolyteConductivity", {})["sigmal"] = norm_val
         else:
             def_grp = groups.setdefault("def", {})
-            def_grp[clean] = str(value)
-            if clean == "relativepermittivity":
-                def_grp.setdefault("relpermittivity", str(value))
-            elif clean == "relativepermeability":
-                def_grp.setdefault("relpermeability", str(value))
-            elif clean == "relpermittivity":
-                def_grp.setdefault("relativepermittivity", str(value))
-            elif clean == "relpermeability":
-                def_grp.setdefault("relativepermeability", str(value))
+            def_grp[clean] = norm_val
+            if not isinstance(norm_val, list):
+                if clean == "relativepermittivity":
+                    def_grp.setdefault("relpermittivity", norm_val)
+                elif clean == "relativepermeability":
+                    def_grp.setdefault("relpermeability", norm_val)
+                elif clean == "relpermittivity":
+                    def_grp.setdefault("relativepermittivity", norm_val)
+                elif clean == "relpermeability":
+                    def_grp.setdefault("relativepermeability", norm_val)
     return groups
 
 
@@ -1593,6 +1820,12 @@ def export_verified_tags_doc() -> str:
             "In 2D axisymmetric models, IntSurface('mf.Qrh') and IntLine('ht.ntflux') do NOT auto-multiply by 2*pi*r; integrate '2*pi*r*expr' explicitly.",
             "TertiaryCurrentDistributionNernstPlanck ElectrodeReaction defaults i0Type='MassActionLaw' (reading 'i0_ref', default 5e-3 A/m^2) and ignores 'i0' unless 'i0_ref' is set or i0Type='userdef'.",
             "RF Impedance boundary materials require explicit dim=2 boundary selection via mat.selection().geom(geom_tag, 2) before selecting faces (with surfaceImpedanceDefinition='fromMaterial').",
+            "Transient pressure acoustics Java tag in COMSOL 6.4 is 'TransientPressureAcoustics' (actd), NOT 'PressureAcousticsTransient'. For dG-FEM explicit ultrasonics use 'ElasticWavesTimeExplicit' (elte) and 'PressureAcousticsTimeExplicit' (pate).",
+            "In ElasticWavesTimeExplicit (elte), use 'PrescribedVelocity' (not 'Velocity'), 'Symmetry' (not 'SymmetrySolid'), and 3-component vectors for 'forceReferenceArea' / 'v' even in 2D. Add Damping under eltem1 (not top-level elte).",
+            "AcousticStructureBoundaryTimeExplicit initializes with an EMPTY selection [] in COMSOL 6.4; call mp.selection().all() before reading/solving.",
+            "In 2D plane-strain piezoelectric ultrasonic models, create comp.coordSystem().create(tag, geom_tag, 'VectorBase') (NOT 'BaseVectorSystem') with outofplane='1' and base=[['1','0','0'],['0','0','1'],['0','1','0']]; omitting outofplane='1' silently yields elte.vel = 0 m/s. StressCharge.eES must use COMSOL column-major ordering (18 entries).",
+            "Coordinate-system absorbing layers use 'AbsorbingLayer' or 'PML' (NOT 'PerfectlyMatchedLayer') under comp.coordSystem().create(tag, geom_tag, type).",
+            "In COMSOL 6.4, propertyGroup('def').relativepermittivity is scalar-only and rejects vector/tensor lists ('期望为标量值'); anisotropic permittivity uses def.relpermittivity (3-elem diagonal or 9-elem matrix) and StressCharge.epsilonrS.",
             "max(), min(), and if() evaluate to 0 on boundaries via the client API.",
         ],
     }

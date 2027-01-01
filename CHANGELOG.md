@@ -5,6 +5,17 @@ All notable changes to `comsol-mcp` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2027-01-01
+
+### Added
+- **Production/Stable `1.0.0` Release & Ultrasonic NDT Simulation (COMSOL 6.4 Verified)**:
+  - Stabilized the public MCP contract at **34 tools, 7 resources, 2 model URI templates, 9 prompts, and 39 built-in material presets**; promoted package classifier from `4 - Beta` to `5 - Production/Stable`.
+  - New `src/comsol_mcp/ultrasonic_ndt.py` (`ultrasonic_ndt_build`, `ultrasonic_ndt_analyze`, `ultrasonic_ndt_workflow`) and `examples/23_ultrasonic_ndt.py` covering `ut_pulse_echo_2d` (traction & coupled PZT-5H wafer, `cp`/`cs` err `8.39e-7`/`7.41e-7` and `5.87e-16`/`1.46e-16`, differential A-scan flaw depth `15.71 mm` vs `15.00 mm`), `ut_angle_beam_2d` (28° PMMA wedge → `44.80°` pure shear, `2.69×` ray selectivity), `ut_immersion_2d` (`AcousticStructureBoundaryTimeExplicit` fluid–solid coupling + `0 m/s` uncoupled control), `ut_lamb_dispersion_2d` (`SymmetrySolid` + `ModeAnalysis` at 100–400 kHz, **A0 max err `0.0042%`**, **S0 max err `0.00015%`**), and fresh solve of official `piezoacoustic_transducer.mph` (`pg3`).
+  - Guarded 7 live-probed COMSOL 6.4 ultrasonic/piezoelectric traps across `registry.py`, `couplings.py`, `preflight.py`, `backends/`, `codegen.py`, `java_codegen.py`, `native_plot.py`, and `knowledge.py`: `TransientPressureAcoustics` (`actd`), `ElasticWavesTimeExplicit` (`elte`), `PressureAcousticsTimeExplicit` (`pate`), `ConvectedWaveEquation` (`cwe`), `ElasticWaves` (`elw`), length-3 vectors for 2D `BoundaryLoad`/`PrescribedVelocity`, 9-element `Fracture.kPerArea`, `.selection().all()` on `AcousticStructureBoundaryTimeExplicit`, `VectorBase` (`outofplane="1"`) with column-major `StressCharge.eES`, scalar-only `def.relativepermittivity` (fixing tensor mirroring in `material_property_groups()`), `AbsorbingLayer`/`PML` coordinate systems, `ModeAnalysis`, and 5 new presets (`pzt_5h`, `acrylic_pmma`, `carbon_steel`, `alumina_epoxy`, `tungsten_epoxy`).
+  - Archived 7 unmodified COMSOL 6.4.0.293 native PNG renders (`docs/images/ut-*.png`), 6 live CSVs, bilingual verification report (`docs/verification/ultrasonic-ndt.md`), unit/mock tests (`tests/unit/test_ultrasonic_ndt.py`), and live test (`test_live_ultrasonic_ndt_pulse_echo_and_lamb`).
+  - Reported accurate package version via MCP `initialize` (`serverInfo.version == "1.0.0"`) and `comsol://api/capabilities` (`server_version`).
+  - Added Python `3.14` to `.github/workflows/ci.yml`; refreshed `SPEC.md`, `SECURITY.md`, `CONTRIBUTING.md`, `integrations/codex/SKILL.md`, `README.md`, `README_ZH.md`, `server.json`, `CITATION.cff`, `docs/pypi.md`, and `docs/release/v1.0.0.md`.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added

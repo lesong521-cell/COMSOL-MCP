@@ -943,6 +943,24 @@ class BatchBackend:
                 raise KeyError(f"Unknown model_id '{model_id}'")
             state.lithium_plating_meta = dict(meta)
 
+    def get_ultrasonic_ndt_meta(self, model_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            return (
+                dict(state.ultrasonic_ndt_meta)
+                if state.ultrasonic_ndt_meta is not None
+                else None
+            )
+
+    def set_ultrasonic_ndt_meta(self, model_id: str, meta: dict[str, Any]) -> None:
+        with self._lock:
+            state = self._models.get(model_id)
+            if state is None:
+                raise KeyError(f"Unknown model_id '{model_id}'")
+            state.ultrasonic_ndt_meta = dict(meta)
+
     def model_export_script(self, model_id: str) -> dict[str, Any]:
         try:
             script = self.get_model_script(model_id)
@@ -1250,7 +1268,7 @@ class BatchBackend:
         model_id: str,
         tag: str,
         label: str,
-        properties: dict[str, str],
+        properties: dict[str, Any],
         preset: str | None = None,
         selection_mode: str = "all",
         selection_name: str | None = None,
@@ -1263,7 +1281,7 @@ class BatchBackend:
         except ValueError as exc:
             return err_response(str(exc))
 
-        merged: dict[str, str] = {}
+        merged: dict[str, Any] = {}
         if preset:
             preset_vals = get_material_preset(preset)
             if preset_vals is None:
@@ -1680,6 +1698,54 @@ class BatchBackend:
                         {"model_id": model_id, "common_feature": cf_entry},
                         warnings=mp_warnings,
                     )
+                if recipe_name in {"AbsorbingLayer", "PML", "VectorBase"}:
+                    if any(cs["tag"] == tag for cs in state.coord_systems):
+                        return err_response(f"Duplicate coordinate system tag '{tag}'.")
+                    sel_ents = properties.get("entities")
+                    sel_name = properties.get("selection_name")
+                    sel_mode = "entities" if sel_ents else ("named" if sel_name else "all")
+                    cs_props = {
+                        k: v
+                        for k, v in properties.items()
+                        if k not in {"entities", "selection_name", "selection_mode"}
+                    }
+                    cs_entry: dict[str, Any] = {
+                        "tag": tag,
+                        "coupling": recipe_name,
+                        "type": java_type,
+                        "selection_mode": sel_mode,
+                        "entities": sel_ents,
+                        "selected_entities": len(sel_ents) if sel_ents else None,
+                        "properties": cs_props,
+                    }
+                    state.coord_systems.append(cs_entry)
+                    self._record_op(
+                        state,
+                        {
+                            "op": "coord_system",
+                            "tag": tag,
+                            "java_type": java_type,
+                            "selection_mode": sel_mode,
+                            "selection_name": sel_name,
+                            "entities": sel_ents,
+                            "properties": cs_props,
+                        },
+                    )
+                    state.recorder.record_coord_system(
+                        tag,
+                        java_type,
+                        selection_mode=sel_mode,
+                        selection_name=sel_name,
+                        entities=sel_ents,
+                        properties=cs_props,
+                    )
+                    state.solved = False
+                    state.dirty_since_solve = True
+                    state.dirty_since_save = True
+                    return ok_response(
+                        {"model_id": model_id, "coord_system": cs_entry},
+                        warnings=mp_warnings,
+                    )
                 if recipe_name == "ComponentCoupling":
                     kind = str(properties["kind"])
                     edim = int(properties["entity_dim"])
@@ -1896,7 +1962,20 @@ class BatchBackend:
                         "entities": mp_entities,
                     },
                 )
-                state.recorder.record_coupling(tag, java_type, java_props, entities=mp_entities)
+                state.recorder.record_coupling(
+                    tag,
+                    java_type,
+                    java_props,
+                    entities=mp_entities,
+                    selection_all=(
+                        not mp_entities
+                        and recipe_name
+                        in {
+                            "AcousticStructureBoundaryTimeExplicit",
+                            "AcousticStructureBoundary",
+                        }
+                    ),
+                )
 
             state.solved = False
             state.dirty_since_solve = True

@@ -14,6 +14,11 @@ _REQUIRED_MATERIAL_PROPS: dict[str, tuple[str, ...]] = {
     "ElectromagneticWaves": ("relativepermittivity", "relativepermeability"),
     "ElectromagneticWavesFrequencyDomain": ("refractiveindex.n", "refractiveindex.ki"),
     "PressureAcoustics": ("density", "soundspeed"),
+    "PressureAcousticsTimeExplicit": ("density", "soundspeed"),
+    "TransientPressureAcoustics": ("density", "soundspeed"),
+    "ConvectedWaveEquation": ("density", "soundspeed"),
+    "ElasticWavesTimeExplicit": ("density",),
+    "ElasticWaves": ("youngsmodulus", "poissonsratio", "density"),
     "ConductiveMedia": ("electricconductivity",),
     "LaminarFlow": ("density", "dynamicviscosity"),
     "FreeAndPorousMediaFlow": ("density", "dynamicviscosity"),
@@ -371,6 +376,97 @@ def _check_lithium_deposition_physics(
                 )
 
 
+def _check_ultrasonic_physics(
+    physics: list[dict[str, Any]],
+    multiphysics: list[dict[str, Any]],
+    coord_systems: list[dict[str, Any]],
+    mat_keys: set[str],
+    dim: int | None,
+    warnings: list[str],
+) -> None:
+    has_pze = any(
+        mp.get("coupling") in {"PiezoelectricEffect", "PiezoelectricEffectTimeExplicit"}
+        and mp.get("active") is not False
+        for mp in multiphysics
+    )
+    has_asbte = any(
+        mp.get("coupling")
+        in {
+            "AcousticStructureBoundaryTimeExplicit",
+            "PairAcousticStructureBoundaryTimeExplicit",
+        }
+        and mp.get("active") is not False
+        for mp in multiphysics
+    )
+    has_absorbing_cs = any(
+        cs.get("type") in {"AbsorbingLayer", "PML"} for cs in coord_systems
+    )
+    has_vector_base = any(cs.get("type") == "VectorBase" for cs in coord_systems)
+
+    for phys in physics:
+        tag = phys.get("tag", "<unknown>")
+        iface = str(phys.get("interface", ""))
+        types = set(_collect_feature_types(phys))
+        if iface == "ElasticWavesTimeExplicit":
+            has_enu = {"youngsmodulus", "poissonsratio"}.issubset(mat_keys)
+            has_cpcs = {"cpcs.cp", "cpcs.cs"}.issubset(mat_keys)
+            has_piezo_mat = "stresscharge.ce" in mat_keys or "straincharge.se" in mat_keys
+            if mat_keys and not (has_enu or has_cpcs or has_piezo_mat):
+                warnings.append(
+                    f"ElasticWavesTimeExplicit '{tag}' requires elastic stiffness "
+                    "(youngsmodulus + poissonsratio, CpCs.cp + CpCs.cs, or StressCharge.cE)."
+                )
+            has_exc = bool(
+                types & {"PrescribedVelocity", "BoundaryLoad", "BodyLoad"}
+            )
+            if not has_exc and not has_pze and not has_asbte:
+                warnings.append(
+                    f"ElasticWavesTimeExplicit '{tag}' has no wave excitation "
+                    "(PrescribedVelocity, BoundaryLoad, BodyLoad) and no piezoelectric or "
+                    "acoustic-structure coupling."
+                )
+            if "LowReflectingBoundary" not in types and not has_absorbing_cs:
+                warnings.append(
+                    f"ElasticWavesTimeExplicit '{tag}' has neither LowReflectingBoundary "
+                    "nor AbsorbingLayer; side-wall reflections may contaminate ultrasonic A-scans."
+                )
+        elif iface == "PressureAcousticsTimeExplicit":
+            has_exc = bool(types & {"NormalVelocity", "Pressure"})
+            if not has_exc and not has_asbte:
+                warnings.append(
+                    f"PressureAcousticsTimeExplicit '{tag}' has no acoustic source "
+                    "(NormalVelocity or Pressure)."
+                )
+
+    for mp in multiphysics:
+        ctype = str(mp.get("coupling", ""))
+        if ctype not in {"PiezoelectricEffect", "PiezoelectricEffectTimeExplicit"}:
+            continue
+        if mp.get("active") is False:
+            continue
+        if dim == 2 and not has_vector_base:
+            warnings.append(
+                f"{ctype} '{mp.get('tag', '<unknown>')}' in 2D has no VectorBase coordinate system; "
+                "set outofplane='1' and base=[['1','0','0'],['0','0','1'],['0','1','0']] or "
+                "transducer coupling can silently produce zero wave velocity."
+            )
+        has_pzm = any(
+            bc.get("type") == "PiezoelectricMaterialModel"
+            for p in physics
+            for bc in p.get("boundaries", [])
+        )
+        has_ccnp = any(
+            bc.get("type") == "ChargeConservationPiezo"
+            for p in physics
+            for bc in p.get("boundaries", [])
+        )
+        if not has_pzm or not has_ccnp:
+            warnings.append(
+                f"{ctype} '{mp.get('tag', '<unknown>')}' requires both "
+                "PiezoelectricMaterialModel (solid/elte) and ChargeConservationPiezo (es)."
+            )
+
+
 def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Scan model structure and physics-material consistency before solving.
 
@@ -466,8 +562,12 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
                     "ElectrochemicalHeating",
                     "NonIsothermalFlow",
                     "AcousticStructureBoundary",
+                    "AcousticStructureBoundaryTimeExplicit",
+                    "PairAcousticStructureBoundaryTimeExplicit",
                     "FluidStructureInteractionBC",
                     "ElectromechanicalForces",
+                    "PiezoelectricEffect",
+                    "PiezoelectricEffectTimeExplicit",
                 }
                 else warnings
             )
@@ -526,6 +626,14 @@ def run_preflight(model_tree: dict[str, Any]) -> tuple[list[str], list[str]]:
         physics,
         multiphysics,
         list(model_tree.get("common_features") or []),
+        warnings,
+    )
+    _check_ultrasonic_physics(
+        physics,
+        multiphysics,
+        list(model_tree.get("coord_systems") or []),
+        mat_keys,
+        model_tree.get("dim"),
         warnings,
     )
 

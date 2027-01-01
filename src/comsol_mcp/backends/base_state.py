@@ -81,6 +81,7 @@ class BaseModelState:
     multiphysics: list[dict[str, Any]] = field(default_factory=list)
     common_features: list[dict[str, Any]] = field(default_factory=list)
     component_couplings: list[dict[str, Any]] = field(default_factory=list)
+    coord_systems: list[dict[str, Any]] = field(default_factory=list)
     mesh: dict[str, Any] = field(default_factory=lambda: {"built": False})
     studies: list[dict[str, Any]] = field(default_factory=list)
     solved: bool = False
@@ -90,6 +91,7 @@ class BaseModelState:
     electrostatic_force_meta: dict[str, Any] | None = None
     electromagnetics_meta: dict[str, Any] | None = None
     lithium_plating_meta: dict[str, Any] | None = None
+    ultrasonic_ndt_meta: dict[str, Any] | None = None
 
     def invalidate_mesh(self) -> None:
         self.mesh = {"built": False}
@@ -136,6 +138,7 @@ class BaseModelState:
             "multiphysics": list(self.multiphysics),
             "common_features": list(self.common_features),
             "component_couplings": list(self.component_couplings),
+            "coord_systems": list(self.coord_systems),
             "mesh": dict(self.mesh),
             "studies": list(self.studies),
             "solved": self.solved,
@@ -152,4 +155,6 @@ class BaseModelState:
             tree["electromagnetics_meta"] = dict(self.electromagnetics_meta)
         if self.lithium_plating_meta is not None:
             tree["lithium_plating_meta"] = dict(self.lithium_plating_meta)
+        if self.ultrasonic_ndt_meta is not None:
+            tree["ultrasonic_ndt_meta"] = dict(self.ultrasonic_ndt_meta)
         return tree

@@ -37,6 +37,34 @@ RECIPES = {
             ("solid_tag", "SolidMechanics", "Structure_physics"),
         ),
     ),
+    "AcousticStructureBoundaryTimeExplicit": Recipe(
+        "AcousticStructureBoundaryTimeExplicit",
+        (
+            ("acoustic_tag", "PressureAcousticsTimeExplicit", "Acoustics_physics"),
+            ("solid_tag", "ElasticWavesTimeExplicit", "Structure_physics"),
+        ),
+    ),
+    "PairAcousticStructureBoundaryTimeExplicit": Recipe(
+        "PairAcousticStructureBoundaryTimeExplicit",
+        (
+            ("acoustic_tag", "PressureAcousticsTimeExplicit", "Acoustics_physics"),
+            ("solid_tag", "ElasticWavesTimeExplicit", "Structure_physics"),
+        ),
+    ),
+    "PiezoelectricEffect": Recipe(
+        "PiezoelectricEffect",
+        (
+            ("solid_tag", "SolidMechanics", "Solid_physics"),
+            ("es_tag", "Electrostatics", "Electrostatics_physics"),
+        ),
+    ),
+    "PiezoelectricEffectTimeExplicit": Recipe(
+        "PiezoelectricEffectTimeExplicit",
+        (
+            ("solid_tag", "ElasticWavesTimeExplicit", "Solid_physics"),
+            ("es_tag", "Electrostatics", "Electrostatics_physics"),
+        ),
+    ),
     "ElectrochemicalHeating": Recipe(
         "ElectrochemicalHeating",
         (
@@ -74,6 +102,12 @@ RECIPES = {
 ALIASES = {
     "NonisothermalFlow": "NonIsothermalFlow",
     "AcousticStructure": "AcousticStructureBoundary",
+    "AcousticStructureTimeExplicit": "AcousticStructureBoundaryTimeExplicit",
+    "Piezoelectricity": "PiezoelectricEffect",
+    "PiezoelectricityTimeExplicit": "PiezoelectricEffectTimeExplicit",
+    "PerfectlyMatchedLayer": "PML",
+    "BaseVectorSystem": "VectorBase",
+    "BaseVector": "VectorBase",
     "ElectrochemicalHeat": "ElectrochemicalHeating",
     "InductionHeating": "ElectromagneticHeating",
     "Electromechanics": "ElectromechanicalForces",
@@ -93,6 +127,11 @@ COMMON_FEATURE_TYPES: dict[str, str] = {
     "DeformingDomainDeformedGeometry": "DeformingDomainDeformedGeometry",
     "PrescribedNormalMeshVelocity": "PrescribedNormalMeshVelocityDeformedGeometry",
     "PrescribedNormalMeshDisplacement": "PrescribedNormalMeshDisplacementDeformedGeometry",
+}
+COORDSYS_FEATURE_TYPES: dict[str, str] = {
+    "AbsorbingLayer": "AbsorbingLayer",
+    "PML": "PML",
+    "VectorBase": "VectorBase",
 }
 _VALID_SMOOTHING_TYPES: frozenset[str] = frozenset({"hyperelastic", "yeoh", "winslow", "laplace"})
 _VALID_CPL_KINDS: frozenset[str] = frozenset({"Average", "Integration", "Maximum", "Minimum"})
@@ -142,6 +181,14 @@ def resolve_coupling(
             props["smoothingType"] = st
         return name, java_type, props, warnings
 
+    if name in COORDSYS_FEATURE_TYPES:
+        java_type = COORDSYS_FEATURE_TYPES[name]
+        if "entities" in props and props["entities"] is not None:
+            props["entities"] = _validate_positive_int_list(props["entities"], f"{name}.entities")
+        if "selection_name" in props and props["selection_name"] is not None:
+            props["selection_name"] = validate_tag(str(props["selection_name"]), "selection_name")
+        return name, java_type, props, warnings
+
     if name == "ComponentCoupling":
         kind = str(props.get("kind", "Average")).strip()
         if kind not in _VALID_CPL_KINDS:
@@ -181,6 +228,8 @@ def resolve_coupling(
             if interface == "HeatTransferInFluids":
                 # Imported conjugate models can also have fluid domains under HeatTransfer.
                 compatible.add("HeatTransfer")
+            elif name == "AcousticStructureBoundary" and key == "Acoustics_physics":
+                compatible.add("TransientPressureAcoustics")
             elif name == "ElectrochemicalHeating" and key == "ECHeat_physics":
                 compatible = {
                     "WaterElectrolyzer",
@@ -279,6 +328,14 @@ def read_coupling(node: Any, expected: tuple[str, ...] = ()) -> dict[str, Any]:
             keys.update(("Fluid_physics", "Structure_physics", "CouplingType"))
         elif entry["coupling"] == "ElectromechanicalForces":
             keys.update(("Solid_physics", "Electrostatics_physics", "ElectromagneticStressTensor"))
+        elif entry["coupling"] in {"PiezoelectricEffect", "PiezoelectricEffectTimeExplicit"}:
+            keys.update(("Solid_physics", "Electrostatics_physics"))
+        elif entry["coupling"] in {
+            "AcousticStructureBoundary",
+            "AcousticStructureBoundaryTimeExplicit",
+            "PairAcousticStructureBoundaryTimeExplicit",
+        }:
+            keys.update(("Acoustics_physics", "Structure_physics"))
         elif entry["coupling"] == "ElectromagneticHeating":
             keys.update(("EMHeat_physics", "Heat_physics"))
         elif entry["coupling"] == "DeformingElectrodeSurfaceDeformedGeometry":

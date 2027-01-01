@@ -16,6 +16,10 @@ def _choose_native_colormap(expr: str) -> str:
     low = expr.strip().lower()
     if low in {"t", "temperature", "ht.t"} or "qsh" in low or "qrh" in low:
         return "HeatCameraLight"
+    if low in {"elte.p", "p", "pate.p", "vx", "vy", "vz", "v2x", "v2y", "v2z"}:
+        return "Wave"
+    if any(tok in low for tok in ("elte.vel", "elte.i2s", "solid.disp")):
+        return "SpectrumLight"
     if any(tok in low for tok in ("normb", "bfield", "b_field", "az", "aphi", "norme", "efield")):
         return "SpectrumLight"
     if any(tok in low for tok in ("cli", "conc", "c_", "c_li", "c")):

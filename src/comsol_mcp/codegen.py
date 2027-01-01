@@ -17,6 +17,9 @@ from comsol_mcp.versions import release_line
 def _format_java_value(value: Any) -> str:
     """Render a Python value into JPype-safe COMSOL Java API literal syntax."""
     if isinstance(value, list):
+        if value and all(isinstance(v, list) for v in value):
+            rows = [[str(item) for item in row] for row in value]
+            return f"jpype.JArray(jpype.JString, 2)({rows!r})"
         if value and all(isinstance(v, bool) for v in value):
             return f"jpype.JArray(jpype.JBoolean, 1)({value!r})"
         if value and all(isinstance(v, int) for v in value):
@@ -141,7 +144,7 @@ class ScriptRecorder:
         self,
         tag: str,
         label: str,
-        properties: dict[str, str],
+        properties: dict[str, Any],
         selection_mode: str,
         selection_name: str | None = None,
         entities: list[int] | None = None,
@@ -166,7 +169,7 @@ class ScriptRecorder:
                 )
             self.lines.append(f"{gvar} = {mvar}.propertyGroup({group!r})")
             for key, val in values.items():
-                self.lines.append(f"{gvar}.set({key!r}, {str(val)!r})")
+                self.lines.append(f"{gvar}.set({key!r}, {_format_java_value(val)})")
 
     def record_physics(
         self,
@@ -244,6 +247,7 @@ class ScriptRecorder:
         properties: dict[str, Any],
         *,
         entities: list[int] | None = None,
+        selection_all: bool = False,
     ) -> None:
         var = safe_ident("mp", tag)
         self.lines.append(
@@ -254,6 +258,28 @@ class ScriptRecorder:
         if entities:
             ints = [int(x) for x in entities]
             self.lines.append(f"{var}.selection().set(jpype.JArray(jpype.JInt, 1)({ints!r}))")
+        elif selection_all:
+            self.lines.append(f"{var}.selection().all()")
+
+    def record_coord_system(
+        self,
+        tag: str,
+        java_type: str,
+        *,
+        selection_mode: str = "all",
+        selection_name: str | None = None,
+        entities: list[int] | None = None,
+        properties: dict[str, Any] | None = None,
+    ) -> None:
+        var = safe_ident("cs", tag)
+        self.lines.append(
+            f"{var} = (comp.coordSystem({tag!r}) if {tag!r} in map(str, comp.coordSystem().tags()) "
+            f"else comp.coordSystem().create({tag!r}, {self.geom_tag!r}, {java_type!r}))"
+        )
+        if selection_mode != "all" or selection_name is not None or entities is not None:
+            self._append_selection_lines(var, selection_mode, selection_name, entities)
+        for key, val in (properties or {}).items():
+            self.lines.append(f"{var}.set({key!r}, {_format_java_value(val)})")
 
     def record_common_feature(
         self,

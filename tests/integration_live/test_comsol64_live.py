@@ -1564,3 +1564,69 @@ def test_live_lithium_dendrite_plating_and_native_png(
         assert Path(a_1d["data"]["artifacts"]["native_png"]).stat().st_size > 10_000
     finally:
         live_backend.model_close(mid_1d)
+
+
+def test_live_ultrasonic_ndt_pulse_echo_and_lamb(
+    live_backend: LiveBackend, tmp_path: Path
+) -> None:
+    from comsol_mcp.ultrasonic_ndt import analyze_ultrasonic_ndt, build_ultrasonic_ndt
+
+    b_pe = build_ultrasonic_ndt(
+        live_backend,
+        topology="ut_pulse_echo_2d",
+        spec={
+            "specimen_material": "carbon_steel",
+            "specimen_width_m": 0.06,
+            "specimen_height_m": 0.03,
+            "center_frequency_Hz": 500e3,
+            "include_defect": True,
+            "defect_depth_m": 0.015,
+            "num_time_steps": 40,
+            "mesh_preset": "coarse",
+        },
+    )
+    assert b_pe["ok"] is True, b_pe
+    mid_pe = str(b_pe["data"]["model_id"])
+    try:
+        a_pe = analyze_ultrasonic_ndt(
+            live_backend,
+            model_id=mid_pe,
+            output_dir=str(tmp_path / "ut_pe"),
+            workspace_dir=live_backend.config.workspace_dir,
+        )
+        assert a_pe["ok"] is True, a_pe
+        chk_pe = a_pe["data"]["verification_checks"]
+        assert chk_pe["passed"] is True, chk_pe
+        assert chk_pe["cp_rel_error"] < 0.01
+        assert chk_pe["cs_rel_error"] < 0.01
+        assert Path(a_pe["data"]["artifacts"]["native_png"]).stat().st_size > 10_000
+    finally:
+        live_backend.model_close(mid_pe)
+
+    b_lb = build_ultrasonic_ndt(
+        live_backend,
+        topology="ut_lamb_dispersion_2d",
+        spec={
+            "specimen_material": "carbon_steel",
+            "plate_thickness_m": 0.004,
+            "plate_width_m": 0.020,
+            "lamb_frequencies_Hz": [200e3],
+            "num_modes": 12,
+            "mesh_preset": "normal",
+        },
+    )
+    assert b_lb["ok"] is True, b_lb
+    mid_lb = str(b_lb["data"]["model_id"])
+    try:
+        a_lb = analyze_ultrasonic_ndt(
+            live_backend,
+            model_id=mid_lb,
+            output_dir=str(tmp_path / "ut_lb"),
+            workspace_dir=live_backend.config.workspace_dir,
+        )
+        assert a_lb["ok"] is True, a_lb
+        chk_lb = a_lb["data"]["verification_checks"]
+        assert chk_lb["passed"] is True, chk_lb
+        assert Path(a_lb["data"]["artifacts"]["native_png"]).stat().st_size > 10_000
+    finally:
+        live_backend.model_close(mid_lb)

@@ -10,7 +10,7 @@ cd comsol-mcp
 python -m pip install -e ".[dev]"
 ```
 
-If you have a local COMSOL Multiphysics installation (6.0–6.4):
+If you have a local COMSOL Multiphysics installation (6.1–6.4):
 
 ```bash
 python -m pip install -e ".[comsol,dev]"
@@ -21,7 +21,8 @@ python -m pip install -e ".[comsol,dev]"
 Offline unit and mock MCP integration tests run without a COMSOL license:
 
 ```bash
-ruff check src tests
+ruff check src tests examples
+mypy src
 pytest tests/unit tests/integration_mock -v
 ```
 

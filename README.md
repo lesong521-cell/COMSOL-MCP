@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>Build, solve and inspect COMSOL Multiphysics® models with your AI assistant.</strong><br>
-  Try 32 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
+  Try 34 tools in Mock mode without a license. Connect a licensed workstation to solve models and export fields.
 </p>
 
 <p align="center">
@@ -34,11 +34,11 @@
 
 The script starts its own local MCP server and uses **synthetic data** to demonstrate heat conduction in a 100 mm cube. No COMSOL solver runs.
 
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Open [00_mock_mcp_demo.py at v0.9.0](https://github.com/lesong521-cell/COMSOL-MCP/blob/v0.9.0/examples/00_mock_mcp_demo.py) and click **Download raw file**. Save the script in an empty folder.
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Open [00_mock_mcp_demo.py at v1.0.0](https://github.com/lesong521-cell/COMSOL-MCP/blob/v1.0.0/examples/00_mock_mcp_demo.py) and click **Download raw file**. Save the script in an empty folder.
 2. Open a terminal in that folder and run the command below. On the first run, uv may download Python 3.12 and the dependencies.
 
 ```bash
-uv run --no-project --isolated --python 3.12 --with comsol-mcp==0.9.0 ./00_mock_mcp_demo.py --output-dir ./mock-run
+uv run --no-project --isolated --python 3.12 --with comsol-mcp==1.0.0 ./00_mock_mcp_demo.py --output-dir ./mock-run
 ```
 
 Look for `backend=mock` and `midpoint: 350.0 K` in the terminal. Open `mock-run/` to check the three exports.
@@ -254,6 +254,7 @@ Keep `.bak-*` backups when overwriting a model. Use SHA-256 digests and `model_f
 | [20 · Electrostatic force, Moving Mesh & MEMS pull-in](examples/20_electrostatic_force.py) | [Mock / Live 6.4](docs/verification/electrostatic-force.md) |
 | [21 · Electromagnetics (parallel wires, induction heating, RF cavity, Helmholtz coil)](examples/21_electromagnetics.py) | [Mock / Live 6.4](docs/verification/electromagnetics.md) |
 | [22 · Lithium crystallization, plating, dendrite growth & Sand's time](examples/22_lithium_plating.py) | [Mock / Live 6.4](docs/verification/lithium-plating.md) |
+| [23 · Ultrasonic NDT (pulse-echo, PZT-5H, 45° angle-beam, immersion, Lamb dispersion)](examples/23_ultrasonic_ndt.py) | [Mock / Live 6.4](docs/verification/ultrasonic-ndt.md) |
 | [Java · Standalone Joule heating cross-check](examples/java/README.md) | Live 6.4 |
 
 ## Live verification results
@@ -294,6 +295,24 @@ Live COMSOL 6.4.0.293 transient solves with Deformed Geometry compare **DC plati
 </p>
 
 [Reproduce example 22 & API guards](docs/verification/lithium-plating.md) · [DC CSV](docs/verification/li-dendrite-dc-2d.csv) · [Pulse-reverse CSV](docs/verification/li-dendrite-pulse-2d.csv) · [Tertiary 2D CSV](docs/verification/li-dendrite-tertiary-2d.csv) · [1D Sand CSV](docs/verification/li-plating-1d-onset.csv)
+
+### Ultrasonic NDT (native COMSOL 6.4 renders)
+
+Live COMSOL 6.4.0.293 solves across **2D pulse-echo** (`500 kHz` steel, `10 mm` zero-thickness `Fracture`, differential A-scan depth `15.71 mm` vs `15.00 mm`, `cp`/`cs` err `8.39e-7`/`7.41e-7`), **coupled PZT-5H piezoelectric wafer** (`VectorBase` + `outofplane="1"` + column-major `StressCharge.eES`, `cp`/`cs` err `5.87e-16`/`1.46e-16`, `7.06 µs` vs `7.03 µs` arrival), **45° angle-beam shear refraction** (`28°` PMMA wedge, `44.80°` pure shear, `2.69×` ray selectivity), **water-aluminum immersion** (`AcousticStructureBoundaryTimeExplicit`, plus `0 m/s` uncoupled control), **Lamb wave `ModeAnalysis`** (100–400 kHz, **A0 `0.0042%`**, **S0 `0.00015%`** max error vs exact Rayleigh-Lamb), and official `piezoacoustic_transducer.mph` (`pg3`).
+
+<p align="center">
+  <a href="docs/images/ut-pulse-echo-defect-native.png"><img src="docs/images/ut-pulse-echo-defect-native.png" width="32%" alt="COMSOL 6.4 native 2D pulse-echo scattering off a 10 mm horizontal crack"></a>
+  <a href="docs/images/ut-pulse-echo-pzt5h-native.png"><img src="docs/images/ut-pulse-echo-pzt5h-native.png" width="32%" alt="COMSOL 6.4 native 2D coupled PZT-5H piezoelectric ultrasound radiation"></a>
+  <a href="docs/images/ut-angle-beam-45deg-native.png"><img src="docs/images/ut-angle-beam-45deg-native.png" width="32%" alt="COMSOL 6.4 native 2D 45 deg angle-beam shear wave hitting a vertical crack"></a>
+</p>
+
+<p align="center">
+  <a href="docs/images/ut-immersion-water-p-native.png"><img src="docs/images/ut-immersion-water-p-native.png" width="32%" alt="COMSOL 6.4 native 2D immersion testing acoustic pressure in water"></a>
+  <a href="docs/images/ut-lamb-mode-native.png"><img src="docs/images/ut-lamb-mode-native.png" width="32%" alt="COMSOL 6.4 native 2D Lamb wave A0 mode profile at 400 kHz"></a>
+  <a href="docs/images/ut-official-piezoacoustic-3d-native.png"><img src="docs/images/ut-official-piezoacoustic-3d-native.png" width="32%" alt="COMSOL 6.4 native 3D cutaway acoustic pressure from piezoacoustic_transducer.mph"></a>
+</p>
+
+[Reproduce example 23 & API guards](docs/verification/ultrasonic-ndt.md) · [Pulse-Echo CSV](docs/verification/ut-pulse-echo-defect.csv) · [PZT-5H CSV](docs/verification/ut-pulse-echo-pzt5h.csv) · [Angle-Beam CSV](docs/verification/ut-angle-beam-45deg.csv) · [Immersion CSV](docs/verification/ut-immersion-water-al.csv) · [Lamb CSV](docs/verification/ut-lamb-dispersion-2d.csv)
 
 ### Electrostatic force & MEMS pull-in
 
@@ -493,21 +512,21 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 ## Tools and resources
 
 <details>
-<summary>32 MCP tools by modeling step</summary>
+<summary>34 MCP tools by modeling step</summary>
 
 | Category | Tools |
 | :--- | :--- |
 | **Diagnostics &amp; Model** | `comsol_doctor` · `model_create` · `model_manage` (`open` / `save` / `close` / `list` / `inspect` / `inspect_file` / `export_script` / `export_java` / `upload_mph` / `download_mph`) |
-| **Domain Fast Paths** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` · `electrostatic_force_build` · `electrostatic_force_analyze` · `electromagnetics_build` · `electromagnetics_analyze` · `lithium_plating_build` · `lithium_plating_analyze` |
+| **Domain Fast Paths** | `electrolyzer_build` · `electrolyzer_analyze` · `air_cathode_build` · `air_cathode_analyze` · `pv_module_build` · `pv_module_analyze` · `electrostatic_force_build` · `electrostatic_force_analyze` · `electromagnetics_build` · `electromagnetics_analyze` · `lithium_plating_build` · `lithium_plating_analyze` · `ultrasonic_ndt_build` · `ultrasonic_ndt_analyze` |
 | **Parameters &amp; Geometry** | `param_set` · `geom_add_primitive` (incl. 1D `Interval`) · `geom_operation` · `geom_build` (domains + boundaries catalog) |
-| **Physics &amp; Materials** | `selection_create` · `material_define` (34 built-in presets incl. `annealed_copper`, `soft_iron`, `electrical_steel`, `ndfeb_magnet`, `lithium_metal`, `li_pf6_ec_emc`, `nmc_cathode`, `polysilicon`, `silicon_nitride`, `silicon_dioxide`, `solar_glass`, `eva`, `poe`, `tedlar_backsheet`, `aluminum_6063`, `silicone_adhesive`, `nafion_117`, `koh_30wt`) · `physics_add` (incl. `Shell`, `LayeredShell`, `InductionCurrents`, `ElectromagneticWaves`, `ElectrodepositionSecondary`, `ElectrodepositionTertiaryNP`) · `boundary_inspect` · `boundary_add` (supports `parent_feature` sub-feature edits &amp; dim-aware structural/ES aliases) · `multiphysics_add` (incl. Moving Mesh &amp; `ElectromechanicalForces`) |
-| **Mesh &amp; Solve** | `mesh_build` (`FreeTet`/`FreeTri`/`Edge`, 3D `swept` hexahedra, 2D `mapped`) · `model_preflight_check` · `study_solve` (sync/async, multi-step `steps`, `auxiliary_sweep`, `geometric_nonlinearity`), `job_status` |
+| **Physics &amp; Materials** | `selection_create` · `material_define` (39 built-in presets incl. `pzt_5h`, `acrylic_pmma`, `carbon_steel`, `alumina_epoxy`, `tungsten_epoxy`, `annealed_copper`, `soft_iron`, `electrical_steel`, `ndfeb_magnet`, `lithium_metal`, `li_pf6_ec_emc`, `nmc_cathode`, `polysilicon`, `silicon_nitride`, `silicon_dioxide`, `solar_glass`, `eva`, `poe`, `tedlar_backsheet`, `aluminum_6063`, `silicone_adhesive`, `nafion_117`, `koh_30wt`) · `physics_add` (incl. `Shell`, `LayeredShell`, `InductionCurrents`, `ElectromagneticWaves`, `ElectrodepositionSecondary`, `ElectrodepositionTertiaryNP`, `ElasticWavesTimeExplicit`, `PressureAcousticsTimeExplicit`, `TransientPressureAcoustics`) · `boundary_inspect` · `boundary_add` (supports `parent_feature` sub-feature edits &amp; dim-aware structural/ES/wave aliases) · `multiphysics_add` (incl. Moving Mesh, `ElectromechanicalForces`, `PiezoelectricEffectTimeExplicit`, `AcousticStructureBoundaryTimeExplicit`, `VectorBase`, `AbsorbingLayer`, `PML`) |
+| **Mesh &amp; Solve** | `mesh_build` (`FreeTet`/`FreeTri`/`Edge`, 3D `swept` hexahedra, 2D `mapped`) · `model_preflight_check` · `study_solve` (sync/async, multi-step `steps`, `auxiliary_sweep`, `geometric_nonlinearity`, `ModeAnalysis`), `job_status` |
 | **Post-Processing** | `field_evaluate` (nodal stats &amp; nearest-node probes), `field_integrate` (line/surface/volume integrals, averages, domain/boundary `max`/`min` extrema, point &amp; global evals), `result_export` (1D profile / 2D slice PNG, COMSOL `native_png`, or CSV) — all accept `dataset_tag` &amp; 1-based `solution_index` |
 
 </details>
 
 <details>
-<summary>7 resources, 2 model URI templates and 8 prompts</summary>
+<summary>7 resources, 2 model URI templates and 9 prompts</summary>
 
 | URI or template | Purpose |
 | --- | --- |
@@ -515,13 +534,13 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 | `comsol://api/verified-tags/6.4` | Legacy API tag registry with version notes |
 | `comsol://guides/remote-hpc-slurm` | SSH / Slurm |
 | `comsol://guides/live-gui-session` | Guide for sharing a live COMSOL Desktop GUI session (`--comsol-port`) |
-| `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Shell/PV Laminates, Thermal Expansion, Electrostatics, Electromagnetics, Laminar Flow, Acoustics, Wave Optics, SOFC, Water Electrolyzers, Lithium Plating/Dendrites, PDEs |
+| `comsol://knowledge/physics-guides` | Recipes for Heat Transfer, Solid Mechanics, Shell/PV Laminates, Thermal Expansion, Electrostatics, Electromagnetics, Laminar Flow, Acoustics, Ultrasonic NDT, Wave Optics, SOFC, Water Electrolyzers, Lithium Plating/Dendrites, PDEs |
 | `comsol://knowledge/troubleshooting` | Top COMSOL 6.4 / MPh / JPype failure modes and exact fixes |
 | `comsol://knowledge/best-practices` | Verification-first simulation checklist |
 | `comsol://model/{model_id}/tree` | Live structured model tree JSON |
 | `comsol://model/{model_id}/script` | Live standalone Python (`mph`) script |
 
-**Prompts**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow` · `electrostatic_force_workflow` · `electromagnetics_workflow` · `lithium_plating_workflow`
+**Prompts**　`guided_simulation_workflow` · `troubleshoot_comsol_issue` · `electrolyzer_simulation_workflow` · `air_cathode_simulation_workflow` · `pv_module_load_workflow` · `electrostatic_force_workflow` · `electromagnetics_workflow` · `lithium_plating_workflow` · `ultrasonic_ndt_workflow`
 
 </details>
 
@@ -531,7 +550,7 @@ Inspect the actual tags with `model_manage(action="inspect")`. Here, pass `datas
 
 [Changelog](CHANGELOG.md) · [Boundary selection migration](docs/verification/field-results.md#boundary-inspection)
 
-Live numerical evidence covers **COMSOL 6.4.0.293 on Windows**. Versions 6.1–6.3 have offline checks for version selection, mismatches and Mock workflows. Acoustic–structure checks cover node creation and bindings only. The single-domain probe had an empty selection.
+Live numerical evidence covers **COMSOL 6.4.0.293 on Windows**. Versions 6.1–6.3 have offline checks for version selection, mismatches and Mock workflows. Time-explicit fluid–solid `AcousticStructureBoundaryTimeExplicit` and `PiezoelectricEffectTimeExplicit` are live-verified in COMSOL 6.4 (alongside frequency-domain `AcousticStructureBoundary` via `piezoacoustic_transducer.mph`; see [ultrasonic verification](docs/verification/ultrasonic-ndt.md)).
 
 <details>
 <summary>Select a COMSOL release and run the tests</summary>
@@ -546,10 +565,10 @@ comsol-mcp serve --comsol-version 6.4 --session client-server
 
 <a name="tests"></a>
 
-The source checkout with example 11 passed 155 offline unit and Mock integration tests. The licensed Windows run separately passed 10 COMSOL 6.4 live tests. Run the following commands individually from source.
+The `v1.0.0` release passes 238 offline unit and Mock integration tests (`1 skipped`), `ruff`, and `mypy`, alongside 24 COMSOL 6.4 live integration tests on a licensed Windows workstation. Run the following commands individually from source.
 
 ```bash
-# Offline unit + full 18-tool Mock E2E tests (runs in GitHub Actions CI)
+# Offline unit + full 34-tool Mock E2E tests (runs in GitHub Actions CI across Python 3.10-3.14)
 pytest tests/unit tests/integration_mock -v
 
 # Live COMSOL 6.4 E2E tests (Heat Transfer, Solid Mechanics, Electrostatics, Thermal Expansion, Flow, Study Selection)
@@ -593,6 +612,6 @@ The [M8ven report](https://m8ven.ai/mcp/lesong521-cell/comsol-mcp) lists the Git
 
 <a href="https://mcprush.com/lesong521-cell/comsol-mcp"><img width="380" height="200" src="https://mcprush.com/badge/comsol-mcp/card.svg" alt="COMSOL MCP server" loading="lazy" /></a>
 
-The [independent mcpcost probe](https://mcpcost.ulehla.dev/s/io.github.lesong521-cell/comsol-mcp) detected 18 tools over stdio in the v0.4.0 PyPI package.
+The [independent mcpcost probe](https://mcpcost.ulehla.dev/s/io.github.lesong521-cell/comsol-mcp) detected 32 tools over stdio in the v0.9.0 PyPI package (23,647 tokens in Claude Opus 5.5, probed 2026-12-25).
 
 Use **Cite this repository** on GitHub or see [CITATION.cff](CITATION.cff). Released under the [MIT license](LICENSE).
