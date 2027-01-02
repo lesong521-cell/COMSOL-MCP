@@ -972,8 +972,31 @@ def analyze_electromagnetics(
                 ambient_temperature_K=spec.ambient_temperature_K,
                 include_solid_amperes_law=spec.include_solid_amperes_law,
             )
-            bal_err = abs(q_em - q_conv) / max(abs(q_em), 1e-12) if abs(q_em) > 1e-9 else 0.0
+            delta_t = t_max - spec.ambient_temperature_K
+            bal_abs_err = abs(q_em - q_conv)
+            if not all(math.isfinite(v) for v in (q_em, q_conv, t_max, b_max, bal_abs_err, delta_t)):
+                raise ValueError("Non-finite induction heating verification results.")
+            # The relative residual is not useful near zero; report the absolute
+            # residual in both cases instead of claiming zero relative error.
+            bal_err = bal_abs_err / abs(q_em) if abs(q_em) > 1e-9 else None
+            if bal_err is not None and not math.isfinite(bal_err):
+                raise ValueError("Non-finite induction heating relative energy balance.")
+            # The omitted-feature benchmark is a negative control, not another
+            # nominal heating case. Preserve the diagnostic (near-zero input)
+            # separately from whether the full control passes.
             silent_trap_hit = (not spec.include_solid_amperes_law) and abs(q_em) < 1e-6
+            if spec.include_solid_amperes_law:
+                passed = q_em > 0.0 and bal_abs_err < 0.01 * q_em
+            else:
+                # This stationary fixture has no other heat source. Keep the
+                # existing microwatt tolerance and require ambient temperature
+                # within a declared numerical tolerance of one millikelvin.
+                passed = (
+                    silent_trap_hit
+                    and abs(q_conv) < 1e-6
+                    and bal_abs_err < 1e-6
+                    and abs(delta_t) < 1e-3
+                )
             rows.append(
                 {
                     "coil_current_A": spec.coil_current_A,
@@ -983,15 +1006,17 @@ def analyze_electromagnetics(
                     "q_conv_W": q_conv,
                     "energy_balance_rel_error": bal_err,
                     "t_max_K": t_max,
-                    "delta_t_max_K": t_max - spec.ambient_temperature_K,
+                    "delta_t_max_K": delta_t,
                     "b_max_T": b_max,
                     "skin_depth_mm": an_ih["skin_depth_m"] * 1e3,
+                    "energy_balance_abs_error_W": bal_abs_err,
                 }
             )
             checks = {
-                "passed": bool(silent_trap_hit or (q_em > 0.0 and bal_err < 0.01)),
+                "passed": bool(passed),
                 "include_solid_amperes_law": spec.include_solid_amperes_law,
                 "energy_balance_rel_error": bal_err,
+                "energy_balance_abs_error_W": bal_abs_err,
                 "silent_freespace_trap_detected": silent_trap_hit,
                 "q_em_W": q_em,
                 "q_conv_W": q_conv,
